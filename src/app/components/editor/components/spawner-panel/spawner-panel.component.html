@@ -1,0 +1,108 @@
+<div class="spawner-panel">
+  <div class="panel-header">
+    <span class="title">Spawners ({{ list().length }})</span>
+    <button class="add-btn" title="Add spawner" (click)="add.emit()">+</button>
+  </div>
+
+  <ul class="spawner-list">
+    @for (s of list(); track s.id) {
+      <li
+        class="spawner-item"
+        [class.selected]="s.id === selectedId()"
+        (click)="selectId.emit(s.id)"
+      >
+        <span class="badge">{{ s.entityType }}</span>
+        <span class="name">{{ s.name }}</span>
+      </li>
+    }
+    @if (list().length === 0) {
+      <li class="empty">No spawners — click + or use the Spawner tool</li>
+    }
+  </ul>
+
+  @let sel = selected();
+  @if (sel) {
+    <div class="props">
+      <div class="gizmo-row">
+        <button
+          [class.active]="gizmoMode() === 'translate'"
+          (click)="gizmoModeChange.emit('translate')"
+          title="Move"
+        >↔ Move</button>
+        <button
+          [class.active]="gizmoMode() === 'rotate'"
+          (click)="gizmoModeChange.emit('rotate')"
+          title="Rotate"
+        >⟳ Rotate</button>
+      </div>
+
+      <div class="prop-row">
+        <label>Name</label>
+        <input
+          [value]="sel.name"
+          (change)="nameChange.emit($any($event.target).value)"
+        />
+      </div>
+
+      <div class="prop-row">
+        <label>Entity</label>
+        <select
+          [value]="sel.entityType"
+          (change)="entityTypeChange.emit($any($event.target).value)"
+        >
+          @for (t of ENTITY_TYPES; track t) {
+            <option [value]="t">{{ t }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="section-label">Position</div>
+      @for (axis of axes; track axis) {
+        <div class="axis-row">
+          <span class="axis" [class]="axis">{{ axis.toUpperCase() }}</span>
+          <input
+            type="number"
+            step="0.1"
+            [value]="getPos(axis)"
+            (change)="onPosChange(axis, $event)"
+          />
+        </div>
+      }
+
+      <div class="prop-row">
+        <label>Direction °</label>
+        <input
+          type="number"
+          step="5"
+          [value]="toDeg(sel.rotationY)"
+          (change)="onRotationChange($event)"
+        />
+      </div>
+
+      <div class="section-label">Rim Light</div>
+      <div class="prop-row">
+        <label class="toggle-row">
+          <input type="checkbox" [checked]="sel.rimLight"
+            (change)="rimLightChange.emit($any($event.target).checked)">
+          <span>Enable</span>
+        </label>
+      </div>
+      @if (sel.rimLight) {
+        <div class="prop-row">
+          <label>Rim Color</label>
+          <input type="color" [value]="sel.rimColor"
+            (input)="rimColorChange.emit($any($event.target).value)">
+        </div>
+        <div class="prop-row">
+          <label>Rim Int.</label>
+          <input type="range" min="0" max="5" step="0.05"
+            [value]="sel.rimIntensity"
+            (input)="rimIntensityChange.emit(+$any($event.target).value)">
+          <span class="val-badge">{{ sel.rimIntensity.toFixed(2) }}</span>
+        </div>
+      }
+
+      <button class="delete-btn" (click)="delete.emit()">Delete</button>
+    </div>
+  }
+</div>

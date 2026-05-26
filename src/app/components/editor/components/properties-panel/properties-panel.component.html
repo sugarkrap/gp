@@ -1,0 +1,137 @@
+<div class="props-panel">
+
+  <!-- Object list -->
+  <p class="section-label">Objects ({{ placed().length }})</p>
+  @if (placed().length === 0) {
+    <p class="hint">No objects placed yet.<br>Use the Spawn tool to place some.</p>
+  } @else {
+    <div class="obj-list">
+      @for (obj of placed(); track obj.id) {
+        <button
+          class="obj-row"
+          [class.active]="selectedId() === obj.id"
+          (click)="selectId.emit(obj.id)"
+        >
+          <span class="cat-icon">{{ categoryIcon(obj.category) }}</span>
+          <span class="obj-name">{{ obj.name }}</span>
+          <span class="cat-tag">{{ obj.category }}</span>
+        </button>
+      }
+    </div>
+  }
+
+  <!-- Properties for selection -->
+  @if (selected(); as sel) {
+    <div class="divider"></div>
+    <p class="section-label">{{ sel.name }} — Properties</p>
+    <p class="hint type-tag">{{ sel.category }} / {{ sel.kind }}</p>
+
+    <div class="row">
+      <span class="row-label">Name</span>
+      <input class="name-input" type="text" [value]="sel.name" (change)="onName($event)" placeholder="object name">
+    </div>
+
+    <div class="row">
+      <span class="row-label">Gizmo</span>
+      <div class="gizmo-modes">
+        <button
+          [class.active]="gizmoMode() === 'translate'"
+          title="Move (drag the arrows in the viewport)"
+          (click)="gizmoModeChange.emit('translate')"
+        >↔ Move</button>
+        <button
+          [class.active]="gizmoMode() === 'rotate'"
+          title="Rotate (drag the rings in the viewport)"
+          (click)="gizmoModeChange.emit('rotate')"
+        >⟳ Rotate</button>
+        <button
+          [class.active]="gizmoMode() === 'scale'"
+          title="Scale"
+          (click)="gizmoModeChange.emit('scale')"
+        >⤢ Scale</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="row-label">Position</span>
+      <div class="vec3">
+        <label>X<input type="number" step="0.1" [value]="sel.position.x.toFixed(2)" (change)="onPos('x', $event)"></label>
+        <label>Y<input type="number" step="0.1" [value]="sel.position.y.toFixed(2)" (change)="onPos('y', $event)"></label>
+        <label>Z<input type="number" step="0.1" [value]="sel.position.z.toFixed(2)" (change)="onPos('z', $event)"></label>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="row-label">Rotation°</span>
+      <div class="vec3">
+        <label>X<input type="number" step="5" [value]="rotationDeg().x.toFixed(1)" (change)="onRot('x', $event)"></label>
+        <label>Y<input type="number" step="5" [value]="rotationDeg().y.toFixed(1)" (change)="onRot('y', $event)"></label>
+        <label>Z<input type="number" step="5" [value]="rotationDeg().z.toFixed(1)" (change)="onRot('z', $event)"></label>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="row-label">Color</span>
+      <input class="color-input" type="color" [value]="sel.color" (input)="onColor($event)">
+    </div>
+
+    @if (sel.kind === 'light') {
+      <div class="row">
+        <span class="row-label">Intensity</span>
+        <input type="range" min="0" max="5" step="0.05"
+          [value]="sel.intensity"
+          (input)="intensityChange.emit(+$any($event.target).value)">
+        <span class="val-badge">{{ sel.intensity.toFixed(2) }}</span>
+      </div>
+    }
+
+    <div class="section-label">Rim Light</div>
+    <div class="row">
+      <label class="toggle-row">
+        <input type="checkbox" [checked]="sel.rimLight"
+          (change)="rimLightChange.emit($any($event.target).checked)">
+        <span>Enable rim light</span>
+      </label>
+    </div>
+    @if (sel.rimLight) {
+      <div class="row">
+        <span class="row-label">Rim Color</span>
+        <input type="color" [value]="sel.rimColor"
+          (input)="rimColorChange.emit($any($event.target).value)">
+      </div>
+      <div class="row">
+        <span class="row-label">Rim Int.</span>
+        <input type="range" min="0" max="5" step="0.05"
+          [value]="sel.rimIntensity"
+          (input)="rimIntensityChange.emit(+$any($event.target).value)">
+        <span class="val-badge">{{ sel.rimIntensity.toFixed(2) }}</span>
+      </div>
+    }
+
+    @if (canEditTexture()) {
+      <div class="row">
+        <span class="row-label">Texture</span>
+        <div class="tex-grid">
+          <button
+            class="swatch"
+            [class.active]="!sel.textureId"
+            [style.background]="sel.color"
+            title="Use raw color"
+            (click)="textureChange.emit(null)"
+          ></button>
+          @for (tex of registry.textures(); track tex.id) {
+            <button
+              class="swatch"
+              [class.active]="sel.textureId === tex.id"
+              [style.background]="tex.color"
+              [title]="tex.name"
+              (click)="textureChange.emit(tex.id)"
+            ></button>
+          }
+        </div>
+      </div>
+    }
+
+    <button class="del-btn" (click)="delete.emit()">🗑 Delete</button>
+  }
+</div>

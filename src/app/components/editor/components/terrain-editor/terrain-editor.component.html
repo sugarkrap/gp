@@ -1,0 +1,92 @@
+<div class="terrain-editor">
+  <app-loading-overlay [progress]="loadingProgress()" />
+  <div class="controls">
+    <button
+      class="mode-btn"
+      [class.active]="navMode()"
+      (click)="toggleNavMode()"
+      title="Left-click sculpts. Enable Navigate to orbit/pan."
+    >
+      {{ navMode() ? '✋ Navigate' : '✏️ Sculpt' }}
+    </button>
+
+    <div class="divider"></div>
+
+    @if (activeTool() === 'sculpt') {
+      @for (mode of brushModes; track mode.id) {
+        <button
+          class="brush-btn"
+          [class.active]="brushMode() === mode.id"
+          [disabled]="navMode()"
+          (click)="setBrushMode(mode.id)"
+        >{{ mode.label }}</button>
+      }
+
+      <div class="divider"></div>
+    }
+
+    <label class="slider-group">
+      <span>Size</span>
+      <input type="range" min="1" max="10"
+        [value]="brushSize()"
+        (input)="brushSize.set(+$any($event.target).value)"
+      />
+      <span class="val">{{ brushSize() }}</span>
+    </label>
+
+    @if (activeTool() === 'paint') {
+      <button
+        class="tool-btn bucket-btn"
+        [disabled]="!selectedTextureId()"
+        title="Fill entire terrain with selected texture"
+        (click)="fillAll()"
+      >🪣</button>
+    }
+
+    @if (activeTool() === 'sculpt' || activeTool() === 'paint') {
+      <label class="slider-group">
+        <span>Str</span>
+        <input type="range" min="0.1" max="1" step="0.05"
+          [value]="brushStrength()"
+          (input)="brushStrength.set(+$any($event.target).value)"
+        />
+        <span class="val">{{ brushStrength() | number:'1.1-1' }}</span>
+      </label>
+    }
+
+    <div class="divider"></div>
+
+    <button class="toggle-btn" [class.active]="wireframe()" (click)="toggleWireframe()">⬛ Wire</button>
+
+    <div class="divider"></div>
+
+    @if (activeTool() === 'sculpt') {
+      <button class="history-btn" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)">↩ Undo</button>
+      <button class="history-btn" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)">↪ Redo</button>
+    }
+
+    <button class="clear-btn" (click)="clearTerrain()">Clear</button>
+
+    @if (navMode()) {
+      <span class="nav-hint">WASD · E/Q up-down · Right-drag to look</span>
+    }
+
+    @if (activeTool() === 'paint' && !selectedTextureId()) {
+      <span class="tool-hint paint">🎨 Select a texture in the toolbar</span>
+    }
+    @if (activeTool() === 'spawn' && !selectedObjectId()) {
+      <span class="tool-hint spawn">📦 Select an object in the toolbar</span>
+    }
+  </div>
+
+  <canvas
+    #canvas
+    [class]="'cursor-' + (navMode() ? 'nav' : activeTool())"
+    (mousedown)="onMouseDown($event)"
+    (mousemove)="onMouseMove($event)"
+    (mouseup)="onMouseUp($event)"
+    (mouseleave)="onMouseUp()"
+    (wheel)="onWheel($event)"
+    (contextmenu)="$event.preventDefault()"
+  ></canvas>
+</div>

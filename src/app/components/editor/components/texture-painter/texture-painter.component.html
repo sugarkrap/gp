@@ -1,0 +1,45 @@
+<div class="texture-painter">
+  <div class="panel-header">
+    <h2 class="panel-title">Textures</h2>
+    <span class="count">{{ registry.textures().length }}</span>
+  </div>
+
+  <div class="texture-grid">
+    @for (tex of registry.textures(); track tex.id) {
+      <div
+        class="swatch"
+        [class.selected]="selectedId() === tex.id"
+        (click)="selectTexture(tex.id)"
+      >
+        <div class="swatch-color" [style.background]="tex.color"></div>
+        <span class="swatch-name">{{ tex.name }}</span>
+        @if (tex.editorGenerated) {
+          <span class="badge">editor</span>
+        }
+        <button class="remove-btn" (click)="$event.stopPropagation(); removeTexture(tex.id)">✕</button>
+      </div>
+    }
+  </div>
+
+  <div class="create-form">
+    <h3 class="form-title">New texture</h3>
+    <div class="form-row">
+      <input
+        class="name-input"
+        type="text"
+        placeholder="Name"
+        [value]="newName()"
+        (input)="newName.set($any($event.target).value)"
+        (keydown.enter)="createTexture()"
+      />
+      <input
+        type="color"
+        [value]="newColor()"
+        (input)="newColor.set($any($event.target).value)"
+        title="Pick color"
+      />
+    </div>
+    <div class="color-preview" [style.background]="newColor()"></div>
+    <button class="create-btn" (click)="createTexture()">+ Create texture</button>
+  </div>
+</div>

@@ -1,0 +1,304 @@
+.floating-toolbar {
+  position: absolute;
+  top: 4rem;
+  left: 1rem;
+  bottom: 1rem;
+  width: 176px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: rgba(12, 12, 28, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 0.8rem;
+  overflow-y: auto;
+  z-index: 10;
+}
+
+.back-btn {
+  display: block;
+  padding: 0.35rem 0.6rem;
+  color: rgba(255, 255, 255, 0.5);
+  text-decoration: none;
+  border-radius: 4px;
+  transition: background 0.15s, color 0.15s;
+  font-size: 0.78rem;
+}
+
+.back-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.tool-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+
+.tool-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}
+
+.tool-btn.active {
+  background: rgba(99, 179, 237, 0.18);
+  border-color: rgba(99, 179, 237, 0.5);
+  color: #fff;
+}
+
+.divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 0.15rem 0;
+}
+
+.section-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.35);
+  margin: 0 0 0.15rem;
+}
+
+/* Texture swatches */
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.swatch {
+  aspect-ratio: 1;
+  border-radius: 4px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.1s;
+}
+
+.swatch:hover  { transform: scale(1.1); }
+.swatch.active { border-color: #63b3ed; }
+
+/* Object list */
+.obj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.obj-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 5px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+
+.obj-btn:hover  { background: rgba(255,255,255,0.07); color: #fff; }
+.obj-btn.active { background: rgba(154,130,230,0.18); border-color: rgba(154,130,230,0.5); color: #fff; }
+
+/* Category groups */
+.cat-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.4rem;
+}
+
+.cat-header {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.7);
+  margin: 0.2rem 0 0.1rem;
+}
+
+.sub-header {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.32);
+  margin: 0.15rem 0 0.05rem 0.2rem;
+}
+
+.type-badge {
+  padding: 0.05rem 0.35rem;
+  font-size: 0.62rem;
+  background: rgba(154, 130, 230, 0.2);
+  border: 1px solid rgba(154, 130, 230, 0.35);
+  border-radius: 3px;
+  color: #b794f4;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.hint {
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.3);
+  font-style: italic;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.spacer { flex: 1; }
+
+/* Save */
+.save-btn {
+  display: block;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  background: rgba(99, 179, 237, 0.1);
+  border: 1px solid rgba(99, 179, 237, 0.25);
+  border-radius: 5px;
+  color: #63b3ed;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 0.15s;
+  text-align: left;
+}
+
+.save-btn + .save-btn { margin-top: 0.3rem; }
+
+.save-btn:hover { background: rgba(99, 179, 237, 0.2); }
+
+.map-select {
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+  color: #e2e8f0;
+  font-size: 0.78rem;
+  cursor: pointer;
+  outline: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23718096'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  padding-right: 1.4rem;
+}
+
+.map-select:focus { border-color: rgba(99, 179, 237, 0.5); }
+.map-select option { background: #1a202c; color: #e2e8f0; }
+
+/* Settings */
+.settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+
+.settings-toggle:hover { background: rgba(255,255,255,0.07); color: #fff; }
+.settings-toggle.active { background: rgba(255,255,255,0.07); color: #fff; border-color: rgba(255,255,255,0.2); }
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.settings-warning {
+  font-size: 0.68rem;
+  color: rgba(255, 200, 80, 0.7);
+  margin: 0;
+}
+
+.res-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.res-btn {
+  padding: 0.35rem 0.2rem;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 4px;
+  color: rgba(255,255,255,0.6);
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: center;
+}
+
+.res-btn:hover  { background: rgba(255,255,255,0.07); color: #fff; }
+.res-btn.active {
+  background: rgba(99, 179, 237, 0.18);
+  border-color: rgba(99, 179, 237, 0.5);
+  color: #fff;
+}
+
+/* LOD preview */
+.lod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.lod-btn {
+  padding: 0.35rem 0.5rem;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 5px;
+  color: rgba(255,255,255,0.65);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+
+.lod-btn:hover  { background: rgba(255,255,255,0.07); color: #fff; }
+.lod-btn.active {
+  background: rgba(255, 200, 80, 0.18);
+  border-color: rgba(255, 200, 80, 0.5);
+  color: #ffc850;
+}
+
+.lod-reset {
+  margin-top: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  background: rgba(255,80,80,0.1);
+  border: 1px solid rgba(255,80,80,0.25);
+  border-radius: 5px;
+  color: rgba(255,150,150,0.85);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.lod-reset:hover { background: rgba(255,80,80,0.2); }

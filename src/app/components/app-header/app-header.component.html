@@ -1,0 +1,28 @@
+<header class="app-header">
+  <nav class="links">
+    <a routerLink="/"       routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">🎮 Game</a>
+    <a routerLink="/editor" routerLinkActive="active">🛠 Editor</a>
+  </nav>
+
+  <button
+    class="water-toggle"
+    [class.on]="water.enabled()"
+    (click)="water.toggle()"
+    title="Toggle animated water plane"
+  >
+    <span class="dot"></span>
+    <span class="label">Water</span>
+    <span class="state">{{ water.enabled() ? 'ON' : 'OFF' }}</span>
+  </button>
+
+  <button
+    class="style-toggle"
+    [class.on]="style.enabled()"
+    (click)="style.toggle()"
+    title="Toggle PSX / Jet-Set-Radio stylized rendering"
+  >
+    <span class="dot"></span>
+    <span class="label">PSX Style</span>
+    <span class="state">{{ style.enabled() ? 'ON' : 'OFF' }}</span>
+  </button>
+</header>

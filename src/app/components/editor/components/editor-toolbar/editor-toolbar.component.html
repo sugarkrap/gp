@@ -1,0 +1,123 @@
+<div class="floating-toolbar">
+
+  <a class="back-btn" routerLink="/">◀ Game</a>
+
+  <div class="section">
+    @for (tool of tools; track tool.id) {
+      <button
+        class="tool-btn"
+        [class.active]="activeTool() === tool.id"
+        (click)="toolChange.emit(tool.id)"
+      >
+        <span>{{ tool.icon }}</span>
+        <span>{{ tool.label }}</span>
+      </button>
+    }
+  </div>
+
+  <div class="divider"></div>
+
+  @switch (activeTool()) {
+    @case ('paint') {
+      <p class="section-label">Textures</p>
+      <div class="swatch-grid">
+        @for (tex of registry.textures(); track tex.id) {
+          <button
+            class="swatch"
+            [class.active]="selectedTextureId() === tex.id"
+            [style.background]="tex.url ? 'url(' + tex.url + ') center/cover no-repeat' : tex.color"
+            [title]="tex.name"
+            (click)="textureSelect.emit(tex.id)"
+          ></button>
+        }
+      </div>
+      @if (!selectedTextureId()) {
+        <p class="hint">Select a texture above</p>
+      }
+    }
+
+    @case ('spawn') {
+      <p class="section-label">Spawn</p>
+      @for (group of groupedObjects(); track group.category) {
+        <div class="cat-group">
+          <p class="cat-header">{{ categoryLabels[group.category] }}</p>
+          @for (sub of group.subgroups; track sub.subcategory) {
+            <p class="sub-header">{{ sub.subcategory }}</p>
+            <div class="obj-list">
+              @for (obj of sub.items; track obj.id) {
+                <button
+                  class="obj-btn"
+                  [class.active]="selectedObjectId() === obj.id"
+                  (click)="objectSelect.emit(obj.id)"
+                >{{ obj.name }}</button>
+              }
+            </div>
+          }
+        </div>
+      }
+      @if (!selectedObjectId()) {
+        <p class="hint">Select an object to spawn,<br>or click an existing one to edit.</p>
+      } @else {
+        <p class="hint">Click terrain to spawn.<br>Click an object to select it.</p>
+      }
+    }
+
+    @case ('sculpt') {
+      <p class="hint">Use brush controls<br>at the top of the viewport.</p>
+    }
+
+    @case ('preview') {
+      <p class="section-label">LOD Preview</p>
+      <p class="hint">Downsample to inspect lower detail levels.</p>
+      <div class="lod-list">
+        @for (lod of availableLods(); track lod) {
+          <button
+            class="lod-btn"
+            [class.active]="previewLod() === lod"
+            (click)="previewLodChange.emit(lod)"
+          >{{ lod }}&sup2;{{ lod === currentSegments() ? ' (source)' : '' }}</button>
+        }
+      </div>
+      @if (previewLod()) {
+        <button class="lod-reset" (click)="previewLodChange.emit(null)">Exit preview</button>
+      }
+    }
+  }
+
+  <div class="spacer"></div>
+
+  <div class="divider"></div>
+  <p class="section-label">Load Map</p>
+  <select class="map-select" (change)="mapLoad.emit($any($event.target).value)">
+    <option value="" disabled selected>— select map —</option>
+    @for (m of mapRegistry.maps; track m.id) {
+      <option [value]="m.url">{{ m.name }}</option>
+    }
+  </select>
+
+  <div class="divider"></div>
+  <p class="section-label">Save</p>
+  <button class="save-btn" (click)="saveMesh.emit()">&#8595; map.zip</button>
+
+  <div class="divider"></div>
+
+  <button class="settings-toggle" [class.active]="showSettings()" (click)="showSettings.set(!showSettings())">
+    &#9881; Settings
+  </button>
+
+  @if (showSettings()) {
+    <div class="settings-panel">
+      <p class="section-label">Terrain Resolution</p>
+      <p class="settings-warning">&#9888; Changing resets the terrain</p>
+      <div class="res-grid">
+        @for (res of resolutions; track res) {
+          <button
+            class="res-btn"
+            [class.active]="currentSegments() === res"
+            (click)="segmentsChange.emit(res)"
+          >{{ res }}&sup2;</button>
+        }
+      </div>
+    </div>
+  }
+</div>

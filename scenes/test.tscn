@@ -1,0 +1,14 @@
+[gd_scene format=3 uid="uid://bcytanyfv0p7d"]
+
+[ext_resource type="PackedScene" uid="uid://85ib81p06ti0" path="res://assets/maps/test.zip" id="1_errlg"]
+[ext_resource type="PackedScene" uid="uid://dy26xc485fhld" path="res://addons/srcoder_fps_controller/player.tscn" id="2_bl13t"]
+
+[node name="Node3D" type="Node3D" unique_id=2106710211]
+
+[node name="TerrainMap" parent="." unique_id=1228916412 instance=ExtResource("1_errlg")]
+
+[node name="Player" parent="." unique_id=364885141 instance=ExtResource("2_bl13t")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.73454285, 1.10191, -0.91259813)
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1124524584]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.9096298, 0)

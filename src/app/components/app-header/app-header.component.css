@@ -1,0 +1,144 @@
+.app-header {
+  position: fixed;
+  bottom: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.5rem;
+  background: rgba(12, 12, 28, 0.82);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 0.78rem;
+  z-index: 100;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.links {
+  display: flex;
+  gap: 2px;
+}
+
+.links a {
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.65);
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+}
+
+.links a:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.links a.active {
+  background: rgba(99, 179, 237, 0.18);
+  color: #cfe7ff;
+}
+
+.style-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.7rem 0.35rem 0.55rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 0.74rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.style-toggle:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.style-toggle .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 0 0 rgba(255, 105, 180, 0);
+  transition: background 0.2s, box-shadow 0.2s;
+}
+
+.style-toggle .state {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.style-toggle.on {
+  background: linear-gradient(90deg, rgba(255, 64, 160, 0.25), rgba(99, 179, 237, 0.25));
+  border-color: rgba(255, 105, 180, 0.55);
+  color: #fff;
+}
+
+.style-toggle.on .dot {
+  background: #ff58a8;
+  box-shadow: 0 0 8px 2px rgba(255, 88, 168, 0.6);
+}
+
+.style-toggle.on .state {
+  color: #ffd5ea;
+}
+
+/* ─── Water toggle ─────────────────────────────────────────────────────────── */
+
+.water-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.7rem 0.35rem 0.55rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 0.74rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.water-toggle:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.water-toggle .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 0 0 rgba(21, 200, 230, 0);
+  transition: background 0.2s, box-shadow 0.2s;
+}
+
+.water-toggle .state {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.water-toggle.on {
+  background: linear-gradient(90deg, rgba(21, 160, 230, 0.25), rgba(30, 220, 200, 0.25));
+  border-color: rgba(30, 180, 230, 0.55);
+  color: #fff;
+}
+
+.water-toggle.on .dot {
+  background: #1ec8e8;
+  box-shadow: 0 0 8px 2px rgba(30, 200, 232, 0.6);
+}
+
+.water-toggle.on .state {
+  color: #b8f0ff;
+}

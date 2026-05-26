@@ -1,0 +1,241 @@
+:host {
+  position: absolute;
+  top: 4rem;
+  right: calc(220px + 1.5rem);
+  width: 200px;
+  z-index: 10;
+}
+
+.spawner-panel {
+  background: #1a1a2e;
+  border: 1px solid #333;
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  color: #ddd;
+  min-width: 180px;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  background: #252545;
+  border-bottom: 1px solid #333;
+}
+
+.title {
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #aaa;
+}
+
+.add-btn {
+  background: #ff6600;
+  color: #fff;
+  border: none;
+  border-radius: 3px;
+  width: 20px;
+  height: 20px;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.add-btn:hover {
+  background: #ff8822;
+}
+
+.spawner-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.spawner-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid #222;
+}
+
+.spawner-item:hover {
+  background: #252545;
+}
+
+.spawner-item.selected {
+  background: #2a2a5a;
+  border-left: 3px solid #ff6600;
+  padding-left: 7px;
+}
+
+.badge {
+  font-size: 10px;
+  background: #333;
+  border-radius: 3px;
+  padding: 1px 4px;
+  color: #ff9944;
+  white-space: nowrap;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: 10px;
+  color: #666;
+  font-style: italic;
+  font-size: 11px;
+}
+
+/* Properties */
+.props {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-top: 1px solid #333;
+}
+
+.gizmo-row {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.gizmo-row button {
+  flex: 1;
+  background: #1e1e3a;
+  color: #bbb;
+  border: 1px solid #444;
+  border-radius: 3px;
+  padding: 3px 0;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gizmo-row button:hover {
+  background: #2a2a55;
+}
+
+.gizmo-row button.active {
+  background: #ff6600;
+  color: #fff;
+  border-color: #ff6600;
+}
+
+.section-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: #888;
+  letter-spacing: 0.05em;
+  margin-top: 4px;
+}
+
+.prop-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.prop-row label {
+  min-width: 68px;
+  color: #aaa;
+  font-size: 11px;
+}
+
+.prop-row input,
+.prop-row select {
+  flex: 1;
+  background: #111;
+  border: 1px solid #444;
+  color: #eee;
+  border-radius: 3px;
+  padding: 2px 5px;
+  font-size: 11px;
+}
+
+.axis-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.axis {
+  width: 14px;
+  font-weight: 700;
+  font-size: 11px;
+  text-align: center;
+}
+
+.axis.x { color: #ff5555; }
+.axis.y { color: #55ff55; }
+.axis.z { color: #5599ff; }
+
+.axis-row input {
+  flex: 1;
+  background: #111;
+  border: 1px solid #444;
+  color: #eee;
+  border-radius: 3px;
+  padding: 2px 5px;
+  font-size: 11px;
+}
+
+.delete-btn {
+  margin-top: 6px;
+  background: #6b1a1a;
+  color: #ffaaaa;
+  border: 1px solid #aa3333;
+  border-radius: 3px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 11px;
+  align-self: flex-start;
+}
+
+.delete-btn:hover {
+  background: #882222;
+}
+
+.section-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8888aa;
+  margin-top: 6px;
+}
+
+.val-badge {
+  min-width: 2.4rem;
+  text-align: right;
+  font-size: 10px;
+  color: #aaa;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.prop-row input[type="range"] {
+  flex: 1;
+  accent-color: #ff6600;
+}

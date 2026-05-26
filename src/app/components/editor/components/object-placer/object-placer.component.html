@@ -1,0 +1,42 @@
+<div class="object-placer">
+  <div class="panel-header">
+    <h2 class="panel-title">Objects</h2>
+    <span class="count">{{ registry.objects().length }}</span>
+  </div>
+
+  <ul class="object-list">
+    @for (obj of registry.objects(); track obj.id) {
+      <li class="object-item">
+        <span class="type-badge">{{ obj.type }}</span>
+        <span class="obj-name">{{ obj.name }}</span>
+        <button class="remove-btn" (click)="removeObject(obj.id)">✕</button>
+      </li>
+    } @empty {
+      <li class="empty-hint">No objects yet. Add one below.</li>
+    }
+  </ul>
+
+  <div class="create-form">
+    <h3 class="form-title">New object</h3>
+    <div class="form-row">
+      <input
+        class="name-input"
+        type="text"
+        placeholder="Name"
+        [value]="newName()"
+        (input)="newName.set($any($event.target).value)"
+        (keydown.enter)="addObject()"
+      />
+      <select
+        class="type-select"
+        [value]="newType()"
+        (change)="newType.set($any($event.target).value)"
+      >
+        @for (type of objectTypes; track type) {
+          <option [value]="type">{{ type }}</option>
+        }
+      </select>
+    </div>
+    <button class="add-btn" (click)="addObject()">+ Add object</button>
+  </div>
+</div>

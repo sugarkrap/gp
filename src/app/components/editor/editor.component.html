@@ -1,0 +1,54 @@
+<div class="editor">
+  <app-terrain-editor
+    [activeTool]="activeTool()"
+    [selectedTextureId]="selectedTextureId()"
+    [selectedObjectId]="selectedObjectId()"
+  />
+  <app-editor-toolbar
+    [activeTool]="activeTool()"
+    [selectedTextureId]="selectedTextureId()"
+    [selectedObjectId]="selectedObjectId()"
+    [currentSegments]="terrainSegments()"
+    [previewLod]="previewLod()"
+    (toolChange)="onToolChange($event)"
+    (textureSelect)="selectedTextureId.set($event)"
+    (objectSelect)="selectedObjectId.set($event)"
+    (segmentsChange)="onSegmentsChange($event)"
+    (previewLodChange)="onPreviewLodChange($event)"
+    (saveMesh)="onSaveMesh()"
+    (mapLoad)="onMapLoad($event)"
+  />
+  <app-properties-panel
+    [placed]="terrain?.placedList() ?? []"
+    [selectedId]="terrain?.selectedId() ?? null"
+    [gizmoMode]="terrain?.gizmoMode() ?? 'translate'"
+    (selectId)="onSelectPlaced($event)"
+    (positionChange)="onPosChange($event)"
+    (rotationChange)="onRotChange($event)"
+    (colorChange)="onColorChange($event)"
+    (nameChange)="onNameChange($event)"
+    (textureChange)="onTextureChange($event)"
+    (intensityChange)="onIntensityChange($event)"
+    (rimLightChange)="onRimLightChange($event)"
+    (rimColorChange)="onRimColorChange($event)"
+    (rimIntensityChange)="onRimIntensityChange($event)"
+    (gizmoModeChange)="onGizmoModeChange($event)"
+    (delete)="onDeleteSelected()"
+  />
+  <app-spawner-panel
+    [list]="terrain?.spawnerList() ?? []"
+    [selectedId]="terrain?.selectedSpawnerId() ?? null"
+    [gizmoMode]="terrain?.gizmoMode() ?? 'translate'"
+    (add)="onAddSpawner()"
+    (selectId)="onSelectSpawner($event)"
+    (gizmoModeChange)="onGizmoModeChange($event)"
+    (nameChange)="onSpawnerNameChange($event)"
+    (entityTypeChange)="onSpawnerEntityTypeChange($event)"
+    (positionChange)="onSpawnerPositionChange($event)"
+    (rotationYChange)="onSpawnerRotationYChange($event)"
+    (rimLightChange)="onSpawnerRimLightChange($event)"
+    (rimColorChange)="onSpawnerRimColorChange($event)"
+    (rimIntensityChange)="onSpawnerRimIntensityChange($event)"
+    (delete)="onDeleteSpawner()"
+  />
+</div>
