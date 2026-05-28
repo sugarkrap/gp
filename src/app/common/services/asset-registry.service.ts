@@ -1,6 +1,7 @@
 import { Injectable, signal } from "@angular/core";
 import { GameTexture } from "../models/texture.model";
 import { GameObject } from "../models/game-object.model";
+import { GENERATED_MODEL_OBJECTS } from "../models/generated-model-objects";
 
 @Injectable({ providedIn: "root" })
 export class AssetRegistryService {
@@ -69,6 +70,7 @@ export class AssetRegistryService {
       subcategory: "directional",
       defaultColor: "#fff4d6",
     },
+    ...GENERATED_MODEL_OBJECTS,
   ]);
 
   addTexture(texture: GameTexture): void {

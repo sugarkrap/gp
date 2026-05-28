@@ -28,6 +28,8 @@ export interface ParsedMapObject {
   rimLight?: boolean;
   rimColor?: string;
   rimIntensity?: number;
+  /** URL to the .gltf file, for type === "model". Stored in scene.json for portability. */
+  modelUrl?: string;
 }
 
 /** One entity spawner record from scene.json. */

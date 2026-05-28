@@ -3,6 +3,10 @@
     [activeTool]="activeTool()"
     [selectedTextureId]="selectedTextureId()"
     [selectedObjectId]="selectedObjectId()"
+    [currentMapName]="currentMapName()"
+    (openLoad)="onOpenLoad()"
+    (openSave)="onOpenSave()"
+    (openSaveAs)="onOpenSaveAs()"
   />
   <app-editor-toolbar
     [activeTool]="activeTool()"
@@ -15,14 +19,14 @@
     (objectSelect)="selectedObjectId.set($event)"
     (segmentsChange)="onSegmentsChange($event)"
     (previewLodChange)="onPreviewLodChange($event)"
-    (saveMesh)="onSaveMesh()"
-    (mapLoad)="onMapLoad($event)"
   />
-  <app-properties-panel
+  <app-scene-panel
     [placed]="terrain?.placedList() ?? []"
-    [selectedId]="terrain?.selectedId() ?? null"
+    [spawners]="terrain?.spawnerList() ?? []"
+    [selectedObjectId]="terrain?.selectedId() ?? null"
+    [selectedSpawnerId]="terrain?.selectedSpawnerId() ?? null"
     [gizmoMode]="terrain?.gizmoMode() ?? 'translate'"
-    (selectId)="onSelectPlaced($event)"
+    (selectObjectId)="onSelectPlaced($event)"
     (positionChange)="onPosChange($event)"
     (rotationChange)="onRotChange($event)"
     (colorChange)="onColorChange($event)"
@@ -33,22 +37,24 @@
     (rimColorChange)="onRimColorChange($event)"
     (rimIntensityChange)="onRimIntensityChange($event)"
     (gizmoModeChange)="onGizmoModeChange($event)"
-    (delete)="onDeleteSelected()"
-  />
-  <app-spawner-panel
-    [list]="terrain?.spawnerList() ?? []"
-    [selectedId]="terrain?.selectedSpawnerId() ?? null"
-    [gizmoMode]="terrain?.gizmoMode() ?? 'translate'"
-    (add)="onAddSpawner()"
-    (selectId)="onSelectSpawner($event)"
-    (gizmoModeChange)="onGizmoModeChange($event)"
-    (nameChange)="onSpawnerNameChange($event)"
+    (deleteObject)="onDeleteSelected()"
+    (addSpawner)="onAddSpawner()"
+    (selectSpawnerId)="onSelectSpawner($event)"
+    (spawnerNameChange)="onSpawnerNameChange($event)"
     (entityTypeChange)="onSpawnerEntityTypeChange($event)"
-    (positionChange)="onSpawnerPositionChange($event)"
+    (spawnerPositionChange)="onSpawnerPositionChange($event)"
     (rotationYChange)="onSpawnerRotationYChange($event)"
-    (rimLightChange)="onSpawnerRimLightChange($event)"
-    (rimColorChange)="onSpawnerRimColorChange($event)"
-    (rimIntensityChange)="onSpawnerRimIntensityChange($event)"
-    (delete)="onDeleteSpawner()"
+    (spawnerRimLightChange)="onSpawnerRimLightChange($event)"
+    (spawnerRimColorChange)="onSpawnerRimColorChange($event)"
+    (spawnerRimIntensityChange)="onSpawnerRimIntensityChange($event)"
+    (deleteSpawner)="onDeleteSpawner()"
   />
+  @if (filePickerMode()) {
+    <app-file-picker-dialog
+      [mode]="filePickerMode()!"
+      [initialName]="currentMapName() ?? ''"
+      (confirm)="onFilePickerConfirm($event)"
+      (cancel)="onFilePickerCancel()"
+    />
+  }
 </div>

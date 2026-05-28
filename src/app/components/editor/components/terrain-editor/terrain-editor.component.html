@@ -1,14 +1,25 @@
 <div class="terrain-editor">
   <app-loading-overlay [progress]="loadingProgress()" />
   <div class="controls">
-    <button
-      class="mode-btn"
-      [class.active]="navMode()"
-      (click)="toggleNavMode()"
-      title="Left-click sculpts. Enable Navigate to orbit/pan."
-    >
-      {{ navMode() ? '✋ Navigate' : '✏️ Sculpt' }}
-    </button>
+    <!-- File menu -->
+    <div class="file-menu-wrap">
+      <button class="file-menu-btn" [class.open]="fileMenuOpen()" (click)="fileMenuOpen.update(v => !v)">
+        <span>⬡</span>
+        <span class="file-label">{{ currentMapName() ?? 'File' }}</span>
+        <span class="file-caret">▾</span>
+      </button>
+      @if (fileMenuOpen()) {
+        <div class="file-dropdown">
+          <button class="file-item" (click)="fileMenuOpen.set(false); openLoad.emit()">📂 Open…</button>
+          <div class="file-sep"></div>
+          <button class="file-item" (click)="fileMenuOpen.set(false); openSave.emit()">
+            💾 Save <span class="file-shortcut">Ctrl+S</span>
+          </button>
+          <button class="file-item" (click)="fileMenuOpen.set(false); openSaveAs.emit()">💾 Save As…</button>
+        </div>
+        <div class="file-backdrop" (click)="fileMenuOpen.set(false)"></div>
+      }
+    </div>
 
     <div class="divider"></div>
 

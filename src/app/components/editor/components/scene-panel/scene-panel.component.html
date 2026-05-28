@@ -1,0 +1,223 @@
+<div class="scene-panel">
+
+  <!-- Tree -->
+  <div class="tree">
+
+    <!-- Objects -->
+    <div class="tree-section">
+      <button class="tree-header" (click)="objectsOpen.set(!objectsOpen())">
+        <span class="chevron" [class.open]="objectsOpen()">▶</span>
+        <span class="section-title">Objects</span>
+        <span class="count">{{ placed().length }}</span>
+      </button>
+      @if (objectsOpen()) {
+        <div class="tree-items">
+          @if (placed().length === 0) {
+            <span class="tree-empty">No objects placed</span>
+          }
+          @for (obj of placed(); track obj.id) {
+            <button
+              class="tree-item"
+              [class.selected]="selectedObjectId() === obj.id"
+              (click)="selectObjectId.emit(obj.id)"
+            >
+              <span class="item-icon">{{ categoryIcon(obj.category) }}</span>
+              <span class="item-name">{{ obj.name }}</span>
+              <span class="item-tag">{{ obj.category }}</span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Spawners -->
+    <div class="tree-section">
+      <button class="tree-header" (click)="spawnersOpen.set(!spawnersOpen())">
+        <span class="chevron" [class.open]="spawnersOpen()">▶</span>
+        <span class="section-title">Spawners</span>
+        <span class="count">{{ spawners().length }}</span>
+        <button class="add-btn" title="Add spawner" (click)="$event.stopPropagation(); addSpawner.emit()">+</button>
+      </button>
+      @if (spawnersOpen()) {
+        <div class="tree-items">
+          @if (spawners().length === 0) {
+            <span class="tree-empty">No spawners</span>
+          }
+          @for (s of spawners(); track s.id) {
+            <button
+              class="tree-item"
+              [class.selected]="selectedSpawnerId() === s.id"
+              (click)="selectSpawnerId.emit(s.id)"
+            >
+              <span class="item-badge">{{ s.entityType }}</span>
+              <span class="item-name">{{ s.name }}</span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+  </div>
+
+  <!-- Properties -->
+  @let obj = selectedObject();
+  @let spw = selectedSpawner();
+  @if (obj || spw) {
+    <div class="props-divider"></div>
+    <div class="props">
+
+      @if (obj) {
+        <p class="props-title">{{ obj.name }}</p>
+        <p class="props-subtitle">{{ obj.category }} · {{ obj.kind }}</p>
+
+        <div class="row">
+          <span class="row-label">Name</span>
+          <input class="name-input" type="text" [value]="obj.name" (change)="onObjName($event)" placeholder="object name">
+        </div>
+
+        <div class="row">
+          <span class="row-label">Gizmo</span>
+          <div class="gizmo-modes">
+            <button [class.active]="gizmoMode() === 'translate'" (click)="gizmoModeChange.emit('translate')">↔ Move</button>
+            <button [class.active]="gizmoMode() === 'rotate'" (click)="gizmoModeChange.emit('rotate')">⟳ Rotate</button>
+            <button [class.active]="gizmoMode() === 'scale'" (click)="gizmoModeChange.emit('scale')">⤢ Scale</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="row-label">Position</span>
+          <div class="vec3">
+            <label>X<input type="number" step="0.1" [value]="obj.position.x.toFixed(2)" (change)="onObjPos('x', $event)"></label>
+            <label>Y<input type="number" step="0.1" [value]="obj.position.y.toFixed(2)" (change)="onObjPos('y', $event)"></label>
+            <label>Z<input type="number" step="0.1" [value]="obj.position.z.toFixed(2)" (change)="onObjPos('z', $event)"></label>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="row-label">Rotation°</span>
+          <div class="vec3">
+            <label>X<input type="number" step="5" [value]="rotationDeg().x.toFixed(1)" (change)="onObjRot('x', $event)"></label>
+            <label>Y<input type="number" step="5" [value]="rotationDeg().y.toFixed(1)" (change)="onObjRot('y', $event)"></label>
+            <label>Z<input type="number" step="5" [value]="rotationDeg().z.toFixed(1)" (change)="onObjRot('z', $event)"></label>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="row-label">Color</span>
+          <input class="color-input" type="color" [value]="obj.color" (input)="onObjColor($event)">
+        </div>
+
+        @if (obj.kind === 'light') {
+          <div class="row">
+            <span class="row-label">Intensity</span>
+            <div class="range-row">
+              <input type="range" min="0" max="5" step="0.05" [value]="obj.intensity"
+                (input)="intensityChange.emit(+$any($event.target).value)">
+              <span class="val-badge">{{ obj.intensity.toFixed(2) }}</span>
+            </div>
+          </div>
+        }
+
+        <div class="sub-label">Rim Light</div>
+        <label class="toggle-row">
+          <input type="checkbox" [checked]="obj.rimLight"
+            (change)="rimLightChange.emit($any($event.target).checked)">
+          <span>Enable</span>
+        </label>
+        @if (obj.rimLight) {
+          <div class="row">
+            <span class="row-label">Rim Color</span>
+            <input type="color" [value]="obj.rimColor" (input)="rimColorChange.emit($any($event.target).value)">
+          </div>
+          <div class="row">
+            <span class="row-label">Rim Int.</span>
+            <div class="range-row">
+              <input type="range" min="0" max="5" step="0.05" [value]="obj.rimIntensity"
+                (input)="rimIntensityChange.emit(+$any($event.target).value)">
+              <span class="val-badge">{{ obj.rimIntensity.toFixed(2) }}</span>
+            </div>
+          </div>
+        }
+
+        @if (canEditTexture()) {
+          <div class="row">
+            <span class="row-label">Texture</span>
+            <div class="tex-grid">
+              <button class="swatch" [class.active]="!obj.textureId" [style.background]="obj.color"
+                title="Raw color" (click)="textureChange.emit(null)"></button>
+              @for (tex of registry.textures(); track tex.id) {
+                <button class="swatch" [class.active]="obj.textureId === tex.id"
+                  [style.background]="tex.color" [title]="tex.name"
+                  (click)="textureChange.emit(tex.id)"></button>
+              }
+            </div>
+          </div>
+        }
+
+        <button class="del-btn" (click)="deleteObject.emit()">🗑 Delete</button>
+      }
+
+      @if (spw) {
+        <p class="props-title">{{ spw.name }}</p>
+        <p class="props-subtitle">spawner · {{ spw.entityType }}</p>
+
+        <div class="gizmo-modes" style="margin-bottom: 0.4rem">
+          <button [class.active]="gizmoMode() === 'translate'" (click)="gizmoModeChange.emit('translate')">↔ Move</button>
+          <button [class.active]="gizmoMode() === 'rotate'" (click)="gizmoModeChange.emit('rotate')">⟳ Rotate</button>
+        </div>
+
+        <div class="prop-row">
+          <label>Name</label>
+          <input [value]="spw.name" (change)="spawnerNameChange.emit($any($event.target).value)">
+        </div>
+
+        <div class="prop-row">
+          <label>Entity</label>
+          <select [value]="spw.entityType" (change)="entityTypeChange.emit($any($event.target).value)">
+            @for (t of ENTITY_TYPES; track t) {
+              <option [value]="t">{{ t }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="sub-label">Position</div>
+        @for (axis of axes; track axis) {
+          <div class="axis-row">
+            <span class="axis" [class]="axis">{{ axis.toUpperCase() }}</span>
+            <input type="number" step="0.1" [value]="getSpawnerPos(axis)" (change)="onSpawnerPos(axis, $event)">
+          </div>
+        }
+
+        <div class="prop-row">
+          <label>Direction°</label>
+          <input type="number" step="5" [value]="toDeg(spw.rotationY)" (change)="onSpawnerRot($event)">
+        </div>
+
+        <div class="sub-label">Rim Light</div>
+        <label class="toggle-row">
+          <input type="checkbox" [checked]="spw.rimLight"
+            (change)="spawnerRimLightChange.emit($any($event.target).checked)">
+          <span>Enable</span>
+        </label>
+        @if (spw.rimLight) {
+          <div class="prop-row">
+            <label>Rim Color</label>
+            <input type="color" [value]="spw.rimColor" (input)="spawnerRimColorChange.emit($any($event.target).value)">
+          </div>
+          <div class="prop-row">
+            <label>Rim Int.</label>
+            <div class="range-row" style="flex:1">
+              <input type="range" min="0" max="5" step="0.05" [value]="spw.rimIntensity"
+                (input)="spawnerRimIntensityChange.emit(+$any($event.target).value)">
+              <span class="val-badge">{{ spw.rimIntensity.toFixed(2) }}</span>
+            </div>
+          </div>
+        }
+
+        <button class="del-btn" (click)="deleteSpawner.emit()">Delete</button>
+      }
+
+    </div>
+  }
+
+</div>

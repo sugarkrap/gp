@@ -11,6 +11,9 @@ export default defineConfig({
   server: {
     hmr: { overlay: true },
     watch: { usePolling: false },
+    proxy: {
+      "/api": "http://localhost:3001",
+    },
   },
   publicDir: 'assets',
 });

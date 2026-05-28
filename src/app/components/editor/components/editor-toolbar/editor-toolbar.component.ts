@@ -8,7 +8,6 @@ import {
 } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { AssetRegistryService } from "../../../../common/services/asset-registry.service";
-import { MapRegistryService } from "../../../../common/services/map-registry.service";
 import { EditorTool } from "../../editor.types";
 import {
   GameObject,
@@ -24,21 +23,17 @@ import {
 })
 export class EditorToolbarComponent {
   registry = inject(AssetRegistryService);
-  mapRegistry = inject(MapRegistryService);
 
   activeTool = input.required<EditorTool>();
   selectedTextureId = input<string | null>(null);
   selectedObjectId = input<string | null>(null);
   currentSegments = input<number>(64);
   previewLod = input<number | null>(null);
-
   toolChange = output<EditorTool>();
   textureSelect = output<string>();
   objectSelect = output<string>();
   segmentsChange = output<number>();
   previewLodChange = output<number | null>();
-  saveMesh = output<void>();
-  mapLoad = output<string>();
 
   showSettings = signal(false);
 
@@ -63,7 +58,6 @@ export class EditorToolbarComponent {
     light: "💡 Light",
   };
 
-  /** Group registry objects by category, then by subcategory. */
   readonly groupedObjects = computed(() => {
     const out: Array<{
       category: GameObjectCategory;
@@ -89,9 +83,21 @@ export class EditorToolbarComponent {
     return out;
   });
 
-  /** Available preview LODs: powers-of-2 from 16 up to currentSegments */
+  getPreviewUrl(obj: GameObject): string {
+    return (
+      (obj as any).previewUrl ??
+      (obj.modelUrl?.replace(/\.gltf$/, "_preview.png") ?? "")
+    );
+  }
+
+  isModelSubgroup(items: GameObject[]): boolean {
+    return items.some((o) => o.type === "model");
+  }
+
   availableLods(): number[] {
     const seg = this.currentSegments();
     return [16, 32, 64, 128, 256].filter((n) => n <= seg && seg % n === 0);
   }
+
+
 }

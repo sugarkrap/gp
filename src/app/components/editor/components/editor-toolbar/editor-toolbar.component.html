@@ -43,15 +43,31 @@
           <p class="cat-header">{{ categoryLabels[group.category] }}</p>
           @for (sub of group.subgroups; track sub.subcategory) {
             <p class="sub-header">{{ sub.subcategory }}</p>
-            <div class="obj-list">
-              @for (obj of sub.items; track obj.id) {
-                <button
-                  class="obj-btn"
-                  [class.active]="selectedObjectId() === obj.id"
-                  (click)="objectSelect.emit(obj.id)"
-                >{{ obj.name }}</button>
-              }
-            </div>
+            @if (isModelSubgroup(sub.items)) {
+              <div class="model-grid">
+                @for (obj of sub.items; track obj.id) {
+                  <button
+                    class="model-thumb"
+                    [class.active]="selectedObjectId() === obj.id"
+                    [title]="obj.name"
+                    [style.--preview-url]="'url(' + getPreviewUrl(obj) + ')'"
+                    (click)="objectSelect.emit(obj.id)"
+                  >
+                    <span class="model-thumb-name">{{ obj.name }}</span>
+                  </button>
+                }
+              </div>
+            } @else {
+              <div class="obj-list">
+                @for (obj of sub.items; track obj.id) {
+                  <button
+                    class="obj-btn"
+                    [class.active]="selectedObjectId() === obj.id"
+                    (click)="objectSelect.emit(obj.id)"
+                  >{{ obj.name }}</button>
+                }
+              </div>
+            }
           }
         </div>
       }
@@ -85,19 +101,6 @@
   }
 
   <div class="spacer"></div>
-
-  <div class="divider"></div>
-  <p class="section-label">Load Map</p>
-  <select class="map-select" (change)="mapLoad.emit($any($event.target).value)">
-    <option value="" disabled selected>— select map —</option>
-    @for (m of mapRegistry.maps; track m.id) {
-      <option [value]="m.url">{{ m.name }}</option>
-    }
-  </select>
-
-  <div class="divider"></div>
-  <p class="section-label">Save</p>
-  <button class="save-btn" (click)="saveMesh.emit()">&#8595; map.zip</button>
 
   <div class="divider"></div>
 

@@ -1,12 +1,15 @@
-import { Component, ViewChild, signal } from "@angular/core";
+import { Component, HostListener, ViewChild, signal } from "@angular/core";
 import { EditorToolbarComponent } from "./components/editor-toolbar/editor-toolbar.component";
 import { TerrainEditorComponent } from "./components/terrain-editor/terrain-editor.component";
 import {
-  PropertiesPanelComponent,
+  ScenePanelComponent,
   AxisVec,
   GizmoMode,
-} from "./components/properties-panel/properties-panel.component";
-import { SpawnerPanelComponent } from "./components/spawner-panel/spawner-panel.component";
+} from "./components/scene-panel/scene-panel.component";
+import {
+  FilePickerDialogComponent,
+  FilePickerMode,
+} from "./components/file-picker-dialog/file-picker-dialog.component";
 import { EditorTool } from "./editor.types";
 import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
 
@@ -16,8 +19,8 @@ import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
   imports: [
     EditorToolbarComponent,
     TerrainEditorComponent,
-    PropertiesPanelComponent,
-    SpawnerPanelComponent,
+    ScenePanelComponent,
+    FilePickerDialogComponent,
   ],
   templateUrl: "./editor.component.html",
   styleUrl: "./editor.component.css",
@@ -31,20 +34,59 @@ export class EditorComponent implements HasUnsavedChanges {
   terrainSegments = signal(64);
   previewLod = signal<number | null>(null);
 
+  currentMapName = signal<string | null>(null);
+  filePickerMode = signal<FilePickerMode | null>(null);
+
   canDeactivate(): boolean {
     if (!this.terrain?.hasChanges()) return true;
     return window.confirm("You have unsaved changes. Leave the editor anyway?");
   }
 
-  onSaveMesh(): void {
-    this.terrain?.saveMesh();
+  @HostListener("document:keydown", ["$event"])
+  onKeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey && event.key === "s") {
+      event.preventDefault();
+      this.onOpenSave();
+    }
   }
 
-  onMapLoad(url: string): void {
-    void this.terrain?.loadMapFromUrl(url);
+  // ── File menu actions ──────────────────────────────────────────────────────
+
+  onOpenLoad(): void {
+    this.filePickerMode.set("load");
   }
 
-  // Properties panel handlers
+  onOpenSave(): void {
+    const name = this.currentMapName();
+    if (name) {
+      void this.terrain?.saveMesh(name);
+    } else {
+      this.filePickerMode.set("save");
+    }
+  }
+
+  onOpenSaveAs(): void {
+    this.filePickerMode.set("save");
+  }
+
+  onFilePickerConfirm(name: string): void {
+    const mode = this.filePickerMode();
+    this.filePickerMode.set(null);
+    if (mode === "load") {
+      this.currentMapName.set(name);
+      void this.terrain?.loadMapFromUrl(`/api/maps/${name}`);
+    } else if (mode === "save") {
+      this.currentMapName.set(name);
+      void this.terrain?.saveMesh(name);
+    }
+  }
+
+  onFilePickerCancel(): void {
+    this.filePickerMode.set(null);
+  }
+
+  // ── Properties panel handlers ──────────────────────────────────────────────
+
   onSelectPlaced(id: string | null): void {
     this.terrain?.selectObject(id);
   }
@@ -57,7 +99,6 @@ export class EditorComponent implements HasUnsavedChanges {
   onColorChange(hex: string): void {
     this.terrain?.updateSelectedColor(hex);
   }
-
   onNameChange(name: string): void {
     this.terrain?.updateSelectedName(name);
   }
@@ -84,7 +125,6 @@ export class EditorComponent implements HasUnsavedChanges {
   }
 
   onToolChange(tool: EditorTool): void {
-    // Leaving preview mode → clear preview overlay
     if (this.activeTool() === "preview" && tool !== "preview") {
       this.previewLod.set(null);
       this.terrain?.setPreviewLod(null);
@@ -112,7 +152,8 @@ export class EditorComponent implements HasUnsavedChanges {
     this.terrain.resizeTerrain(segs);
   }
 
-  // Spawner panel handlers
+  // ── Spawner panel handlers ─────────────────────────────────────────────────
+
   onAddSpawner(): void {
     this.terrain?.addSpawner();
   }

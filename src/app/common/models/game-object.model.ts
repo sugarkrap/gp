@@ -8,7 +8,8 @@ export type GameObjectType =
   | "sphere"
   | "particle-basic"
   | "light-point"
-  | "light-directional";
+  | "light-directional"
+  | "model";
 
 /** A spawnable object definition stored in the registry. */
 export interface GameObject {
@@ -20,6 +21,8 @@ export interface GameObject {
   kind: GameObjectKind;
   defaultColor?: string;
   textureId?: string;
+  /** URL to the .gltf file, for type === "model". */
+  modelUrl?: string;
 }
 
 /** Snapshot of a placed object instance, suitable for property editing. */

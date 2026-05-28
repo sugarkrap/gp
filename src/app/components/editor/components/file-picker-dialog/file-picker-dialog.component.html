@@ -1,0 +1,73 @@
+<div class="backdrop" (click)="onBackdropClick($event)">
+  <div class="dialog" role="dialog" [attr.aria-label]="title()">
+
+    <!-- Title bar -->
+    <div class="dialog-titlebar">
+      <span class="dialog-title">{{ title() }}</span>
+      <button class="close-btn" title="Cancel" (click)="cancel.emit()">✕</button>
+    </div>
+
+    <!-- Path breadcrumb -->
+    <div class="path-bar">
+      <span class="path-sep">res://</span>
+      <span class="path-part">assets</span>
+      <span class="path-sep">/</span>
+      <span class="path-part active">maps</span>
+      <span class="path-sep">/</span>
+    </div>
+
+    <!-- File grid -->
+    <div class="file-grid-wrap">
+      @if (loading()) {
+        <div class="grid-empty">Loading…</div>
+      } @else if (maps().length === 0) {
+        <div class="grid-empty">No maps saved yet.</div>
+      } @else {
+        <div class="file-grid">
+          @for (m of maps(); track m.name) {
+            <button
+              class="file-tile"
+              [class.selected]="selectedName() === m.name"
+              (click)="selectMap(m.name)"
+              (dblclick)="selectedName.set(m.name); onConfirm()"
+              [title]="m.name + '.zip'"
+            >
+              <span class="file-icon">🗺</span>
+              <span class="file-name">{{ m.name }}</span>
+              <span class="file-ext">.zip</span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Bottom bar -->
+    <div class="dialog-footer">
+      <div class="filename-row">
+        <label class="filename-label">File:</label>
+        <input
+          class="filename-input"
+          type="text"
+          [(ngModel)]="selectedName"
+          [readonly]="mode() === 'load'"
+          placeholder="{{ mode() === 'load' ? 'Select a map' : 'Enter map name' }}"
+          (keydown.enter)="onConfirm()"
+        />
+        <select class="filetype-select" [(ngModel)]="fileType">
+          @for (t of fileTypes; track t) {
+            <option [value]="t">{{ t }}</option>
+          }
+        </select>
+      </div>
+      <div class="button-row">
+        <button class="btn btn-cancel" (click)="cancel.emit()">Cancel</button>
+        <button
+          class="btn btn-confirm"
+          [disabled]="!canConfirm()"
+          (click)="onConfirm()"
+        >{{ confirmLabel() }}</button>
+      </div>
+    </div>
+
+  </div>
+</div>

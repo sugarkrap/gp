@@ -33,6 +33,7 @@ const MODELS_DIR = path.resolve(__dirname, "../assets/models");
 const TOOLS_DIR = __dirname;
 const BIN_DIR = path.join(TOOLS_DIR, "bin");
 const BLENDER_EXPORT_SCRIPT = path.join(TOOLS_DIR, "export_blend_to_gltf.py");
+const BLENDER_IMPORT_EXPORT_SCRIPT = path.join(TOOLS_DIR, "import_and_export_gltf.py");
 const BLENDER_PREVIEW_SCRIPT = path.join(TOOLS_DIR, "render_preview.py");
 const FBX2GLTF_BIN = path.join(BIN_DIR, process.platform === "win32" ? "FBX2glTF.exe" : "FBX2glTF");
 
@@ -233,10 +234,10 @@ async function convertModel(source, output, sourceExt) {
         console.log("  Converting .fbx via Blender...");
         const result = spawnSync("blender", [
           "--background",
-          source,
           "--python",
-          BLENDER_EXPORT_SCRIPT,
+          BLENDER_IMPORT_EXPORT_SCRIPT,
           "--",
+          source,
           output,
         ]);
 
@@ -267,10 +268,10 @@ async function convertModel(source, output, sourceExt) {
       console.log("  Converting .obj via Blender...");
       const result = spawnSync("blender", [
         "--background",
-        source,
         "--python",
-        BLENDER_EXPORT_SCRIPT,
+        BLENDER_IMPORT_EXPORT_SCRIPT,
         "--",
+        source,
         output,
       ]);
 
