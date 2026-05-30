@@ -48,6 +48,7 @@ export class ScenePanelComponent {
   shadowBlurChange = output<number>();
   shadowAutoDirectionChange = output<boolean>();
   shadowLightIdChange = output<string | null>();
+  animationIdChange = output<string | null>();
   animationClipChange = output<string | null>();
   deleteObject = output<void>();
 
@@ -95,7 +96,14 @@ export class ScenePanelComponent {
 
   readonly hasAnimations = computed(() => {
     const obj = this.selectedObject();
-    return obj && obj.modelAnimations && obj.modelAnimations.length > 0;
+    return obj?.kind === "mesh";
+  });
+
+  readonly selectedAnimationClips = computed<string[]>(() => {
+    const obj = this.selectedObject();
+    if (!obj?.animationId) return [];
+    const entry = this.registry.animations().find((a) => a.id === obj.animationId);
+    return entry?.clips ?? [];
   });
 
   readonly placedLights = computed(() => this.placed().filter((p) => p.kind === "light"));

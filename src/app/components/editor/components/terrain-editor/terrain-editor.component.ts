@@ -486,6 +486,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tilesSvc.pushSnapshot();
   }
 
+  updateSelectedAnimationId(animationId: string | null): void {
+    this.objectsSvc.updateSelectedAnimationId(animationId);
+    this.tilesSvc.pushSnapshot();
+  }
+
   updateSelectedAnimationClip(clipName: string | null): void {
     this.objectsSvc.updateSelectedAnimationClip(clipName);
     this.tilesSvc.pushSnapshot();

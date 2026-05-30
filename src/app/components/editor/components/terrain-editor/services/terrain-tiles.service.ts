@@ -19,6 +19,7 @@ export interface PlacedObjectRecord {
   shadowBlur: number;
   shadowAutoDirection?: boolean;
   shadowLightId?: string | null;
+  animationId?: string;
   animationClip?: string;
 }
 

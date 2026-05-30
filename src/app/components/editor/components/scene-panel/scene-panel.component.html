@@ -135,17 +135,31 @@
         }
 
         @if (hasAnimations()) {
+          <div class="sub-label">Animation</div>
           <div class="row">
-            <span class="row-label">Animation</span>
+            <span class="row-label">Set</span>
             <select class="light-type-select"
-              (change)="animationClipChange.emit($any($event.target).value || null)"
+              (change)="animationIdChange.emit($any($event.target).value || null)"
             >
-              <option value="" [selected]="!obj.animationClip">— None —</option>
-              @for (clip of obj.modelAnimations; track clip) {
-                <option [value]="clip" [selected]="obj.animationClip === clip">{{ clip }}</option>
+              <option value="" [selected]="!obj.animationId">— None —</option>
+              @for (anim of registry.animations(); track anim.id) {
+                <option [value]="anim.id" [selected]="obj.animationId === anim.id">{{ anim.name }}</option>
               }
             </select>
           </div>
+          @if (obj.animationId) {
+            <div class="row">
+              <span class="row-label">Clip</span>
+              <select class="light-type-select"
+                (change)="animationClipChange.emit($any($event.target).value || null)"
+              >
+                <option value="" [selected]="!obj.animationClip">— None —</option>
+                @for (clip of selectedAnimationClips(); track clip) {
+                  <option [value]="clip" [selected]="obj.animationClip === clip">{{ clip }}</option>
+                }
+              </select>
+            </div>
+          }
         }
 
         @if (obj.kind === 'light') {

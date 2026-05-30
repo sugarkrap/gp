@@ -52,7 +52,9 @@ export interface PlacedObjectInfo {
   shadowBlur: number;
   shadowAutoDirection?: boolean;
   shadowLightId?: string | null;
-  /** Currently-playing animation clip name (for models with embedded animations). */
+  /** Selected animation pack ID from the registry. */
+  animationId?: string;
+  /** Currently-playing animation clip name. */
   animationClip?: string;
   /** Available animation clips on this placed model. */
   modelAnimations?: string[];

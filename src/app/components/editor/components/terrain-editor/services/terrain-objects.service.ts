@@ -220,15 +220,37 @@ export class TerrainObjectsService {
 
       // Extract embedded animations
       if (gltf.animations && gltf.animations.length > 0) {
-        placed.clips = gltf.animations;
         placed.modelAnimations = gltf.animations.map((a) => a.name || "unnamed");
+      }
+
+      // If an external animation pack is set, load it; otherwise fall back to embedded
+      if (placed.animationId) {
+        const entry = this.registry.animations().find((a) => a.id === placed.animationId);
+        if (entry) {
+          try {
+            const animLoader = new GLTFLoader();
+            const encodedAnimUrl = entry.url.split("/").map((seg) => encodeURIComponent(seg)).join("/");
+            const animGltf = await new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>(
+              (resolve, reject) => animLoader.load(encodedAnimUrl, resolve as any, undefined, reject),
+            );
+            if (animGltf.animations.length > 0) {
+              placed.mixer = new THREE.AnimationMixer(model);
+              placed.clips = animGltf.animations.map((c) => this.stripRootMotion(c, animGltf.scene));
+              if (placed.animationClip) {
+                const clip = placed.clips.find((a) => a.name === placed.animationClip);
+                if (clip) placed.mixer.clipAction(clip).reset().setLoop(THREE.LoopRepeat, Infinity).play();
+              }
+            }
+          } catch (err) {
+            console.warn("[Editor] Failed to load animation pack on load", entry.url, err);
+          }
+        }
+      } else if (gltf.animations && gltf.animations.length > 0) {
+        placed.clips = gltf.animations;
         placed.mixer = new THREE.AnimationMixer(model);
-        // Resume previously-selected clip if one was saved
         if (placed.animationClip) {
           const clip = gltf.animations.find((a) => a.name === placed.animationClip);
-          if (clip) {
-            placed.mixer.clipAction(clip).play();
-          }
+          if (clip) placed.mixer.clipAction(clip).play();
         }
       }
 
@@ -622,17 +644,72 @@ export class TerrainObjectsService {
 
   updateSelectedAnimationClip(clipName: string | null): void {
     const sel = this.findSelected();
-    if (!sel || !sel.mixer) return;
-    sel.mixer.stopAllAction();
+    if (!sel) return;
     sel.animationClip = clipName ?? undefined;
-    if (clipName && sel.clips) {
-      const clip = sel.clips.find((c) => c.name === clipName);
-      if (clip) {
-        sel.mixer.clipAction(clip).reset().fadeIn(0.2).play();
+    if (sel.mixer) {
+      sel.mixer.stopAllAction();
+      if (clipName && sel.clips) {
+        const clip = sel.clips.find((c) => c.name === clipName);
+        if (clip) {
+          sel.mixer.clipAction(clip).reset().setLoop(THREE.LoopRepeat, Infinity).play();
+        }
       }
     }
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
+  }
+
+  async updateSelectedAnimationId(animationId: string | null): Promise<void> {
+    const sel = this.findSelected();
+    if (!sel) return;
+    sel.animationId = animationId ?? undefined;
+    sel.animationClip = undefined;
+    if (sel.mixer) {
+      sel.mixer.stopAllAction();
+      sel.mixer = undefined;
+      sel.clips = undefined;
+    }
+    if (animationId) {
+      const entry = this.registry.animations().find((a) => a.id === animationId);
+      if (entry) {
+        try {
+          const loader = new GLTFLoader();
+          const encodedUrl = entry.url.split("/").map((seg) => encodeURIComponent(seg)).join("/");
+          const gltf = await new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>(
+            (resolve, reject) => loader.load(encodedUrl, resolve as any, undefined, reject),
+          );
+          if (gltf.animations.length > 0) {
+            const target = sel.modelGroup ?? sel.root;
+            sel.mixer = new THREE.AnimationMixer(target);
+            sel.clips = gltf.animations.map((c) => this.stripRootMotion(c, gltf.scene));
+          }
+        } catch (err) {
+          console.warn("[Editor] Failed to load animation pack", entry.url, err);
+        }
+      }
+    }
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
+  /** Strip only the translation track of the skeleton root bone so the character stays
+   * at its placed position. The root's rotation (axis-system correction) and scale are
+   * kept so the rig renders correctly. All other bone tracks are left intact. */
+  private stripRootMotion(clip: THREE.AnimationClip, animScene: THREE.Group): THREE.AnimationClip {
+    const rootBoneNames = new Set<string>();
+    animScene.traverse((obj) => {
+      if ((obj as THREE.Bone).isBone && !((obj.parent as THREE.Bone | null)?.isBone)) {
+        rootBoneNames.add(obj.name);
+      }
+    });
+    const tracks = clip.tracks.filter((t) => {
+      const lastDot = t.name.lastIndexOf('.');
+      const nodeName = t.name.slice(0, lastDot);
+      const property = t.name.slice(lastDot + 1);
+      // Strip only position (root motion translation) from skeleton root bones
+      return !(rootBoneNames.has(nodeName) && property === 'position');
+    });
+    return new THREE.AnimationClip(clip.name, clip.duration, tracks);
   }
 
   updateSelectedShadowBaked(baked: boolean): void {
@@ -764,6 +841,7 @@ export class TerrainObjectsService {
       shadowBlur: p.shadowBlur,
       shadowAutoDirection: p.shadowAutoDirection,
       shadowLightId: p.shadowLightId,
+      animationId: p.animationId,
       animationClip: p.animationClip,
       modelAnimations: p.modelAnimations,
       scale: { x: p.root.scale.x, y: p.root.scale.y, z: p.root.scale.z },
@@ -901,6 +979,7 @@ export class TerrainObjectsService {
       shadowBlur: p.shadowBlur,
       shadowAutoDirection: p.shadowAutoDirection,
       shadowLightId: p.shadowLightId,
+      animationId: p.animationId,
       animationClip: p.animationClip,
     }));
   }
@@ -930,6 +1009,7 @@ export class TerrainObjectsService {
       p.shadowBlur = r.shadowBlur;
       p.shadowAutoDirection = r.shadowAutoDirection;
       p.shadowLightId = r.shadowLightId;
+      p.animationId = r.animationId;
       p.animationClip = r.animationClip;
       // Rebuild shadow mesh state
       if (p.shadow && !p.shadowBaked) {
@@ -968,6 +1048,7 @@ export class TerrainObjectsService {
         spawned.shadowBlur = r.shadowBlur;
         spawned.shadowAutoDirection = r.shadowAutoDirection;
         spawned.shadowLightId = r.shadowLightId;
+        spawned.animationId = r.animationId;
         spawned.animationClip = r.animationClip;
         if (spawned.shadow && !spawned.shadowBaked) {
           spawned.shadowMesh = this.buildShadowMesh(spawned);

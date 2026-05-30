@@ -210,6 +210,9 @@ export class EditorComponent implements HasUnsavedChanges {
   onShadowLightIdChange(id: string | null): void {
     this.terrain?.updateSelectedShadowLightId(id);
   }
+  onAnimationIdChange(id: string | null): void {
+    this.terrain?.updateSelectedAnimationId(id);
+  }
   onAnimationClipChange(clip: string | null): void {
     this.terrain?.updateSelectedAnimationClip(clip);
   }

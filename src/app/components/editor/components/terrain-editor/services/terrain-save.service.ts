@@ -144,6 +144,7 @@ export class TerrainSaveService {
           shadowDistance: obj.shadowDistance ?? 1.5,
           shadowBaked: obj.shadowBaked ?? false,
           shadowBlur: obj.shadowBlur ?? 0,
+          animationId: obj.animationId,
           animationClip: obj.animationClip,
         });
       } else if (obj.kind === "mesh" && obj.type === "model") {
@@ -189,6 +190,7 @@ export class TerrainSaveService {
           shadowDistance: obj.shadowDistance ?? 1.5,
           shadowBaked: obj.shadowBaked ?? false,
           shadowBlur: obj.shadowBlur ?? 0,
+          animationId: obj.animationId,
           animationClip: obj.animationClip,
         };
         this.objectsService.placed.push(placed);
@@ -401,6 +403,8 @@ export class TerrainSaveService {
         shadowOpacity: parseFloat(info.shadowOpacity.toFixed(3)),
         shadowDistance: parseFloat(info.shadowDistance.toFixed(3)),
         shadowBaked: info.shadowBaked,
+        ...(info.animationId ? { animationId: info.animationId } : {}),
+        ...(info.animationClip ? { animationClip: info.animationClip } : {}),
         ...(wasBaked
           ? { modelUrl: `models/${p.id}.glb` }
           : def?.modelUrl
@@ -497,6 +501,8 @@ export class TerrainSaveService {
         shadowOpacity: parseFloat(info.shadowOpacity.toFixed(3)),
         shadowDistance: parseFloat(info.shadowDistance.toFixed(3)),
         shadowBaked: info.shadowBaked,
+        ...(info.animationId ? { animationId: info.animationId } : {}),
+        ...(info.animationClip ? { animationClip: info.animationClip } : {}),
         ...(def?.modelUrl ? { modelUrl: def.modelUrl } : {}),
       };
     });

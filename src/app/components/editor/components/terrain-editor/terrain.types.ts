@@ -44,7 +44,9 @@ export interface PlacedObject {
   shadowBlur: number;
   shadowAutoDirection?: boolean;
   shadowLightId?: string | null;
-  /** Animation clip currently playing (from the model's embedded animations). */
+  /** Selected animation pack ID from the registry. */
+  animationId?: string;
+  /** Animation clip currently playing. */
   animationClip?: string;
   /** Names of animation clips found in the loaded glTF. */
   modelAnimations?: string[];

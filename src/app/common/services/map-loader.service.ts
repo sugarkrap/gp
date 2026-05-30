@@ -119,6 +119,7 @@ export class MapLoaderService {
       shadowDistance: (o["shadowDistance"] as number | undefined) ?? 1.5,
       shadowBaked: (o["shadowBaked"] as boolean | undefined) ?? false,
       shadowBlur: (o["shadowBlur"] as number | undefined) ?? 0,
+      animationId: (o["animationId"] as string | undefined) ?? undefined,
       animationClip: (o["animationClip"] as string | undefined) ?? undefined,
       scale: (o["scale"] as { x: number; y: number; z: number } | undefined) ?? { x: 1, y: 1, z: 1 },
     }));
