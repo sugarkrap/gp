@@ -433,6 +433,7 @@ export class TerrainObjectsService {
     if (!sel) return;
     sel.root.position[axis] = value;
     for (const h of this.selectionHelpers) h.update();
+    if (sel.shadowMesh) this.updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -1159,6 +1160,12 @@ export class TerrainObjectsService {
     for (const p of this.placed) {
       if (p.mixer) {
         p.mixer.update(delta);
+      }
+    }
+    // Safety-net: keep world-space shadows synced to their source objects
+    for (const p of this.placed) {
+      if (p.shadowMesh) {
+        this.updateShadowTransform(p);
       }
     }
   }
