@@ -3,23 +3,27 @@
 
     <!-- Title bar -->
     <div class="dialog-titlebar">
+      <button class="close-box" title="Cancel" (click)="cancel.emit()"></button>
       <span class="dialog-title">{{ title() }}</span>
-      <button class="close-btn" title="Cancel" (click)="cancel.emit()">✕</button>
+      <span class="close-box-placeholder"></span>
     </div>
 
-    <!-- Path breadcrumb -->
+    <!-- Path popup -->
     <div class="path-bar">
-      <span class="path-sep">res://</span>
-      <span class="path-part">assets</span>
-      <span class="path-sep">/</span>
-      <span class="path-part active">maps</span>
-      <span class="path-sep">/</span>
+      <span class="path-label">Where:</span>
+      <div class="path-popup">
+        <span class="path-icon">🗂</span>
+        <span class="path-text">assets / maps</span>
+        <span class="path-arrow">▾</span>
+      </div>
     </div>
 
     <!-- File grid -->
     <div class="file-grid-wrap">
       @if (loading()) {
         <div class="grid-empty">Loading…</div>
+      } @else if (error()) {
+        <div class="grid-empty grid-error">⚠ Could not reach map server</div>
       } @else if (maps().length === 0) {
         <div class="grid-empty">No maps saved yet.</div>
       } @else {
@@ -34,23 +38,22 @@
             >
               <span class="file-icon">🗺</span>
               <span class="file-name">{{ m.name }}</span>
-              <span class="file-ext">.zip</span>
             </button>
           }
         </div>
       }
     </div>
 
-    <!-- Bottom bar -->
+    <!-- Footer -->
     <div class="dialog-footer">
       <div class="filename-row">
-        <label class="filename-label">File:</label>
+        <label class="filename-label">{{ mode() === 'load' ? 'Open:' : 'Save As:' }}</label>
         <input
           class="filename-input"
           type="text"
           [(ngModel)]="selectedName"
           [readonly]="mode() === 'load'"
-          placeholder="{{ mode() === 'load' ? 'Select a map' : 'Enter map name' }}"
+          placeholder="{{ mode() === 'load' ? 'Select a file above' : 'untitled' }}"
           (keydown.enter)="onConfirm()"
         />
         <select class="filetype-select" [(ngModel)]="fileType">

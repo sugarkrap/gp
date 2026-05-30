@@ -7,11 +7,10 @@
       <button
         class="tool-btn"
         [class.active]="activeTool() === tool.id"
+        [appTooltip]="tool.label"
+        [appTooltipShortcut]="tool.shortcut"
         (click)="toolChange.emit(tool.id)"
-      >
-        <span>{{ tool.icon }}</span>
-        <span>{{ tool.label }}</span>
-      </button>
+      >{{ tool.icon }}</button>
     }
   </div>
 
@@ -19,55 +18,99 @@
 
   @switch (activeTool()) {
     @case ('paint') {
-      <p class="section-label">Textures</p>
+      <div class="section-header-row">
+        <p class="section-label">Textures</p>
+        <button
+          class="refresh-btn"
+          [disabled]="textureSyncing()"
+          title="Scan for new textures"
+          (click)="refreshTextures()"
+        >{{ textureSyncing() ? '⏳' : '↺' }}</button>
+      </div>
+      <p class="sub-header">Color Decals</p>
       <div class="swatch-grid">
-        @for (tex of registry.textures(); track tex.id) {
+        @for (tex of colorTextures(); track tex.id) {
           <button
             class="swatch"
             [class.active]="selectedTextureId() === tex.id"
-            [style.background]="tex.url ? 'url(' + tex.url + ') center/cover no-repeat' : tex.color"
+            [style.background]="tex.color"
             [title]="tex.name"
             (click)="textureSelect.emit(tex.id)"
           ></button>
         }
       </div>
+
+      <p class="sub-header">Textures</p>
+      @if (imageTextures().length) {
+        <div class="swatch-grid">
+          @for (tex of imageTextures(); track tex.id) {
+            <button
+              class="swatch"
+              [class.active]="selectedTextureId() === tex.id"
+              [style.background]="'url(' + tex.url + ') center/cover no-repeat'"
+              [title]="tex.name"
+              (click)="textureSelect.emit(tex.id)"
+            ></button>
+          }
+        </div>
+      } @else {
+        <p class="hint">No image textures.<br>Add .gltf-style texture sets under assets/textures.</p>
+      }
+
       @if (!selectedTextureId()) {
         <p class="hint">Select a texture above</p>
       }
+
+      <button
+        class="tool-btn bucket-btn"
+        [disabled]="!selectedTextureId()"
+        title="Fill entire terrain with selected texture"
+        (click)="fillAll.emit()"
+      >🪣 Fill</button>
+
+      <div class="divider-thin"></div>
+      <p class="section-label">Brush</p>
+      <app-brush-controls
+        [showModes]="false"
+        [brushSize]="brushSize()"
+        [brushStrength]="brushStrength()"
+        [canUndo]="canUndo()"
+        [canRedo]="canRedo()"
+        (brushSizeChange)="brushSizeChange.emit($event)"
+        (brushStrengthChange)="brushStrengthChange.emit($event)"
+        (undo)="undoClick.emit()"
+        (redo)="redoClick.emit()"
+      />
     }
 
     @case ('spawn') {
       <p class="section-label">Spawn</p>
-      @for (group of groupedObjects(); track group.category) {
-        <div class="cat-group">
-          <p class="cat-header">{{ categoryLabels[group.category] }}</p>
-          @for (sub of group.subgroups; track sub.subcategory) {
-            <p class="sub-header">{{ sub.subcategory }}</p>
-            @if (isModelSubgroup(sub.items)) {
-              <div class="model-grid">
-                @for (obj of sub.items; track obj.id) {
-                  <button
-                    class="model-thumb"
-                    [class.active]="selectedObjectId() === obj.id"
-                    [title]="obj.name"
-                    [style.--preview-url]="'url(' + getPreviewUrl(obj) + ')'"
-                    (click)="objectSelect.emit(obj.id)"
-                  >
-                    <span class="model-thumb-name">{{ obj.name }}</span>
-                  </button>
-                }
-              </div>
-            } @else {
-              <div class="obj-list">
-                @for (obj of sub.items; track obj.id) {
-                  <button
-                    class="obj-btn"
-                    [class.active]="selectedObjectId() === obj.id"
-                    (click)="objectSelect.emit(obj.id)"
-                  >{{ obj.name }}</button>
-                }
-              </div>
-            }
+      @for (sub of flatSubgroups(); track sub.key) {
+        @if (sub.firstInCategory) {
+          <p class="cat-header">{{ sub.categoryLabel }}</p>
+        }
+        <p class="sub-header">{{ sub.subcategory }}</p>
+        <div class="model-grid">
+          @for (obj of sub.items; track obj.id) {
+            <div
+              class="model-thumb"
+              draggable="false"
+              [class.active]="selectedObjectId() === obj.id"
+              [class.dragging]="dragSpawn.dragging()?.id === obj.id"
+              [title]="obj.name"
+              [style.--preview-url]="'url(' + getPreviewUrl(obj) + ')'"
+              (click)="objectSelect.emit(obj.id)"
+              (mousedown)="onThumbMouseDown($event, obj)"
+            >
+              <span class="model-thumb-name">{{ obj.name }}</span>
+              @if (obj.modelUrl) {
+                <button
+                  class="model-thumb-delete"
+                  title="Remove from palette"
+                  (click)="$event.stopPropagation(); requestDeleteObject(obj.id)"
+                >×</button>
+              }
+            </div>
           }
         </div>
       }
@@ -79,48 +122,45 @@
     }
 
     @case ('sculpt') {
-      <p class="hint">Use brush controls<br>at the top of the viewport.</p>
+      <p class="section-label">Brush</p>
+      <app-brush-controls
+        [showModes]="true"
+        [brushMode]="brushMode()"
+        [brushSize]="brushSize()"
+        [brushStrength]="brushStrength()"
+        [canUndo]="canUndo()"
+        [canRedo]="canRedo()"
+        (brushModeChange)="brushModeChange.emit($event)"
+        (brushSizeChange)="brushSizeChange.emit($event)"
+        (brushStrengthChange)="brushStrengthChange.emit($event)"
+        (undo)="undoClick.emit()"
+        (redo)="redoClick.emit()"
+      />
     }
 
-    @case ('preview') {
-      <p class="section-label">LOD Preview</p>
-      <p class="hint">Downsample to inspect lower detail levels.</p>
-      <div class="lod-list">
-        @for (lod of availableLods(); track lod) {
-          <button
-            class="lod-btn"
-            [class.active]="previewLod() === lod"
-            (click)="previewLodChange.emit(lod)"
-          >{{ lod }}&sup2;{{ lod === currentSegments() ? ' (source)' : '' }}</button>
-        }
-      </div>
-      @if (previewLod()) {
-        <button class="lod-reset" (click)="previewLodChange.emit(null)">Exit preview</button>
+    @case ('spawner') {
+      <p class="section-label">Collision</p>
+      <p class="hint">Generate collision meshes for any model that doesn't have one yet.</p>
+      <button
+        class="tool-btn collision-btn"
+        [disabled]="collisionStatus() === 'running'"
+        (click)="generateCollisions()"
+      >
+        @if (collisionStatus() === 'running') { ⏳ Running… }
+        @else { ⚙️ Generate Missing }
+      </button>
+      @if (collisionStatus() === 'done') {
+        <p class="collision-status ok">✓ Done</p>
+      }
+      @if (collisionStatus() === 'error') {
+        <p class="collision-status err">✗ Error</p>
+      }
+      @if (collisionLog()) {
+        <pre class="collision-log">{{ collisionLog() }}</pre>
       }
     }
+
   }
 
   <div class="spacer"></div>
-
-  <div class="divider"></div>
-
-  <button class="settings-toggle" [class.active]="showSettings()" (click)="showSettings.set(!showSettings())">
-    &#9881; Settings
-  </button>
-
-  @if (showSettings()) {
-    <div class="settings-panel">
-      <p class="section-label">Terrain Resolution</p>
-      <p class="settings-warning">&#9888; Changing resets the terrain</p>
-      <div class="res-grid">
-        @for (res of resolutions; track res) {
-          <button
-            class="res-btn"
-            [class.active]="currentSegments() === res"
-            (click)="segmentsChange.emit(res)"
-          >{{ res }}&sup2;</button>
-        }
-      </div>
-    </div>
-  }
 </div>

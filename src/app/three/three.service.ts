@@ -109,7 +109,11 @@ export class ThreeService {
     const delta = Math.min((now - this.prevFrameTime) / 1000, 0.1);
     this.prevFrameTime = now;
 
-    this.fpsController?.update(delta, (x, z) => this.worldSvc.getFloorHeight(x, z));
+    this.fpsController?.update(
+      delta,
+      (x, z) => this.worldSvc.getFloorHeight(x, z),
+      this.entitiesSvc.staticBoxes,
+    );
 
     if (this.fpsController && this.fpsRimLight) {
       this.fpsRimLight.position.copy(this.fpsController.position);
@@ -123,6 +127,7 @@ export class ThreeService {
       this.sceneSvc.camera.position.copy(playerPos);
     }
 
+    this.entitiesSvc.updateAnimations(delta);
     this.entitiesSvc.separate(0.7);
 
     const crouching = this.fpsController?.isCrouching ?? false;

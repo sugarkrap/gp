@@ -3,6 +3,7 @@ import { AssetRegistryService } from "../../../../common/services/asset-registry
 import { PlacedObjectInfo } from "../../../../common/models/game-object.model";
 import type { SpawnerInfo } from "../../../../common/models/spawner.model";
 import { ENTITY_TYPES } from "../../../../common/models/spawner.model";
+import { ValueSliderComponent } from "../value-slider/value-slider.component";
 
 export type AxisVec = { axis: "x" | "y" | "z"; value: number };
 export type GizmoMode = "translate" | "rotate" | "scale";
@@ -10,6 +11,7 @@ export type GizmoMode = "translate" | "rotate" | "scale";
 @Component({
   selector: "app-scene-panel",
   standalone: true,
+  imports: [ValueSliderComponent],
   templateUrl: "./scene-panel.component.html",
   styleUrl: "./scene-panel.component.css",
 })
@@ -19,11 +21,13 @@ export class ScenePanelComponent {
   placed = input<PlacedObjectInfo[]>([]);
   spawners = input<SpawnerInfo[]>([]);
   selectedObjectId = input<string | null>(null);
+  selectedIds = input<Set<string>>(new Set());
   selectedSpawnerId = input<string | null>(null);
   gizmoMode = input<GizmoMode>("translate");
 
   // Object outputs
   selectObjectId = output<string | null>();
+  toggleObjectId = output<string>();
   positionChange = output<AxisVec>();
   rotationChange = output<AxisVec>();
   colorChange = output<string>();
@@ -33,6 +37,15 @@ export class ScenePanelComponent {
   rimLightChange = output<boolean>();
   rimColorChange = output<string>();
   rimIntensityChange = output<number>();
+  lightTypeChange = output<"light-point" | "light-directional">();
+  shadowChange = output<boolean>();
+  shadowColorChange = output<string>();
+  shadowDirectionChange = output<number>();
+  shadowOpacityChange = output<number>();
+  shadowDistanceChange = output<number>();
+  shadowBakedChange = output<boolean>();
+  shadowBlurChange = output<number>();
+  animationClipChange = output<string | null>();
   deleteObject = output<void>();
 
   // Spawner outputs
@@ -61,6 +74,8 @@ export class ScenePanelComponent {
     return id ? (this.placed().find((p) => p.id === id) ?? null) : null;
   });
 
+  readonly selectedCount = computed(() => this.selectedIds().size);
+
   readonly selectedSpawner = computed<SpawnerInfo | null>(() => {
     const id = this.selectedSpawnerId();
     return id ? (this.spawners().find((s) => s.id === id) ?? null) : null;
@@ -74,6 +89,11 @@ export class ScenePanelComponent {
   });
 
   readonly canEditTexture = computed(() => this.selectedObject()?.kind === "mesh");
+
+  readonly hasAnimations = computed(() => {
+    const obj = this.selectedObject();
+    return obj && obj.modelAnimations && obj.modelAnimations.length > 0;
+  });
 
   categoryIcon(cat: string): string {
     switch (cat) {
@@ -121,5 +141,18 @@ export class ScenePanelComponent {
 
   toDeg(rad: number): number {
     return parseFloat(((rad * 180) / Math.PI).toFixed(1));
+  }
+
+  onShadowDir(ev: Event): void {
+    const deg = parseFloat((ev.target as HTMLInputElement).value);
+    if (!Number.isNaN(deg)) this.shadowDirectionChange.emit(deg);
+  }
+
+  onObjectClick(id: string, ev: MouseEvent): void {
+    if (ev.ctrlKey || ev.shiftKey) {
+      this.toggleObjectId.emit(id);
+    } else {
+      this.selectObjectId.emit(id);
+    }
   }
 }

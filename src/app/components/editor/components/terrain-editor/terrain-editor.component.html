@@ -10,6 +10,8 @@
       </button>
       @if (fileMenuOpen()) {
         <div class="file-dropdown">
+          <button class="file-item" (click)="fileMenuOpen.set(false); openNew.emit()">📄 New</button>
+          <div class="file-sep"></div>
           <button class="file-item" (click)="fileMenuOpen.set(false); openLoad.emit()">📂 Open…</button>
           <div class="file-sep"></div>
           <button class="file-item" (click)="fileMenuOpen.set(false); openSave.emit()">
@@ -21,62 +23,31 @@
       }
     </div>
 
-    <div class="divider"></div>
-
-    @if (activeTool() === 'sculpt') {
-      @for (mode of brushModes; track mode.id) {
-        <button
-          class="brush-btn"
-          [class.active]="brushMode() === mode.id"
-          [disabled]="navMode()"
-          (click)="setBrushMode(mode.id)"
-        >{{ mode.label }}</button>
+    <!-- Scene menu -->
+    <div class="file-menu-wrap">
+      <button class="file-menu-btn" [class.open]="sceneMenuOpen()" (click)="sceneMenuOpen.update(v => !v)">
+        <span class="file-label">Scene</span>
+        <span class="file-caret">▾</span>
+      </button>
+      @if (sceneMenuOpen()) {
+        <div class="file-dropdown">
+          <button class="file-item" (click)="sceneMenuOpen.set(false); showPreviewDialog.set(true)">
+            👁 LOD Preview <span class="file-shortcut">Ctrl+P</span>
+          </button>
+        </div>
+        <div class="file-backdrop" (click)="sceneMenuOpen.set(false)"></div>
       }
+    </div>
 
-      <div class="divider"></div>
-    }
+    <button class="mode-btn" (click)="openSettings.emit()">&#9881; Settings</button>
 
-    <label class="slider-group">
-      <span>Size</span>
-      <input type="range" min="1" max="10"
-        [value]="brushSize()"
-        (input)="brushSize.set(+$any($event.target).value)"
-      />
-      <span class="val">{{ brushSize() }}</span>
-    </label>
-
-    @if (activeTool() === 'paint') {
-      <button
-        class="tool-btn bucket-btn"
-        [disabled]="!selectedTextureId()"
-        title="Fill entire terrain with selected texture"
-        (click)="fillAll()"
-      >🪣</button>
-    }
-
-    @if (activeTool() === 'sculpt' || activeTool() === 'paint') {
-      <label class="slider-group">
-        <span>Str</span>
-        <input type="range" min="0.1" max="1" step="0.05"
-          [value]="brushStrength()"
-          (input)="brushStrength.set(+$any($event.target).value)"
-        />
-        <span class="val">{{ brushStrength() | number:'1.1-1' }}</span>
-      </label>
-    }
-
+    <div class="spacer"></div>
     <div class="divider"></div>
 
     <button class="toggle-btn" [class.active]="wireframe()" (click)="toggleWireframe()">⬛ Wire</button>
-
-    <div class="divider"></div>
-
-    @if (activeTool() === 'sculpt') {
-      <button class="history-btn" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)">↩ Undo</button>
-      <button class="history-btn" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)">↪ Redo</button>
-    }
-
-    <button class="clear-btn" (click)="clearTerrain()">Clear</button>
+    <button class="toggle-btn" [class.active]="gridVisible()" (click)="toggleGrid()">Grid</button>
+    <button class="toggle-btn" [class.active]="waterSvc.enabled()" (click)="waterSvc.toggle()">💧 Water</button>
+    <button class="toggle-btn" [class.active]="styleSvc.enabled()" (click)="styleSvc.toggle()">PSX</button>
 
     @if (navMode()) {
       <span class="nav-hint">WASD · E/Q up-down · Right-drag to look</span>
@@ -96,8 +67,48 @@
     (mousedown)="onMouseDown($event)"
     (mousemove)="onMouseMove($event)"
     (mouseup)="onMouseUp($event)"
-    (mouseleave)="onMouseUp()"
+    (mouseleave)="onCanvasLeave()"
     (wheel)="onWheel($event)"
     (contextmenu)="$event.preventDefault()"
   ></canvas>
+
+  @if (activeTool() === 'select') {
+    <div class="select-status">
+      @if (hoverLabel()) {
+        <span class="select-status-icon">🖱</span> {{ hoverLabel() }}
+      } @else {
+        <span class="select-status-dim">Hover an object or spawner to select it</span>
+      }
+    </div>
+  }
+
+  @if (saveStatus()) {
+    <div class="save-status">{{ saveStatus() }}</div>
+  }
+
+  @if (arrowTipVisible()) {
+    <div class="arrow-tip" [style.left.px]="arrowTipX()" [style.top.px]="arrowTipY()">
+      Click to extend terrain
+    </div>
+  }
+
+  @if (showPreviewDialog()) {
+    <app-preview-dialog
+      [availableLods]="availableLods()"
+      [currentLod]="activeLod()"
+      [currentSegments]="tilesSvc.currentSegments"
+      (lodChange)="setPreviewLod($event)"
+      (cancelled)="showPreviewDialog.set(false)"
+    />
+  }
+
+  @if (contextMenuVisible()) {
+    <app-context-menu
+      [x]="contextMenuX()"
+      [y]="contextMenuY()"
+      (edit)="onContextMenuEdit()"
+      (delete)="onContextMenuDelete()"
+      (close)="contextMenuVisible.set(false)"
+    />
+  }
 </div>

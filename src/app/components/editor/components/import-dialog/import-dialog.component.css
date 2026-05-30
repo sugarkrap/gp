@@ -1,0 +1,214 @@
+/* ── Mac OS 9 Platinum — Import dialog ─────────────────────────────────────── */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  background: #d4d0c8;
+  border-top: 1px solid #ffffff;
+  border-left: 1px solid #ffffff;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: 1px 1px 0 #808080, -1px -1px 0 #e8e4dc;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 12px;
+  color: #000;
+  overflow: hidden;
+}
+
+/* ── Title bar ─────────────────────────────────────────────────────────────── */
+
+.dialog-titlebar {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 4px;
+  flex-shrink: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    #c4c0b8 0px, #c4c0b8 1px,
+    #a8a49c 1px, #a8a49c 2px
+  );
+  border-bottom: 1px solid #000;
+  user-select: none;
+  cursor: default;
+}
+
+.close-box {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  cursor: pointer;
+  padding: 0;
+}
+
+.close-box:hover  { background: #c0bdb4; }
+.close-box:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+
+.close-box-placeholder {
+  width: 11px;
+  flex-shrink: 0;
+}
+
+.dialog-title {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  font-weight: bold;
+  color: #000;
+  padding: 0 8px;
+  line-height: 18px;
+}
+
+/* ── Body (two-column) ─────────────────────────────────────────────────────── */
+
+.dialog-body {
+  padding: 16px;
+  display: flex;
+  gap: 16px;
+}
+
+.preview-pane {
+  width: 120px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
+  min-height: 120px;
+}
+
+.preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.preview-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  text-align: center;
+}
+
+.preview-icon {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.preview-label {
+  font-size: 10px;
+  color: #555;
+  word-break: break-all;
+  max-width: 100px;
+}
+
+.form-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.field-label {
+  font-size: 11px;
+  font-weight: bold;
+  color: #000;
+}
+
+.field-input {
+  width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  background: #fff;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
+  font-family: inherit;
+  font-size: 12px;
+  color: #000;
+  outline: none;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #000;
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  margin: 0;
+}
+
+/* ── Footer / Buttons ──────────────────────────────────────────────────────── */
+
+.dialog-footer {
+  padding: 0 16px 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.btn {
+  min-width: 64px;
+  height: 22px;
+  padding: 0 12px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  font-family: inherit;
+  font-size: 12px;
+  color: #000;
+  cursor: pointer;
+}
+
+.btn:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}

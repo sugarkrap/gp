@@ -1,0 +1,127 @@
+/* Reuses the Mac OS 9 Platinum dialog pattern */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  background: #d4d0c8;
+  border-top: 1px solid #ffffff;
+  border-left: 1px solid #ffffff;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: 1px 1px 0 #808080, -1px -1px 0 #e8e4dc;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 12px;
+  color: #000;
+  overflow: hidden;
+}
+
+.dialog-titlebar {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 4px;
+  flex-shrink: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    #c4c0b8 0px, #c4c0b8 1px,
+    #a8a49c 1px, #a8a49c 2px
+  );
+  border-bottom: 1px solid #000;
+  user-select: none;
+}
+
+.close-box {
+  width: 11px; height: 11px; flex-shrink: 0;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc; border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040; border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  cursor: pointer; padding: 0;
+}
+.close-box:hover { background: #c0bdb4; }
+.close-box-placeholder { width: 11px; flex-shrink: 0; }
+
+.dialog-title {
+  flex: 1; text-align: center;
+  font-size: 12px; font-weight: bold; color: #000;
+  line-height: 18px;
+}
+
+.dialog-body {
+  padding: 12px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hint {
+  font-size: 11px;
+  color: #555;
+  margin: 0;
+}
+
+.lod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lod-btn {
+  height: 22px;
+  padding: 0 8px;
+  text-align: left;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc; border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040; border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  font-family: inherit; font-size: 12px; color: #000; cursor: pointer;
+}
+.lod-btn:active {
+  border-top: 1px solid #404040; border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc; border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+.lod-btn.active {
+  background: #660099; color: #fff;
+  border-color: #330055;
+  box-shadow: inset 1px 1px 0 #9900cc, inset -1px -1px 0 #440066;
+}
+
+.exit-btn {
+  height: 22px; padding: 0 8px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc; border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040; border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  font-family: inherit; font-size: 12px; color: #880000;
+  font-weight: bold; cursor: pointer; text-align: left;
+}
+
+.button-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.btn {
+  height: 22px; padding: 0 12px; min-width: 64px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc; border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040; border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  font-family: inherit; font-size: 12px; color: #000; cursor: pointer;
+}
+.btn:active {
+  border-top: 1px solid #404040; border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc; border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}

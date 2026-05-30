@@ -1,0 +1,13 @@
+<label class="slider-row">
+  @if (label()) { <span class="slider-label">{{ label() }}</span> }
+  <input
+    type="range"
+    [min]="min()"
+    [max]="max()"
+    [step]="step()"
+    [value]="value()"
+    (input)="onInput($event)"
+    (wheel)="onWheel($event)"
+  />
+  <span class="slider-val">{{ display() }}</span>
+</label>

@@ -1,12 +1,19 @@
 import express from "express";
 import cors from "cors";
 import { mapsRouter } from "./routes/maps.route.js";
+import { objectsRouter } from "./routes/objects.route.js";
+import { texturesRouter } from "./routes/textures.route.js";
+import { toolsRouter } from "./routes/tools.route.js";
+import { animationsRouter } from "./routes/animations.route.js";
 
 const app = express();
 const PORT = Number(process.env["PORT"] ?? 3001);
 
 // Allow the Vite dev server to call the API cross-origin during development.
 app.use(cors({ origin: `http://localhost:${process.env["VITE_PORT"] ?? 4200}` }));
+
+// JSON body parser for tool routes.
+app.use("/api/tools", express.json());
 
 // Raw binary body parser for zip uploads — must come before route handlers.
 app.use(
@@ -15,8 +22,16 @@ app.use(
 );
 
 app.use("/api/maps", mapsRouter);
+app.use("/api/objects", objectsRouter);
+app.use("/api/textures", texturesRouter);
+app.use("/api/tools", toolsRouter);
+app.use("/api/animations", animationsRouter);
 
 app.listen(PORT, () => {
   console.log(`[map-server] http://localhost:${PORT}`);
   console.log(`[map-server] API: /api/maps  (list · get · save)`);
+  console.log(`[map-server] API: /api/objects  (list · get · save)`);
+  console.log(`[map-server] API: /api/textures  (list · get · save)`);
+  console.log(`[map-server] API: /api/tools  (generate-collision · import-model · sync-textures)`);
+console.log(`[map-server] API: /api/animations  (list)`);
 });

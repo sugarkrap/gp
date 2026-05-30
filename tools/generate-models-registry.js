@@ -18,6 +18,7 @@ const OUT_FILE = path.resolve(
   __dirname,
   "../src/app/common/models/generated-model-objects.ts",
 );
+const JSON_FILE = path.resolve(__dirname, "../assets/objects.json");
 
 function findGltfFiles(dir, base = dir) {
   const results = [];
@@ -116,3 +117,12 @@ const output =
 
 fs.writeFileSync(OUT_FILE, output);
 console.log(`Wrote ${entries.length} models to ${path.relative(process.cwd(), OUT_FILE)}`);
+
+// Also write objects.json for runtime API consumption.
+// Only write if the file doesn't already exist, to preserve manual deletions.
+if (!fs.existsSync(JSON_FILE)) {
+  fs.writeFileSync(JSON_FILE, JSON.stringify(entries, null, 2) + "\n");
+  console.log(`Wrote ${entries.length} models to ${path.relative(process.cwd(), JSON_FILE)}`);
+} else {
+  console.log(`Skipped ${path.relative(process.cwd(), JSON_FILE)} (already exists — delete it to regenerate)`);
+}

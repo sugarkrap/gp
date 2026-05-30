@@ -16,7 +16,9 @@
     "convert-models:dry-run": "node tools/convert-models.js --dry-run",
     "generate-collision": "node tools/generate-collision.js",
     "generate-collision:all": "node tools/generate-collision.js --all",
-    "generate-models": "node tools/generate-models-registry.js"
+    "generate-models": "node tools/generate-models-registry.js",
+    "import-fbx": "node tools/batch-import-fbx.js",
+    "extract-animations": "node tools/extract-animations.js"
   },
   "dependencies": {
     "@angular/common": "^21.2.14",
@@ -24,9 +26,12 @@
     "@angular/forms": "^21.2.14",
     "@angular/platform-browser": "^21.2.14",
     "@angular/router": "^21.2.14",
+    "@gltf-transform/extensions": "^4.3.0",
+    "@gltf-transform/functions": "^4.3.0",
     "cors": "^2.8.6",
     "express": "^5.2.1",
     "jszip": "^3.10.1",
+    "multer": "^2.1.1",
     "rxjs": "^7.8.2",
     "three": "^0.184.0",
     "zone.js": "^0.16.2"
@@ -40,6 +45,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jszip": "^3.4.1",
+    "@types/multer": "^2.1.0",
     "draco3dgltf": "^1.5.7",
     "tsx": "^4.22.3",
     "turbo": "^2.9.15",

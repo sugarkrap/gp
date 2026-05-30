@@ -1,6 +1,9 @@
-import { Component, HostListener, ViewChild, signal } from "@angular/core";
+import { Component, HostListener, ViewChild, computed, inject, signal } from "@angular/core";
 import { EditorToolbarComponent } from "./components/editor-toolbar/editor-toolbar.component";
 import { TerrainEditorComponent } from "./components/terrain-editor/terrain-editor.component";
+import { ConfirmDialogComponent } from "./components/confirm-dialog/confirm-dialog.component";
+import { ImportDialogComponent } from "./components/import-dialog/import-dialog.component";
+import { AssetRegistryService } from "../../common/services/asset-registry.service";
 import {
   ScenePanelComponent,
   AxisVec,
@@ -10,6 +13,7 @@ import {
   FilePickerDialogComponent,
   FilePickerMode,
 } from "./components/file-picker-dialog/file-picker-dialog.component";
+import { SettingsDialogComponent } from "./components/settings-dialog/settings-dialog.component";
 import { EditorTool } from "./editor.types";
 import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
 
@@ -21,6 +25,9 @@ import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
     TerrainEditorComponent,
     ScenePanelComponent,
     FilePickerDialogComponent,
+    SettingsDialogComponent,
+    ConfirmDialogComponent,
+    ImportDialogComponent,
   ],
   templateUrl: "./editor.component.html",
   styleUrl: "./editor.component.css",
@@ -28,7 +35,7 @@ import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
 export class EditorComponent implements HasUnsavedChanges {
   @ViewChild(TerrainEditorComponent) terrain!: TerrainEditorComponent;
 
-  activeTool = signal<EditorTool>("sculpt");
+  activeTool = signal<EditorTool>("select");
   selectedTextureId = signal<string | null>("tex-ground034");
   selectedObjectId = signal<string | null>(null);
   terrainSegments = signal(64);
@@ -36,6 +43,44 @@ export class EditorComponent implements HasUnsavedChanges {
 
   currentMapName = signal<string | null>(null);
   filePickerMode = signal<FilePickerMode | null>(null);
+  showSettings = signal(false);
+
+  // ── Import dialog ────────────────────────────────────────────────────────────
+  importDialogOpen = signal(false);
+  importFile = signal<File | null>(null);
+  importFileName = signal("");
+  importCanSimplify = signal(false);
+
+  private readonly registry = inject(AssetRegistryService);
+
+  // ── Palette object deletion ─────────────────────────────────────────────────
+  deletePendingId = signal<string | null>(null);
+  deleteMessage = computed(() => {
+    const id = this.deletePendingId();
+    if (!id) return "";
+    const name = this.registry.objects().find((o) => o.id === id)?.name ?? id;
+    const count = this.terrain?.objectsSvc.countPlacedByDef(id) ?? 0;
+    let msg = `Delete "${name}" from the palette and remove its files from disk?`;
+    if (count > 0) {
+      msg += `\n\n⚠ ${count} instance${count > 1 ? "s" : ""} of this object ${count > 1 ? "are" : "is"} placed in the current scene and will also be removed.`;
+    }
+    return msg;
+  });
+
+  onDeleteObjectRequest(id: string): void {
+    this.deletePendingId.set(id);
+  }
+
+  confirmDeleteObject(): void {
+    const id = this.deletePendingId();
+    if (id) {
+      const hadInstances = (this.terrain?.objectsSvc.countPlacedByDef(id) ?? 0) > 0;
+      this.terrain?.objectsSvc.removePlacedByDef(id);
+      this.registry.removeObject(id);
+      if (hadInstances) this.terrain?.tilesSvc.pushSnapshot();
+    }
+    this.deletePendingId.set(null);
+  }
 
   canDeactivate(): boolean {
     if (!this.terrain?.hasChanges()) return true;
@@ -51,6 +96,12 @@ export class EditorComponent implements HasUnsavedChanges {
   }
 
   // ── File menu actions ──────────────────────────────────────────────────────
+
+  onOpenNew(): void {
+    if (this.terrain?.newTerrain()) {
+      this.currentMapName.set(null);
+    }
+  }
 
   onOpenLoad(): void {
     this.filePickerMode.set("load");
@@ -85,10 +136,19 @@ export class EditorComponent implements HasUnsavedChanges {
     this.filePickerMode.set(null);
   }
 
+  // ── Settings dialog ────────────────────────────────────────────────────────
+
+  onOpenSettings(): void {
+    this.showSettings.set(true);
+  }
+
   // ── Properties panel handlers ──────────────────────────────────────────────
 
   onSelectPlaced(id: string | null): void {
     this.terrain?.selectObject(id);
+  }
+  onTogglePlaced(id: string): void {
+    this.terrain?.toggleSelectObject(id);
   }
   onPosChange(e: AxisVec): void {
     this.terrain?.updateSelectedPosition(e.axis, e.value);
@@ -117,6 +177,33 @@ export class EditorComponent implements HasUnsavedChanges {
   onRimIntensityChange(v: number): void {
     this.terrain?.updateSelectedRimIntensity(v);
   }
+  onLightTypeChange(type: "light-point" | "light-directional"): void {
+    this.terrain?.updateSelectedLightType(type);
+  }
+  onShadowChange(enabled: boolean): void {
+    this.terrain?.updateSelectedShadow(enabled);
+  }
+  onShadowColorChange(hex: string): void {
+    this.terrain?.updateSelectedShadowColor(hex);
+  }
+  onShadowDirectionChange(deg: number): void {
+    this.terrain?.updateSelectedShadowDirection(deg);
+  }
+  onShadowOpacityChange(v: number): void {
+    this.terrain?.updateSelectedShadowOpacity(v);
+  }
+  onShadowDistanceChange(v: number): void {
+    this.terrain?.updateSelectedShadowDistance(v);
+  }
+  onShadowBakedChange(baked: boolean): void {
+    this.terrain?.updateSelectedShadowBaked(baked);
+  }
+  onShadowBlurChange(v: number): void {
+    this.terrain?.updateSelectedShadowBlur(v);
+  }
+  onAnimationClipChange(clip: string | null): void {
+    this.terrain?.updateSelectedAnimationClip(clip);
+  }
   onDeleteSelected(): void {
     this.terrain?.deleteSelected();
   }
@@ -129,6 +216,8 @@ export class EditorComponent implements HasUnsavedChanges {
       this.previewLod.set(null);
       this.terrain?.setPreviewLod(null);
     }
+    // Switching tools clears any current selection.
+    if (tool !== this.activeTool()) this.terrain?.deselectAll();
     this.activeTool.set(tool);
   }
 
@@ -183,5 +272,43 @@ export class EditorComponent implements HasUnsavedChanges {
   }
   onDeleteSpawner(): void {
     this.terrain?.deleteSelectedSpawner();
+  }
+
+  // ── File drop / import ───────────────────────────────────────────────────────
+
+  onFileDrop(file: File): void {
+    const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+    this.importFile.set(file);
+    this.importFileName.set(file.name);
+    this.importCanSimplify.set(ext === ".gltf" || ext === ".glb");
+    this.importDialogOpen.set(true);
+  }
+
+  async onImportConfirm({ name, simplify }: { name: string; simplify: boolean }): Promise<void> {
+    const file = this.importFile();
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("name", name);
+    formData.append("simplify", String(simplify));
+
+    try {
+      const res = await fetch("/api/tools/import-model", { method: "POST", body: formData });
+      const data = await res.json();
+      if (data.ok && data.object) {
+        this.registry.addObject(data.object);
+        // Switch to spawn tool so the user can place the new object
+        this.onToolChange("spawn");
+        this.selectedObjectId.set(data.object.id);
+      } else {
+        alert(data.error || "Import failed");
+      }
+    } catch (err) {
+      alert("Import failed: " + (err as Error).message);
+    } finally {
+      this.importDialogOpen.set(false);
+      this.importFile.set(null);
+    }
   }
 }

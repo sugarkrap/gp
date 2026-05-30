@@ -1,6 +1,6 @@
 .top-left {
   position: absolute;
-  top: 1.5rem;
+  top: 36px;
   left: 1.5rem;
   display: flex;
   flex-direction: column;

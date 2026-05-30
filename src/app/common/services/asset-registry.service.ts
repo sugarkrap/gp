@@ -1,26 +1,19 @@
 import { Injectable, signal } from "@angular/core";
 import { GameTexture } from "../models/texture.model";
 import { GameObject } from "../models/game-object.model";
-import { GENERATED_MODEL_OBJECTS } from "../models/generated-model-objects";
+import { AnimationEntry } from "../models/animation.model";
 
 @Injectable({ providedIn: "root" })
 export class AssetRegistryService {
+  // Editor-generated color-only textures. File-based textures are appended async from the API.
   readonly textures = signal<GameTexture[]>([
-    {
-      id: "tex-ground034",
-      name: "Ground 034",
-      color: "#8a7355",
-      url: "/textures/Ground034_1K-JPG/Ground034_1K-JPG_Color.jpg",
-      normalUrl: "/textures/Ground034_1K-JPG/Ground034_1K-JPG_NormalGL.jpg",
-      roughnessUrl: "/textures/Ground034_1K-JPG/Ground034_1K-JPG_Roughness.jpg",
-    },
     { id: "tex-grass", name: "Grass", color: "#4caf50" },
-    { id: "tex-dirt", name: "Dirt", color: "#795548", editorGenerated: true },
+    { id: "tex-dirt",  name: "Dirt",  color: "#795548", editorGenerated: true },
     { id: "tex-stone", name: "Stone", color: "#9e9e9e", editorGenerated: true },
   ]);
 
+  // Built-in procedural/light objects. Model objects are appended async from the API.
   readonly objects = signal<GameObject[]>([
-    // Static / Dummy
     {
       id: "obj-cube",
       name: "Cube",
@@ -39,8 +32,6 @@ export class AssetRegistryService {
       subcategory: "dummy",
       defaultColor: "#6688ff",
     },
-
-    // Particles
     {
       id: "obj-particle-basic",
       name: "Basic Particles",
@@ -50,8 +41,6 @@ export class AssetRegistryService {
       subcategory: "sparks",
       defaultColor: "#ffd166",
     },
-
-    // Lights
     {
       id: "obj-light-point",
       name: "Point Light",
@@ -70,8 +59,103 @@ export class AssetRegistryService {
       subcategory: "directional",
       defaultColor: "#fff4d6",
     },
-    ...GENERATED_MODEL_OBJECTS,
   ]);
+
+  private static readonly CUSTOM_COLORS_KEY = "editor.customColors";
+
+  constructor() {
+    this.loadCustomColors();
+    this.loadFileTextures();
+    this.loadModelObjects();
+    this.loadAnimations();
+  }
+
+  /** Load user-defined paint colors persisted in localStorage. */
+  private loadCustomColors(): void {
+    try {
+      const raw = localStorage.getItem(AssetRegistryService.CUSTOM_COLORS_KEY);
+      if (!raw) return;
+      const custom = JSON.parse(raw) as GameTexture[];
+      const existingIds = new Set(this.textures().map((t) => t.id));
+      const fresh = custom.filter((t) => !existingIds.has(t.id));
+      if (fresh.length) this.textures.update((list) => [...list, ...fresh]);
+    } catch (err) {
+      console.warn("[AssetRegistry] Could not load custom colors:", err);
+    }
+  }
+
+  private persistCustomColors(): void {
+    const custom = this.textures().filter((t) => t.editorGenerated && t.custom);
+    localStorage.setItem(AssetRegistryService.CUSTOM_COLORS_KEY, JSON.stringify(custom));
+  }
+
+  /** Register a new user-defined paint color (color-only texture). */
+  addCustomColor(name: string, color: string): void {
+    const id = "tex-custom-" + Date.now().toString(36);
+    this.textures.update((list) => [...list, { id, name, color, editorGenerated: true, custom: true }]);
+    this.persistCustomColors();
+  }
+
+  /** Remove a user-defined paint color. */
+  removeCustomColor(id: string): void {
+    this.textures.update((list) => list.filter((t) => t.id !== id));
+    this.persistCustomColors();
+  }
+
+  private loadFileTextures(): void {
+    // Fetch directly from Vite's static server — works without Express.
+    fetch("/textures.json")
+      .then((r) => r.json())
+      .then((data: GameTexture[]) => {
+        const existingIds = new Set(this.textures().map((t) => t.id));
+        const fresh = data.filter((t) => !existingIds.has(t.id));
+        if (fresh.length) this.textures.update((list) => [...list, ...fresh]);
+      })
+      .catch((err) => console.warn("[AssetRegistry] Could not load file textures:", err));
+  }
+
+  /** Run sync-textures on the server then reload the catalog into the signal. */
+  async syncTextures(): Promise<void> {
+    try {
+      await fetch("/api/tools/sync-textures", { method: "POST" });
+      const r = await fetch("/api/textures");
+      const data = (await r.json()) as { textures: GameTexture[] };
+      const existingIds = new Set(this.textures().map((t) => t.id));
+      const fresh = data.textures.filter((t) => !existingIds.has(t.id));
+      if (fresh.length) this.textures.update((list) => [...list, ...fresh]);
+    } catch (err) {
+      console.warn("[AssetRegistry] Could not sync textures:", err);
+    }
+  }
+
+  private loadModelObjects(): void {
+    fetch("/api/objects")
+      .then((r) => r.json())
+      .then((data: { objects: Partial<GameObject>[] }) => {
+        const models: GameObject[] = data.objects.map((o) => ({
+          type: "model",
+          kind: "mesh",
+          category: "static",
+          defaultColor: "#ffffff",
+          ...o,
+        } as GameObject));
+        this.objects.update((list) => [...list, ...models]);
+      })
+      .catch((err) => console.warn("[AssetRegistry] Could not load model objects:", err));
+  }
+
+  // ── Animations ──────────────────────────────────────────────────────────────
+
+  readonly animations = signal<AnimationEntry[]>([]);
+
+  private loadAnimations(): void {
+    fetch("/api/animations")
+      .then((r) => r.json())
+      .then((data: { animations: AnimationEntry[] }) => {
+        this.animations.set(data.animations ?? []);
+      })
+      .catch((err) => console.warn("[AssetRegistry] Could not load animations:", err));
+  }
 
   addTexture(texture: GameTexture): void {
     this.textures.update((list) => [...list, texture]);
@@ -79,6 +163,9 @@ export class AssetRegistryService {
 
   removeTexture(id: string): void {
     this.textures.update((list) => list.filter((t) => t.id !== id));
+    fetch(`/api/textures/${id}`, { method: "DELETE" }).catch((err) =>
+      console.warn("[AssetRegistry] Could not delete texture:", err),
+    );
   }
 
   addObject(obj: GameObject): void {
@@ -87,5 +174,8 @@ export class AssetRegistryService {
 
   removeObject(id: string): void {
     this.objects.update((list) => list.filter((o) => o.id !== id));
+    fetch(`/api/objects/${id}`, { method: "DELETE" }).catch((err) =>
+      console.warn("[AssetRegistry] Could not delete object:", err),
+    );
   }
 }

@@ -32,6 +32,7 @@ export class FilePickerDialogComponent implements OnInit {
 
   protected readonly maps = this.mapRegistry.maps;
   protected readonly loading = this.mapRegistry.loading;
+  protected readonly error = this.mapRegistry.error;
   protected readonly fileTypes = FILE_TYPES;
 
   selectedName = signal("");

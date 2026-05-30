@@ -8,6 +8,8 @@ export interface ParsedMapTile {
   heights: Float32Array;
   /** RGB per vertex [0-1], same count as heights ÷ 3.  Null when absent. */
   colors: Float32Array | null;
+  /** Id of the image texture applied as this tile's material map. Null when none. */
+  textureId?: string | null;
 }
 
 /** One placed-object record from scene.json. */
@@ -28,6 +30,17 @@ export interface ParsedMapObject {
   rimLight?: boolean;
   rimColor?: string;
   rimIntensity?: number;
+  shadow?: boolean;
+  shadowColor?: string;
+  shadowDirection?: number;
+  shadowOpacity?: number;
+  shadowDistance?: number;
+  shadowBaked?: boolean;
+  shadowBlur?: number;
+  animationClip?: string;
+  scale?: { x: number; y: number; z: number };
+  /** URL to a baked GLB inside the ZIP (runtime only). */
+  bakedModelUrl?: string;
   /** URL to the .gltf file, for type === "model". Stored in scene.json for portability. */
   modelUrl?: string;
 }
@@ -56,4 +69,6 @@ export interface ParsedMap {
   tiles: ParsedMapTile[];
   objects: ParsedMapObject[];
   spawners: ParsedMapSpawner[];
+  /** Map of object id -> blob URL for baked models. Created at load time. */
+  bakedModelUrls?: Record<string, string>;
 }

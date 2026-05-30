@@ -1,0 +1,83 @@
+<div class="backdrop" (click)="onBackdropClick($event)">
+  <div class="dialog" role="dialog" aria-label="Settings">
+
+    <!-- Title bar -->
+    <div class="dialog-titlebar">
+      <button class="close-box" title="Close" (click)="cancel.emit()"></button>
+      <span class="dialog-title">Settings</span>
+      <span class="close-box-placeholder"></span>
+    </div>
+
+    <!-- Tab strip -->
+    <div class="tab-strip">
+      <button
+        class="tab"
+        [class.active]="activeTab() === 'terrain'"
+        (click)="activeTab.set('terrain')"
+      >Terrain</button>
+      <button
+        class="tab"
+        [class.active]="activeTab() === 'colors'"
+        (click)="activeTab.set('colors')"
+      >Paint Colors</button>
+    </div>
+
+    <!-- Tab content -->
+    <div class="tab-content">
+
+      @if (activeTab() === 'terrain') {
+        <div class="setting-row">
+          <label class="setting-label" for="res-select">Resolution</label>
+          <select
+            id="res-select"
+            class="setting-select"
+            (change)="segmentsChange.emit(+$any($event.target).value)"
+          >
+            @for (r of resolutions; track r) {
+              <option [value]="r" [selected]="r === currentSegments()">{{ r }}×{{ r }}</option>
+            }
+          </select>
+        </div>
+        <p class="setting-warning">&#9888; Changing resolution resets the terrain</p>
+      }
+
+      @if (activeTab() === 'colors') {
+        <p class="setting-desc">Custom paint colors appear under “Color Decals” in the Paint tool.</p>
+
+        <div class="color-add-row">
+          <input
+            class="color-swatch-input"
+            type="color"
+            [value]="newColorHex()"
+            (input)="newColorHex.set($any($event.target).value)"
+          />
+          <input
+            class="color-name-input"
+            type="text"
+            placeholder="Color name"
+            [value]="newColorName()"
+            (input)="newColorName.set($any($event.target).value)"
+            (keydown.enter)="addCustomColor()"
+          />
+          <button class="add-color-btn" (click)="addCustomColor()">Add</button>
+        </div>
+
+        @if (customColors().length) {
+          <div class="color-list">
+            @for (c of customColors(); track c.id) {
+              <div class="color-item">
+                <span class="color-chip" [style.background]="c.color"></span>
+                <span class="color-name">{{ c.name }}</span>
+                <button class="color-del" title="Remove" (click)="removeCustomColor(c.id)">×</button>
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="setting-desc dim">No custom colors yet.</p>
+        }
+      }
+
+    </div>
+
+  </div>
+</div>

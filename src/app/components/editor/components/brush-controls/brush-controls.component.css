@@ -1,0 +1,92 @@
+:host {
+  display: block;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+}
+
+.brush-mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 5px;
+}
+
+.brush-mode-btn {
+  height: 22px;
+  padding: 0 8px;
+  text-align: left;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  font-family: inherit;
+  font-size: 11px;
+  color: #000;
+  cursor: pointer;
+}
+
+.brush-mode-btn:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+
+.brush-mode-btn.active {
+  background: #660099;
+  color: #fff;
+  border-top: 1px solid #8800cc;
+  border-left: 1px solid #8800cc;
+  border-right: 1px solid #330055;
+  border-bottom: 1px solid #330055;
+  box-shadow: inset 1px 1px 0 #9900cc, inset -1px -1px 0 #440066;
+}
+
+.divider-h {
+  height: 1px;
+  background: #808080;
+  box-shadow: 0 1px 0 #e8e4dc;
+  margin: 4px 5px;
+}
+
+.history-row {
+  display: flex;
+  gap: 3px;
+  padding: 2px 5px;
+}
+
+.history-btn {
+  flex: 1;
+  height: 22px;
+  padding: 0 8px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  font-family: inherit;
+  font-size: 11px;
+  color: #000;
+  cursor: pointer;
+}
+
+.history-btn:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+
+.history-btn:disabled {
+  color: #808080;
+  cursor: default;
+}
+
+app-value-slider {
+  display: block;
+  padding: 2px 5px;
+}

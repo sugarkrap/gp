@@ -8,7 +8,7 @@ import { Injectable, signal } from "@angular/core";
 @Injectable({ providedIn: "root" })
 export class StyleShaderService {
   /** Master on/off. */
-  readonly enabled = signal(false);
+  readonly enabled = signal(true);
 
   /** Pixelation: 1 = native, higher = chunkier "PSX" pixels. */
   readonly pixelSize = signal(2);
@@ -21,9 +21,6 @@ export class StyleShaderService {
 
   /** Outline ink color (hex). */
   readonly outlineColor = signal("#0a0a14");
-
-  /** Posterize bands per channel (lower = more cartoony). */
-  readonly colorLevels = signal(35);
 
   toggle(): void {
     this.enabled.update((v) => !v);

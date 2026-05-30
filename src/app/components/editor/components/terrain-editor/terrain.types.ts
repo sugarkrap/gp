@@ -34,6 +34,26 @@ export interface PlacedObject {
   rimColor: string;
   rimIntensity: number;
   rimLightObj?: THREE.PointLight;
+  shadow: boolean;
+  shadowColor: string;
+  shadowDirection: number;
+  shadowOpacity: number;
+  shadowDistance: number;
+  shadowBaked: boolean;
+  shadowMesh?: THREE.Mesh;
+  shadowBlur: number;
+  /** Animation clip currently playing (from the model's embedded animations). */
+  animationClip?: string;
+  /** Names of animation clips found in the loaded glTF. */
+  modelAnimations?: string[];
+  /** Three.js animation mixer for this placed object. */
+  mixer?: THREE.AnimationMixer;
+  /** Actual animation clips (not just names) for playback. */
+  clips?: THREE.AnimationClip[];
+  /** Bounding-box size of the loaded model (for shadow scaling). */
+  modelSize?: THREE.Vector3;
+  /** The actual glTF scene group loaded from the model file. */
+  modelGroup?: THREE.Group;
 }
 
 export interface PlacedSpawner {

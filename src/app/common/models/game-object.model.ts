@@ -23,6 +23,8 @@ export interface GameObject {
   textureId?: string;
   /** URL to the .gltf file, for type === "model". */
   modelUrl?: string;
+  /** URL to a preview thumbnail image, for model objects. */
+  previewUrl?: string;
 }
 
 /** Snapshot of a placed object instance, suitable for property editing. */
@@ -41,4 +43,16 @@ export interface PlacedObjectInfo {
   rimLight: boolean;
   rimColor: string;
   rimIntensity: number;
+  shadow: boolean;
+  shadowColor: string;
+  shadowDirection: number;
+  shadowOpacity: number;
+  shadowDistance: number;
+  shadowBaked: boolean;
+  shadowBlur: number;
+  /** Currently-playing animation clip name (for models with embedded animations). */
+  animationClip?: string;
+  /** Available animation clips on this placed model. */
+  modelAnimations?: string[];
+  scale?: { x: number; y: number; z: number };
 }

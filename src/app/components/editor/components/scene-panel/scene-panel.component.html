@@ -18,8 +18,8 @@
           @for (obj of placed(); track obj.id) {
             <button
               class="tree-item"
-              [class.selected]="selectedObjectId() === obj.id"
-              (click)="selectObjectId.emit(obj.id)"
+              [class.selected]="selectedIds().has(obj.id)"
+              (click)="onObjectClick(obj.id, $event)"
             >
               <span class="item-icon">{{ categoryIcon(obj.category) }}</span>
               <span class="item-name">{{ obj.name }}</span>
@@ -62,7 +62,15 @@
   <!-- Properties -->
   @let obj = selectedObject();
   @let spw = selectedSpawner();
-  @if (obj || spw) {
+  @let count = selectedCount();
+  @if (count > 1) {
+    <div class="props-divider"></div>
+    <div class="props">
+      <p class="props-title">{{ count }} objects selected</p>
+      <p class="props-subtitle">Ctrl+Click to add/remove</p>
+      <button class="del-btn" (click)="deleteObject.emit()">🗑 Delete All</button>
+    </div>
+  } @else if (obj || spw) {
     <div class="props-divider"></div>
     <div class="props">
 
@@ -110,11 +118,36 @@
         @if (obj.kind === 'light') {
           <div class="row">
             <span class="row-label">Intensity</span>
-            <div class="range-row">
-              <input type="range" min="0" max="5" step="0.05" [value]="obj.intensity"
-                (input)="intensityChange.emit(+$any($event.target).value)">
-              <span class="val-badge">{{ obj.intensity.toFixed(2) }}</span>
-            </div>
+            <app-value-slider
+              [value]="obj.intensity" [min]="0" [max]="5" [step]="0.05" [decimals]="2"
+              (valueChange)="intensityChange.emit($event)"
+            />
+          </div>
+        }
+
+        @if (hasAnimations()) {
+          <div class="row">
+            <span class="row-label">Animation</span>
+            <select class="light-type-select"
+              (change)="animationClipChange.emit($any($event.target).value || null)"
+            >
+              <option value="" [selected]="!obj.animationClip">— None —</option>
+              @for (clip of obj.modelAnimations; track clip) {
+                <option [value]="clip" [selected]="obj.animationClip === clip">{{ clip }}</option>
+              }
+            </select>
+          </div>
+        }
+
+        @if (obj.kind === 'light') {
+          <div class="row">
+            <span class="row-label">Light Type</span>
+            <select class="light-type-select"
+              (change)="lightTypeChange.emit($any($event.target).value)"
+            >
+              <option value="light-point"      [selected]="obj.type === 'light-point'">Omni (Point)</option>
+              <option value="light-directional" [selected]="obj.type === 'light-directional'">Directional</option>
+            </select>
           </div>
         }
 
@@ -131,11 +164,53 @@
           </div>
           <div class="row">
             <span class="row-label">Rim Int.</span>
-            <div class="range-row">
-              <input type="range" min="0" max="5" step="0.05" [value]="obj.rimIntensity"
-                (input)="rimIntensityChange.emit(+$any($event.target).value)">
-              <span class="val-badge">{{ obj.rimIntensity.toFixed(2) }}</span>
-            </div>
+            <app-value-slider
+              [value]="obj.rimIntensity" [min]="0" [max]="5" [step]="0.05" [decimals]="2"
+              (valueChange)="rimIntensityChange.emit($event)"
+            />
+          </div>
+        }
+
+        <div class="sub-label">Shadow</div>
+        <label class="toggle-row">
+          <input type="checkbox" [checked]="obj.shadow"
+            (change)="shadowChange.emit($any($event.target).checked)">
+          <span>Enable</span>
+        </label>
+        @if (obj.shadow) {
+          <label class="toggle-row">
+            <input type="checkbox" [checked]="obj.shadowBaked"
+              (change)="shadowBakedChange.emit($any($event.target).checked)">
+            <span>Bake into terrain</span>
+          </label>
+          <div class="row">
+            <span class="row-label">Color</span>
+            <input type="color" [value]="obj.shadowColor" (input)="shadowColorChange.emit($any($event.target).value)">
+          </div>
+          <div class="row">
+            <span class="row-label">Direction°</span>
+            <input type="number" step="5" [value]="obj.shadowDirection" (change)="onShadowDir($event)">
+          </div>
+          <div class="row">
+            <span class="row-label">Opacity</span>
+            <app-value-slider
+              [value]="obj.shadowOpacity" [min]="0" [max]="1" [step]="0.05" [decimals]="2"
+              (valueChange)="shadowOpacityChange.emit($event)"
+            />
+          </div>
+          <div class="row">
+            <span class="row-label">Distance</span>
+            <app-value-slider
+              [value]="obj.shadowDistance" [min]="0.1" [max]="5" [step]="0.1" [decimals]="1"
+              (valueChange)="shadowDistanceChange.emit($event)"
+            />
+          </div>
+          <div class="row">
+            <span class="row-label">Blur</span>
+            <app-value-slider
+              [value]="obj.shadowBlur" [min]="0" [max]="1" [step]="0.05" [decimals]="2"
+              (valueChange)="shadowBlurChange.emit($event)"
+            />
           </div>
         }
 
@@ -206,11 +281,11 @@
           </div>
           <div class="prop-row">
             <label>Rim Int.</label>
-            <div class="range-row" style="flex:1">
-              <input type="range" min="0" max="5" step="0.05" [value]="spw.rimIntensity"
-                (input)="spawnerRimIntensityChange.emit(+$any($event.target).value)">
-              <span class="val-badge">{{ spw.rimIntensity.toFixed(2) }}</span>
-            </div>
+            <app-value-slider
+              style="flex:1"
+              [value]="spw.rimIntensity" [min]="0" [max]="5" [step]="0.05" [decimals]="2"
+              (valueChange)="spawnerRimIntensityChange.emit($event)"
+            />
           </div>
         }
 

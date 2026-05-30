@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RenderPipeline } from "three/webgpu";
-import { Fn, uniform, floor, vec4 } from "three/tsl";
+import { uniform } from "three/tsl";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore — PixelationPassNode ships as plain JS; no bundled .d.ts yet
 import { pixelationPass } from "three/examples/jsm/tsl/display/PixelationPassNode.js";
@@ -16,7 +16,6 @@ import { StyleShaderService } from "./style-shader.service";
  *   • Pixelation  — PixelationPassNode renders scene at 1/pixelSize resolution
  *                   with NearestFilter, giving chunky PSX-style pixels.
  *   • Ink edges   — depth + normal discontinuities darkened (no ShaderMaterial).
- *   • Posterize   — RGB quantised to `colorLevels` bands via a TSL Fn node.
  */
 export class StylePipeline {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,8 +28,6 @@ export class StylePipeline {
   private uNormalEdge!: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private uDepthEdge!: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private uColorLevels!: any;
 
   /** Last known renderer size — required when pixelSize changes mid-session. */
   private lastW = 0;
@@ -52,7 +49,6 @@ export class StylePipeline {
     // Map the 0-100 outlineStrength signal to the 0-1 scale PixelationPassNode expects.
     this.uNormalEdge = uniform(strength * 0.012);
     this.uDepthEdge = uniform(strength * 0.016);
-    this.uColorLevels = uniform(this.style.colorLevels());
     this.lastPixelSize = this.style.pixelSize();
 
     // PixelationPassNode renders the scene at 1/pixelSize resolution (NearestFilter)
@@ -65,14 +61,8 @@ export class StylePipeline {
       this.uDepthEdge, // uniform node: depth discontinuity edge strength
     );
 
-    // Posterization layer: quantise each colour channel to N discrete bands.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const posterize = Fn(([texel, bands]: [any, any]) =>
-      vec4(floor(texel.rgb.mul(bands)).div(bands), texel.a),
-    );
-
     this.pipeline = new RenderPipeline(this.renderer);
-    this.pipeline.outputNode = posterize(this.pixelPass, this.uColorLevels);
+    this.pipeline.outputNode = this.pixelPass;
   }
 
   /** Push the latest service values into shader uniforms — call every frame. */
@@ -80,7 +70,6 @@ export class StylePipeline {
     const strength = this.style.outlineStrength();
     this.uNormalEdge.value = strength * 0.012;
     this.uDepthEdge.value = strength * 0.016;
-    this.uColorLevels.value = this.style.colorLevels();
 
     // pixelSize changes require re-computing the internal render-target resolution.
     const ps = this.style.pixelSize();

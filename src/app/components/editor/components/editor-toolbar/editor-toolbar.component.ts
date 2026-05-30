@@ -1,6 +1,7 @@
 import {
   Component,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -8,7 +9,12 @@ import {
 } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { AssetRegistryService } from "../../../../common/services/asset-registry.service";
+import { ModelPreviewService } from "../../../../three/model-preview.service";
+import { DragSpawnService } from "../../../../common/services/drag-spawn.service";
+import { BrushControlsComponent } from "../brush-controls/brush-controls.component";
+import { TooltipDirective } from "../../../../common/directives/tooltip.directive";
 import { EditorTool } from "../../editor.types";
+import { BrushMode } from "../terrain-editor/terrain.types";
 import {
   GameObject,
   GameObjectCategory,
@@ -17,35 +23,47 @@ import {
 @Component({
   selector: "app-editor-toolbar",
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, BrushControlsComponent, TooltipDirective],
   templateUrl: "./editor-toolbar.component.html",
   styleUrl: "./editor-toolbar.component.css",
 })
 export class EditorToolbarComponent {
   registry = inject(AssetRegistryService);
+  previewSvc = inject(ModelPreviewService);
+  dragSpawn = inject(DragSpawnService);
+
+  /** Color-only textures paint as localized per-vertex decals. */
+  readonly colorTextures = computed(() => this.registry.textures().filter((t) => !t.url));
+  /** Image textures apply as the tile's material map (whole-tile). */
+  readonly imageTextures = computed(() => this.registry.textures().filter((t) => !!t.url));
 
   activeTool = input.required<EditorTool>();
   selectedTextureId = input<string | null>(null);
   selectedObjectId = input<string | null>(null);
   currentSegments = input<number>(64);
-  previewLod = input<number | null>(null);
+  brushMode = input<BrushMode>("raise");
+  brushSize = input<number>(4);
+  brushStrength = input<number>(0.5);
+  canUndo = input<boolean>(false);
+  canRedo = input<boolean>(false);
   toolChange = output<EditorTool>();
   textureSelect = output<string>();
   objectSelect = output<string>();
   segmentsChange = output<number>();
-  previewLodChange = output<number | null>();
+  brushModeChange = output<BrushMode>();
+  brushSizeChange = output<number>();
+  brushStrengthChange = output<number>();
+  undoClick = output<void>();
+  redoClick = output<void>();
+  fillAll = output<void>();
 
-  showSettings = signal(false);
-
-  readonly tools: { id: EditorTool; label: string; icon: string }[] = [
-    { id: "sculpt", label: "Sculpt", icon: "⛰️" },
-    { id: "paint", label: "Paint", icon: "🎨" },
-    { id: "spawn", label: "Spawn", icon: "📦" },
-    { id: "spawner", label: "Spawner", icon: "🧿" },
-    { id: "preview", label: "Preview", icon: "👁️" },
+  readonly tools: { id: EditorTool; label: string; icon: string; shortcut: string }[] = [
+    { id: "select",  label: "Select",  icon: "🖱", shortcut: "V" },
+    { id: "sculpt",  label: "Sculpt",  icon: "⛰️", shortcut: "S" },
+    { id: "paint",   label: "Paint",   icon: "🎨", shortcut: "P" },
+    { id: "spawn",   label: "Spawn",   icon: "📦", shortcut: "O" },
+    { id: "spawner", label: "Spawner", icon: "🧿", shortcut: "E" },
   ];
-
-  readonly resolutions = [64, 128, 256];
 
   readonly categoryOrder: GameObjectCategory[] = [
     "static",
@@ -58,46 +76,112 @@ export class EditorToolbarComponent {
     light: "💡 Light",
   };
 
-  readonly groupedObjects = computed(() => {
+  /** Flat list of subgroups — avoids nested @for reconciliation issues. */
+  readonly flatSubgroups = computed(() => {
     const out: Array<{
-      category: GameObjectCategory;
-      subgroups: Array<{ subcategory: string; items: GameObject[] }>;
+      key: string;              // unique track key: "category/subcategory"
+      categoryLabel: string;
+      firstInCategory: boolean;
+      subcategory: string;
+      items: GameObject[];
     }> = [];
+
     for (const cat of this.categoryOrder) {
       const inCat = this.registry.objects().filter((o) => o.category === cat);
       if (!inCat.length) continue;
+
       const bySub = new Map<string, GameObject[]>();
       for (const o of inCat) {
         const sub = o.subcategory ?? "general";
         if (!bySub.has(sub)) bySub.set(sub, []);
         bySub.get(sub)!.push(o);
       }
-      out.push({
-        category: cat,
-        subgroups: Array.from(bySub.entries()).map(([subcategory, items]) => ({
+
+      let first = true;
+      for (const [subcategory, items] of bySub.entries()) {
+        out.push({
+          key: cat + "/" + subcategory,
+          categoryLabel: this.categoryLabels[cat],
+          firstInCategory: first,
           subcategory,
           items,
-        })),
-      });
+        });
+        first = false;
+      }
     }
     return out;
   });
 
+  textureSyncing = signal(false);
+
+  constructor() {
+    // Auto-generate previews (models + primitives) when spawn panel opens.
+    effect(() => {
+      if (this.activeTool() !== "spawn") return;
+      for (const obj of this.registry.objects()) {
+        if (obj.modelUrl) {
+          this.previewSvc.request(obj.modelUrl);
+        } else {
+          this.previewSvc.requestPrimitive(obj.type, obj.defaultColor ?? "#ffffff");
+        }
+      }
+    });
+
+    // Auto-discover new textures when paint panel opens.
+    effect(() => {
+      if (this.activeTool() !== "paint") return;
+      this.textureSyncing.set(true);
+      void this.registry.syncTextures().finally(() => this.textureSyncing.set(false));
+    });
+  }
+
+  async refreshTextures(): Promise<void> {
+    this.textureSyncing.set(true);
+    await this.registry.syncTextures().finally(() => this.textureSyncing.set(false));
+  }
+
   getPreviewUrl(obj: GameObject): string {
-    return (
-      (obj as any).previewUrl ??
-      (obj.modelUrl?.replace(/\.gltf$/, "_preview.png") ?? "")
-    );
+    const map = this.previewSvc.previews();
+    // Model objects → live GLTF render (fallback to static file).
+    if (obj.modelUrl) {
+      return map.get(obj.modelUrl) ?? obj.previewUrl ?? "";
+    }
+    // Primitive objects → procedural render.
+    return map.get(this.previewSvc.primitiveKey(obj.type, obj.defaultColor ?? "#ffffff")) ?? "";
   }
 
-  isModelSubgroup(items: GameObject[]): boolean {
-    return items.some((o) => o.type === "model");
+  onThumbMouseDown(e: MouseEvent, obj: GameObject): void {
+    if (e.button !== 0) return;
+    e.preventDefault(); // prevent text selection during drag
+    this.dragSpawn.startDrag(obj);
   }
 
-  availableLods(): number[] {
-    const seg = this.currentSegments();
-    return [16, 32, 64, 128, 256].filter((n) => n <= seg && seg % n === 0);
+  deleteObjectRequest = output<string>();
+
+  requestDeleteObject(id: string): void {
+    this.deleteObjectRequest.emit(id);
   }
 
+
+  collisionStatus = signal<'idle' | 'running' | 'done' | 'error'>('idle');
+  collisionLog = signal('');
+
+  async generateCollisions(): Promise<void> {
+    this.collisionStatus.set('running');
+    this.collisionLog.set('');
+    try {
+      const r = await fetch('/api/tools/generate-collision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const data = await r.json() as { ok: boolean; stdout: string; stderr: string };
+      this.collisionLog.set(data.stdout || data.stderr || 'Done.');
+      this.collisionStatus.set(data.ok ? 'done' : 'error');
+    } catch (e) {
+      this.collisionLog.set(String(e));
+      this.collisionStatus.set('error');
+    }
+  }
 
 }

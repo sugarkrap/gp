@@ -129,10 +129,12 @@ export class FpsController {
    * Call once per frame.
    * @param delta            Time since last frame in seconds.
    * @param getFloorHeight   Returns terrain Y at a given (x, z). Return 0 if unknown.
+   * @param obstacles        World-space Box3s to collide against (static objects).
    */
   update(
     delta: number,
     getFloorHeight: (x: number, z: number) => number,
+    obstacles: readonly THREE.Box3[] = [],
   ): void {
     // ── Mouse look ──────────────────────────────────────────────────────────
     if (this._locked && !this.frozen) {
@@ -211,9 +213,45 @@ export class FpsController {
     this.position.y += this.velocity.y * delta;
     this.position.z += this.velocity.z * delta;
 
+    // ── Object collision ──────────────────────────────────────────────────────
+    if (obstacles.length > 0) this.resolveObstacles(obstacles);
+
     // ── Apply to camera (YXZ order: yaw first, then pitch) ──────────────────
     this.camera.position.copy(this.position);
     this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
+  }
+
+  private resolveObstacles(obstacles: readonly THREE.Box3[]): void {
+    const r = 0.3; // player horizontal radius
+    const feetY = this.position.y - this._currentEyeHeight;
+    const headY = this.position.y + 0.2;
+
+    for (const box of obstacles) {
+      // Skip if player is fully above or below this box.
+      if (feetY >= box.max.y || headY <= box.min.y) continue;
+
+      // Treat the player as a point expanded by r on XZ (Minkowski sum).
+      const px = this.position.x;
+      const pz = this.position.z;
+      const exMin = box.min.x - r;
+      const exMax = box.max.x + r;
+      const ezMin = box.min.z - r;
+      const ezMax = box.max.z + r;
+
+      if (px <= exMin || px >= exMax || pz <= ezMin || pz >= ezMax) continue;
+
+      // Find the axis with the shallowest penetration and push out along it.
+      const dLeft  = px - exMin; // depth if we push in -X
+      const dRight = exMax - px; // depth if we push in +X
+      const dBack  = pz - ezMin; // depth if we push in -Z
+      const dFront = ezMax - pz; // depth if we push in +Z
+
+      const min = Math.min(dLeft, dRight, dBack, dFront);
+      if (min === dLeft)  { this.position.x -= dLeft;  this.velocity.x = 0; }
+      else if (min === dRight) { this.position.x += dRight; this.velocity.x = 0; }
+      else if (min === dBack)  { this.position.z -= dBack;  this.velocity.z = 0; }
+      else                     { this.position.z += dFront; this.velocity.z = 0; }
+    }
   }
 
   /** Remove all event listeners and release pointer lock. */

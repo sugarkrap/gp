@@ -13,4 +13,6 @@ export interface GameTexture {
   dataUrl?: string;
   /** True if this texture was created inside the editor */
   editorGenerated?: boolean;
+  /** True if this is a user-defined custom color (persisted in localStorage) */
+  custom?: boolean;
 }

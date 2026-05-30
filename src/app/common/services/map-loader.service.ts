@@ -112,6 +112,15 @@ export class MapLoaderService {
       rimLight: (o["rimLight"] as boolean | undefined) ?? false,
       rimColor: (o["rimColor"] as string | undefined) ?? "#ffffff",
       rimIntensity: (o["rimIntensity"] as number | undefined) ?? 0.8,
+      shadow: (o["shadow"] as boolean | undefined) ?? false,
+      shadowColor: (o["shadowColor"] as string | undefined) ?? "#000000",
+      shadowDirection: (o["shadowDirection"] as number | undefined) ?? 0,
+      shadowOpacity: (o["shadowOpacity"] as number | undefined) ?? 0.5,
+      shadowDistance: (o["shadowDistance"] as number | undefined) ?? 1.5,
+      shadowBaked: (o["shadowBaked"] as boolean | undefined) ?? false,
+      shadowBlur: (o["shadowBlur"] as number | undefined) ?? 0,
+      animationClip: (o["animationClip"] as string | undefined) ?? undefined,
+      scale: (o["scale"] as { x: number; y: number; z: number } | undefined) ?? { x: 1, y: 1, z: 1 },
     }));
 
     report(45);
@@ -154,6 +163,7 @@ export class MapLoaderService {
         format: string;
         heights: string;
         colors?: string;
+        textureId?: string;
       };
 
       tiles.push({
@@ -163,10 +173,28 @@ export class MapLoaderService {
         size: tileJson.size,
         heights: this.base64ToFloat32(tileJson.heights),
         colors: tileJson.colors ? this.base64ToFloat32(tileJson.colors) : null,
+        textureId: tileJson.textureId ?? null,
       });
     }
 
     report(100);
+
+    // Extract baked model blobs from ZIP and create object URLs
+    const bakedModelUrls: Record<string, string> = {};
+    for (const obj of objects) {
+      if (obj.kind === "mesh" && obj.type === "model") {
+        const bakedFile = zip.file(`models/${obj.id}.glb`);
+        if (bakedFile) {
+          try {
+            const blob = await bakedFile.async("blob");
+            bakedModelUrls[obj.id] = URL.createObjectURL(blob);
+            obj.bakedModelUrl = bakedModelUrls[obj.id];
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
 
     return {
       gridMinCol: mapJson.gridMinCol,
@@ -178,6 +206,7 @@ export class MapLoaderService {
       tiles,
       objects,
       spawners,
+      bakedModelUrls,
     };
   }
 

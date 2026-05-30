@@ -1,27 +1,37 @@
 import { Injectable, inject } from "@angular/core";
 import * as THREE from "three";
 import { GameSceneService } from "./game-scene.service";
+import { AssetRegistryService } from "../common/services/asset-registry.service";
 import type { ParsedMapTile } from "../common/models/map.model";
 
 @Injectable({ providedIn: "root" })
 export class GameWorldService {
   private readonly sceneSvc = inject(GameSceneService);
+  private readonly registry = inject(AssetRegistryService);
 
   private terrainTiles: THREE.Mesh[] = [];
   private mapTilesData: ParsedMapTile[] = [];
+  private readonly texCache = new Map<string, THREE.Texture>();
+
+  private loadTex(url: string): THREE.Texture {
+    let t = this.texCache.get(url);
+    if (!t) {
+      t = new THREE.TextureLoader().load(url, (tex: THREE.Texture) => {
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(4, 4);
+      });
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(4, 4);
+      this.texCache.set(url, t);
+    }
+    return t;
+  }
 
   buildFromTiles(tiles: ParsedMapTile[]): void {
     this.disposeTerrain();
     this.mapTilesData = tiles;
 
-    const loader = new THREE.TextureLoader();
-    const groundTex = loader.load(
-      "/textures/Ground034_1K-JPG/Ground034_1K-JPG_Color.jpg",
-      (t: THREE.Texture) => {
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.repeat.set(4, 4);
-      },
-    );
+    const defaultTex = this.loadTex("/textures/Ground034_1K-JPG/Ground034_1K-JPG_Color.jpg");
 
     for (const tile of tiles) {
       const segs = tile.segments;
@@ -38,8 +48,15 @@ export class GameWorldService {
         geo.setAttribute("color", new THREE.BufferAttribute(tile.colors, 3));
       }
 
+      // Per-tile image texture, falling back to the default ground texture.
+      let map = defaultTex;
+      if (tile.textureId) {
+        const tex = this.registry.textures().find((t) => t.id === tile.textureId);
+        if (tex?.url) map = this.loadTex(tex.url);
+      }
+
       const mat = new THREE.MeshStandardMaterial({
-        map: groundTex,
+        map,
         roughness: 0.85,
         metalness: 0,
         vertexColors: !!tile.colors,

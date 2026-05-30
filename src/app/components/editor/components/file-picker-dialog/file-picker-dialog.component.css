@@ -1,268 +1,362 @@
+/* ── Mac OS 9 Platinum palette ─────────────────────────────────────────────── */
+/* bg:        #d4d0c8   highlight:  #ffffff   light:  #e8e4dc                  */
+/* mid:       #b0ada6   shadow:     #808080   dark:   #404040                  */
+/* selection: #660099   input-bg:   #ffffff   text:   #000000                  */
+
 .backdrop {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(0, 0, 0, 0.72);
+  background: rgba(0, 0, 0, 0.25);
   display: flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(3px);
-  animation: fade-in 0.12s ease;
-}
-
-@keyframes fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
 }
 
 .dialog {
   display: flex;
   flex-direction: column;
-  width: 640px;
-  height: 440px;
-  background: #1a1a2a;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
+  width: 520px;
+  height: 390px;
+  background: #d4d0c8;
+  /* Outer window frame: dark shadow on right/bottom, highlight on top/left */
+  border-top: 1px solid #ffffff;
+  border-left: 1px solid #ffffff;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: 1px 1px 0 #808080, -1px -1px 0 #e8e4dc;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 12px;
+  color: #000;
   overflow: hidden;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
-  animation: slide-in 0.14s ease;
 }
 
-@keyframes slide-in {
-  from { transform: translateY(-10px); opacity: 0.6; }
-  to   { transform: translateY(0);     opacity: 1; }
-}
+/* ── Title bar ─────────────────────────────────────────────────────────────── */
 
-/* ── Title bar ── */
 .dialog-titlebar {
   display: flex;
   align-items: center;
-  padding: 0 0.75rem;
-  height: 36px;
-  background: #12121f;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  height: 20px;
+  padding: 0 4px;
+  flex-shrink: 0;
+  /* Platinum pinstripe: alternating 1px rows */
+  background: repeating-linear-gradient(
+    to bottom,
+    #c4c0b8 0px, #c4c0b8 1px,
+    #a8a49c 1px, #a8a49c 2px
+  );
+  border-bottom: 1px solid #000;
+  user-select: none;
+  cursor: default;
+}
+
+/* Mac OS 9-style close box */
+.close-box {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  cursor: pointer;
+  padding: 0;
+}
+
+.close-box:hover {
+  background: #c0bdb4;
+}
+
+.close-box:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+
+.close-box-placeholder {
+  width: 11px;
   flex-shrink: 0;
 }
 
 .dialog-title {
   flex: 1;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.8);
-  letter-spacing: 0.02em;
+  text-align: center;
+  font-size: 12px;
+  font-weight: bold;
+  color: #000;
+  /* Title sits in a small unstriped area */
+  background: #c4c0b8;
+  padding: 0 8px;
+  line-height: 18px;
 }
 
-.close-btn {
-  background: transparent;
-  border: none;
-  color: rgba(255, 255, 255, 0.35);
-  font-size: 0.8rem;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 3px;
-  line-height: 1;
-  transition: background 0.1s, color 0.1s;
-}
+/* ── Path bar ──────────────────────────────────────────────────────────────── */
 
-.close-btn:hover {
-  background: rgba(255, 80, 80, 0.2);
-  color: rgba(255, 160, 160, 0.9);
-}
-
-/* ── Path bar ── */
 .path-bar {
   display: flex;
   align-items: center;
-  padding: 0 0.75rem;
-  height: 28px;
-  background: #0f0f1c;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  gap: 6px;
+  padding: 5px 8px 4px;
+  background: #d4d0c8;
+  border-bottom: 1px solid #808080;
   flex-shrink: 0;
-  font-size: 0.72rem;
-  gap: 0.1rem;
 }
 
-.path-sep {
-  color: rgba(255, 255, 255, 0.2);
+.path-label {
+  font-size: 11px;
+  color: #000;
+  white-space: nowrap;
 }
 
-.path-part {
-  color: rgba(255, 255, 255, 0.45);
-  padding: 0 0.15rem;
-  border-radius: 2px;
+/* Popup-menu button (the "Where" control from Mac OS 9 dialogs) */
+.path-popup {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px 2px 4px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
   cursor: default;
+  min-width: 160px;
 }
 
-.path-part.active {
-  color: rgba(99, 179, 237, 0.9);
+.path-icon { font-size: 13px; }
+
+.path-text {
+  flex: 1;
+  font-size: 11px;
+  color: #000;
 }
 
-/* ── File grid ── */
+.path-arrow {
+  font-size: 9px;
+  color: #000;
+  margin-left: 4px;
+}
+
+/* ── File grid ─────────────────────────────────────────────────────────────── */
+
 .file-grid-wrap {
   flex: 1;
-  overflow-y: auto;
-  padding: 0.75rem;
   min-height: 0;
+  overflow-y: auto;
+  /* Inset well */
+  background: #fff;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
+  margin: 6px 8px;
+  padding: 4px;
+}
+
+/* Mac-style scrollbar hints (can't fully override but at least narrow it) */
+.file-grid-wrap::-webkit-scrollbar { width: 15px; }
+.file-grid-wrap::-webkit-scrollbar-track { background: #d4d0c8; border-left: 1px solid #808080; }
+.file-grid-wrap::-webkit-scrollbar-thumb {
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
 }
 
 .grid-empty {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.25);
+  padding: 24px;
+  text-align: center;
+  font-size: 11px;
+  color: #666;
   font-style: italic;
+}
+
+.grid-error {
+  color: #880000;
+  font-style: normal;
 }
 
 .file-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 2px;
 }
 
 .file-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.55rem 0.4rem 0.45rem;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 6px;
+  gap: 2px;
+  padding: 6px 4px 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
   cursor: pointer;
-  transition: background 0.1s, border-color 0.1s;
-  min-width: 0;
+  font-family: inherit;
+  color: #000;
+  transition: none;
 }
 
-.file-tile:hover {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.14);
+.file-tile:hover:not(.selected) {
+  background: #e8e4dc;
 }
 
 .file-tile.selected {
-  background: rgba(99, 179, 237, 0.16);
-  border-color: rgba(99, 179, 237, 0.55);
+  background: #660099;
+  border-color: #660099;
+}
+
+.file-tile.selected .file-name {
+  color: #fff;
 }
 
 .file-icon {
-  font-size: 1.7rem;
+  font-size: 1.6rem;
   line-height: 1;
-  filter: drop-shadow(0 1px 3px rgba(0,0,0,0.5));
+  /* Desaturate slightly to feel more Mac OS 9 */
+  filter: saturate(0.75);
 }
 
 .file-name {
-  font-size: 0.7rem;
-  color: rgba(255, 255, 255, 0.75);
+  font-size: 11px;
+  color: #000;
+  text-align: center;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: center;
+  width: 100%;
 }
 
-.file-ext {
-  font-size: 0.6rem;
-  color: rgba(255, 255, 255, 0.28);
-  letter-spacing: 0.03em;
-}
+/* ── Footer ────────────────────────────────────────────────────────────────── */
 
-/* ── Footer ── */
 .dialog-footer {
   flex-shrink: 0;
-  padding: 0.6rem 0.75rem;
-  background: #12121f;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 5px 8px 7px;
+  background: #d4d0c8;
+  border-top: 1px solid #808080;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 6px;
 }
 
 .filename-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 6px;
 }
 
 .filename-label {
-  font-size: 0.72rem;
-  color: rgba(255, 255, 255, 0.4);
+  font-size: 11px;
+  color: #000;
   white-space: nowrap;
-  width: 2rem;
+  min-width: 52px;
+  text-align: right;
 }
 
 .filename-input {
   flex: 1;
-  padding: 0.3rem 0.5rem;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 4px;
-  color: #fff;
-  font-size: 0.78rem;
-  outline: none;
+  padding: 2px 4px;
+  height: 20px;
+  background: #fff;
+  /* Inset border */
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
+  border-radius: 0;
+  color: #000;
+  font-size: 11px;
   font-family: inherit;
-}
-
-.filename-input:focus {
-  border-color: rgba(99, 179, 237, 0.55);
+  outline: none;
 }
 
 .filename-input[readonly] {
-  color: rgba(255, 255, 255, 0.55);
-  cursor: default;
+  background: #e8e4dc;
+  color: #808080;
 }
 
 .filetype-select {
-  padding: 0.3rem 0.4rem;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 4px;
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 0.74rem;
-  outline: none;
-  cursor: pointer;
+  height: 20px;
+  padding: 1px 4px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  border-radius: 0;
+  color: #000;
+  font-size: 11px;
   font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  appearance: none;
+  padding-right: 16px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23000'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 4px center;
 }
 
 .button-row {
   display: flex;
   justify-content: flex-end;
-  gap: 0.4rem;
+  gap: 6px;
 }
+
+/* ── Platinum raised button ────────────────────────────────────────────────── */
 
 .btn {
-  padding: 0.36rem 1rem;
-  border-radius: 5px;
-  font-size: 0.78rem;
+  height: 22px;
+  padding: 0 16px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  border-radius: 0;
+  font-size: 12px;
   font-family: inherit;
   cursor: pointer;
-  border: 1px solid transparent;
-  transition: background 0.12s, border-color 0.12s;
+  color: #000;
+  min-width: 68px;
 }
 
-.btn-cancel {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.6);
+.btn:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
 }
 
-.btn-cancel:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-}
-
+/* Default button — bold outer ring, Mac OS 9 style */
 .btn-confirm {
-  background: rgba(99, 179, 237, 0.2);
-  border-color: rgba(99, 179, 237, 0.45);
-  color: #cfe7ff;
-}
-
-.btn-confirm:hover:not(:disabled) {
-  background: rgba(99, 179, 237, 0.32);
-  border-color: rgba(99, 179, 237, 0.65);
+  outline: 2px solid #000;
+  outline-offset: 2px;
+  font-weight: bold;
 }
 
 .btn-confirm:disabled {
-  opacity: 0.35;
+  color: #808080;
   cursor: default;
+}
+
+.btn-confirm:disabled:active {
+  /* Don't invert on click when disabled */
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
 }

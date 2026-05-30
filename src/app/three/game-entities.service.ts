@@ -44,10 +44,12 @@ export class GameEntitiesService {
   private _spawnEntries: SpawnEntry[] = [];
   private _entities: GameEntity[] = [];
   private _entityEntries: EntityEntry[] = [];
+  private _staticBoxes: THREE.Box3[] = [];
 
   get spawnEntries(): readonly SpawnEntry[] { return this._spawnEntries; }
   get entityEntries(): readonly EntityEntry[] { return this._entityEntries; }
   get entities(): readonly GameEntity[] { return this._entities; }
+  get staticBoxes(): readonly THREE.Box3[] { return this._staticBoxes; }
 
   async spawnObjects(objects: ParsedMapObject[]): Promise<void> {
     const texLoader = new THREE.TextureLoader();
@@ -60,7 +62,9 @@ export class GameEntitiesService {
       root.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
 
       if (obj.kind === "mesh" && obj.type === "model") {
+        const useBaked = !!obj.bakedModelUrl;
         const modelUrl =
+          obj.bakedModelUrl ??
           obj.modelUrl ??
           this.registry.objects().find((o) => o.id === obj.defId)?.modelUrl;
         if (!modelUrl) continue;
@@ -69,8 +73,9 @@ export class GameEntitiesService {
         this._spawnEntries.push({ id: obj.id, name: obj.name, type: obj.type, color: obj.color, group: root });
         modelPromises.push(
           new Promise<void>((resolve) => {
+            const encodedUrl = modelUrl.split("/").map((s) => encodeURIComponent(s)).join("/");
             gltfLoader.load(
-              modelUrl,
+              encodedUrl,
               (gltf) => {
                 gltf.scene.traverse((node: THREE.Object3D) => {
                   if ((node as THREE.Mesh).isMesh) {
@@ -79,7 +84,47 @@ export class GameEntitiesService {
                   }
                   node.userData["spawnId"] = obj.id;
                 });
+                this.fixMaterialTransparency(gltf.scene);
                 root.add(gltf.scene);
+
+                if (useBaked) {
+                  // Baked model already has rotation/scale in geometry;
+                  // only apply position. Scale defaults to 1,1,1.
+                  root.rotation.set(0, 0, 0);
+                  root.scale.set(1, 1, 1);
+                } else {
+                  // Apply saved transforms to original model
+                  root.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
+                  const sc = obj.scale ?? { x: 1, y: 1, z: 1 };
+                  root.scale.set(sc.x, sc.y, sc.z);
+                }
+
+                // Play selected animation clip if one is specified
+                if (!useBaked && obj.animationClip && gltf.animations && gltf.animations.length > 0) {
+                  const clip = gltf.animations.find((a) => a.name === obj.animationClip);
+                  if (clip) {
+                    const mixer = new THREE.AnimationMixer(gltf.scene);
+                    mixer.clipAction(clip).play();
+                    // Store mixer on the root so it can be updated
+                    root.userData["mixer"] = mixer;
+                  }
+                }
+
+                // Load collision bounds and build a world-space Box3.
+                const collisionUrl = encodedUrl.replace(/\.gltf$/, ".collision.json");
+                fetch(collisionUrl)
+                  .then((r) => r.ok ? r.json() : null)
+                  .then((data: { bounds?: { min: {x:number;y:number;z:number}; max: {x:number;y:number;z:number} } } | null) => {
+                    if (!data?.bounds) return;
+                    const local = new THREE.Box3(
+                      new THREE.Vector3(data.bounds.min.x, data.bounds.min.y, data.bounds.min.z),
+                      new THREE.Vector3(data.bounds.max.x, data.bounds.max.y, data.bounds.max.z),
+                    );
+                    root.updateWorldMatrix(true, false);
+                    this._staticBoxes.push(local.applyMatrix4(root.matrixWorld));
+                  })
+                  .catch(() => { /* no collision file — skip */ });
+
                 resolve();
               },
               undefined,
@@ -160,6 +205,11 @@ export class GameEntitiesService {
         root.add(rimLight);
       }
 
+      if (obj.shadow && !obj.shadowBaked && obj.kind === "mesh") {
+        const shadowMesh = this.buildShadowMesh(obj);
+        root.add(shadowMesh);
+      }
+
       this.sceneSvc.scene.add(root);
       this._spawnEntries.push({ id: obj.id, name: obj.name, type: obj.type, color: obj.color, group: root });
     }
@@ -228,6 +278,7 @@ export class GameEntitiesService {
   }
 
   disposeObjects(): void {
+    this._staticBoxes = [];
     for (const entry of this._spawnEntries) {
       this.sceneSvc.scene?.remove(entry.group);
       entry.group.traverse((child: THREE.Object3D) => {
@@ -251,8 +302,84 @@ export class GameEntitiesService {
     this._entityEntries = [];
   }
 
+  private buildShadowMesh(obj: ParsedMapObject): THREE.Mesh {
+    const blur = obj.shadowBlur ?? 0;
+    const canvasSize = 128;
+    const blurPx = Math.round(blur * 48);
+    const paddedSize = canvasSize + blurPx * 2;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = paddedSize;
+    canvas.height = paddedSize;
+    const ctx = canvas.getContext("2d")!;
+
+    if (blurPx > 0) {
+      ctx.filter = `blur(${blurPx}px)`;
+    }
+
+    const center = paddedSize / 2;
+    const radius = canvasSize / 2;
+    const grad = ctx.createRadialGradient(center, center, 0, center, center, radius);
+    const maxOpacity = 1 - blur * 0.6;
+    grad.addColorStop(0, `rgba(0,0,0,${maxOpacity})`);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, paddedSize, paddedSize);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: new THREE.Color(obj.shadowColor ?? "#000000"),
+      transparent: true,
+      opacity: obj.shadowOpacity ?? 0.5,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.name = "shadow";
+
+    const dist = obj.shadowDistance ?? 1.5;
+    const rad = ((obj.shadowDirection ?? 0) * Math.PI) / 180;
+    mesh.position.set(-Math.sin(rad) * dist * 0.3, 0.02, -Math.cos(rad) * dist * 0.3);
+    mesh.scale.set(dist * 0.8, dist * 1.2, 1);
+    mesh.rotation.z = -rad;
+
+    return mesh;
+  }
+
+  /** Update animation mixers on all spawned objects. Call once per frame. */
+  updateAnimations(delta: number): void {
+    for (const entry of this._spawnEntries) {
+      const mixer = entry.group.userData["mixer"] as THREE.AnimationMixer | undefined;
+      if (mixer) {
+        mixer.update(delta);
+      }
+    }
+  }
+
   dispose(): void {
     this.disposeObjects();
     this.disposeEntities();
+  }
+
+  /**
+   * Safety-net for glTF models that were exported without alphaMode.
+   * If a material has a texture but no alpha handling, enable alphaTest
+   * so transparent pixels in the texture are discarded.
+   */
+  private fixMaterialTransparency(model: THREE.Group): void {
+    model.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (mesh.isMesh && mesh.material) {
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) {
+          const std = mat as THREE.MeshStandardMaterial;
+          if (std.isMeshStandardMaterial && std.map && !std.transparent && std.alphaTest === 0) {
+            std.alphaTest = 0.5;
+            std.needsUpdate = true;
+          }
+        }
+      }
+    });
   }
 }

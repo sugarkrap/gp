@@ -1,0 +1,56 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 299;
+}
+
+.menu {
+  position: fixed;
+  z-index: 300;
+  min-width: 120px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080,
+              2px 2px 0 #808080;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 12px;
+  color: #000;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 14px 4px 10px;
+  background: transparent;
+  border: none;
+  color: #000;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: default;
+  text-align: left;
+}
+
+.menu-item:hover {
+  background: #660099;
+  color: #fff;
+}
+
+.menu-item.delete {
+  color: #880000;
+}
+
+.menu-item.delete:hover {
+  background: #660099;
+  color: #fff;
+}
+
+.menu-sep {
+  height: 1px;
+  background: #808080;
+  margin: 2px 0;
+}

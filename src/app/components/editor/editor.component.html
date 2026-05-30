@@ -1,32 +1,49 @@
 <div class="editor">
   <app-terrain-editor
+    #terrain
     [activeTool]="activeTool()"
     [selectedTextureId]="selectedTextureId()"
     [selectedObjectId]="selectedObjectId()"
     [currentMapName]="currentMapName()"
+    (openNew)="onOpenNew()"
     (openLoad)="onOpenLoad()"
     (openSave)="onOpenSave()"
     (openSaveAs)="onOpenSaveAs()"
+    (openSettings)="onOpenSettings()"
+    (toolChangeRequest)="onToolChange($event)"
+    (fileDrop)="onFileDrop($event)"
   />
   <app-editor-toolbar
     [activeTool]="activeTool()"
     [selectedTextureId]="selectedTextureId()"
     [selectedObjectId]="selectedObjectId()"
     [currentSegments]="terrainSegments()"
-    [previewLod]="previewLod()"
+    [brushMode]="terrain.tilesSvc.brushMode()"
+    [brushSize]="terrain.tilesSvc.brushSize()"
+    [brushStrength]="terrain.tilesSvc.brushStrength()"
+    [canUndo]="terrain.canUndo()"
+    [canRedo]="terrain.canRedo()"
     (toolChange)="onToolChange($event)"
     (textureSelect)="selectedTextureId.set($event)"
     (objectSelect)="selectedObjectId.set($event)"
     (segmentsChange)="onSegmentsChange($event)"
-    (previewLodChange)="onPreviewLodChange($event)"
+    (brushModeChange)="terrain.setBrushMode($event)"
+    (brushSizeChange)="terrain.setBrushSize($event)"
+    (brushStrengthChange)="terrain.setBrushStrength($event)"
+    (undoClick)="terrain.undo()"
+    (redoClick)="terrain.redo()"
+    (fillAll)="terrain.fillAll()"
+    (deleteObjectRequest)="onDeleteObjectRequest($event)"
   />
   <app-scene-panel
     [placed]="terrain?.placedList() ?? []"
     [spawners]="terrain?.spawnerList() ?? []"
     [selectedObjectId]="terrain?.selectedId() ?? null"
+    [selectedIds]="terrain?.selectedIds() ?? new Set()"
     [selectedSpawnerId]="terrain?.selectedSpawnerId() ?? null"
     [gizmoMode]="terrain?.gizmoMode() ?? 'translate'"
     (selectObjectId)="onSelectPlaced($event)"
+    (toggleObjectId)="onTogglePlaced($event)"
     (positionChange)="onPosChange($event)"
     (rotationChange)="onRotChange($event)"
     (colorChange)="onColorChange($event)"
@@ -36,6 +53,15 @@
     (rimLightChange)="onRimLightChange($event)"
     (rimColorChange)="onRimColorChange($event)"
     (rimIntensityChange)="onRimIntensityChange($event)"
+    (lightTypeChange)="onLightTypeChange($event)"
+    (shadowChange)="onShadowChange($event)"
+    (shadowColorChange)="onShadowColorChange($event)"
+    (shadowDirectionChange)="onShadowDirectionChange($event)"
+    (shadowOpacityChange)="onShadowOpacityChange($event)"
+    (shadowDistanceChange)="onShadowDistanceChange($event)"
+    (shadowBakedChange)="onShadowBakedChange($event)"
+    (shadowBlurChange)="onShadowBlurChange($event)"
+    (animationClipChange)="onAnimationClipChange($event)"
     (gizmoModeChange)="onGizmoModeChange($event)"
     (deleteObject)="onDeleteSelected()"
     (addSpawner)="onAddSpawner()"
@@ -49,12 +75,38 @@
     (spawnerRimIntensityChange)="onSpawnerRimIntensityChange($event)"
     (deleteSpawner)="onDeleteSpawner()"
   />
+  @if (showSettings()) {
+    <app-settings-dialog
+      [currentSegments]="terrainSegments()"
+      (segmentsChange)="onSegmentsChange($event)"
+      (cancel)="showSettings.set(false)"
+    />
+  }
   @if (filePickerMode()) {
     <app-file-picker-dialog
       [mode]="filePickerMode()!"
       [initialName]="currentMapName() ?? ''"
       (confirm)="onFilePickerConfirm($event)"
       (cancel)="onFilePickerCancel()"
+    />
+  }
+  @if (deletePendingId()) {
+    <app-confirm-dialog
+      title="Delete Object"
+      [message]="deleteMessage()"
+      confirmLabel="Delete"
+      [destructive]="true"
+      (confirmed)="confirmDeleteObject()"
+      (cancelled)="deletePendingId.set(null)"
+    />
+  }
+
+  @if (importDialogOpen()) {
+    <app-import-dialog
+      [fileName]="importFileName()"
+      [canSimplify]="importCanSimplify()"
+      (cancelled)="importDialogOpen.set(false)"
+      (confirmed)="onImportConfirm($event)"
     />
   }
 </div>

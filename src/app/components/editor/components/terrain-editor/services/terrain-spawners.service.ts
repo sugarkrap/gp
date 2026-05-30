@@ -4,6 +4,7 @@ import type { SpawnerInfo } from "../../../../../common/models/spawner.model";
 import { ENTITY_TYPES } from "../../../../../common/models/spawner.model";
 import type { PlacedSpawner } from "../terrain.types";
 import { TerrainSceneService } from "./terrain-scene.service";
+import type { PlacedSpawnerRecord } from "./terrain-tiles.service";
 
 @Injectable()
 export class TerrainSpawnersService {
@@ -205,6 +206,59 @@ export class TerrainSpawnersService {
     detachGizmo();
     this.refreshSpawnerList();
     this.sceneService.hasChanges.set(true);
+  }
+
+  captureSnapshot(): PlacedSpawnerRecord[] {
+    return this.placedSpawners.map((s) => ({
+      id: s.id, name: s.name, entityType: s.entityType,
+      px: s.marker.position.x, py: s.marker.position.y, pz: s.marker.position.z,
+      ry: s.marker.rotation.y,
+      rimLight: s.rimLight, rimColor: s.rimColor, rimIntensity: s.rimIntensity,
+    }));
+  }
+
+  applyHistorySnapshot(records: PlacedSpawnerRecord[]): void {
+    const recordMap = new Map(records.map((r) => [r.id, r]));
+    const currentMap = new Map(this.placedSpawners.map((s) => [s.id, s]));
+
+    // Remove spawners not in the snapshot.
+    for (const s of this.placedSpawners) {
+      if (!recordMap.has(s.id)) {
+        this.scene.remove(s.marker);
+        s.marker.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) (child as THREE.Mesh).geometry?.dispose();
+        });
+      }
+    }
+    this.placedSpawners = this.placedSpawners.filter((s) => recordMap.has(s.id));
+
+    // Update existing spawners.
+    for (const s of this.placedSpawners) {
+      const r = recordMap.get(s.id)!;
+      s.marker.position.set(r.px, r.py, r.pz);
+      s.marker.rotation.y = r.ry;
+      s.name = r.name; s.entityType = r.entityType;
+      s.rimLight = r.rimLight; s.rimColor = r.rimColor; s.rimIntensity = r.rimIntensity;
+    }
+
+    // Re-add spawners that existed in snapshot but not current scene.
+    for (const r of records) {
+      if (currentMap.has(r.id)) continue;
+      const { group, picker } = this.buildSpawnerMarker();
+      group.position.set(r.px, r.py, r.pz);
+      group.rotation.y = r.ry;
+      this.scene.add(group);
+      this.placedSpawners.push({
+        id: r.id, name: r.name, entityType: r.entityType,
+        marker: group, picker,
+        rimLight: r.rimLight, rimColor: r.rimColor, rimIntensity: r.rimIntensity,
+      });
+    }
+
+    if (!recordMap.has(this.selectedSpawnerId() ?? "")) {
+      this.selectedSpawnerId.set(null);
+    }
+    this.refreshSpawnerList();
   }
 
   disposeAllSpawners(): void {

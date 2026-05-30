@@ -2,7 +2,18 @@
   "permissions": {
     "allow": [
       "Bash(git add *)",
-      "Bash(git commit -m ' *)"
+      "Bash(git commit -m ' *)",
+      "Bash(git checkout *)",
+      "Bash(xargs ls -la)",
+      "Bash(node -e ' *)",
+      "Bash(npx tsx *)",
+      "Bash(grep -E \"\\\\.\\(ts|js\\)$\")",
+      "Bash(node tools/sync-textures.js)",
+      "Read(//mnt/data/Code-project/src/app/components/editor/components/terrain-editor/**)",
+      "Bash(grep -v \"TS7016\\\\|TS7006\\\\|implicitly has an 'any'\\\\|Try \\\\`npm\\\\|declaration file\")",
+      "Bash(grep -v \"TS7016\\\\|TS7006\\\\|implicitly has an 'any'\\\\|Try \\\\`npm\\\\|declaration file\\\\|collision-bounds-loader\\\\|object-placer\\\\|updateSelectionHelper\")",
+      "Bash(python3 -c ' *)",
+      "Bash(grep -v \"TS7016\\\\|TS7006\\\\|implicitly has an 'any'\\\\|Try \\\\`npm\\\\|declaration file\\\\|collision-bounds-loader\\\\|object-placer\\\\|updateSelectionHelper\\\\|navigator\\\\|Property 'gpu'\")"
     ]
   }
 }

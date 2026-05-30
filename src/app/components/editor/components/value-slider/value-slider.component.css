@@ -1,0 +1,70 @@
+:host { display: block; }
+
+.slider-row {
+  display: grid;
+  grid-template-columns: 52px 1fr 30px;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+}
+
+/* When no label, drop the label column. */
+.slider-row:not(:has(.slider-label)) {
+  grid-template-columns: 1fr 30px;
+}
+
+.slider-label {
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #555;
+  white-space: nowrap;
+}
+
+input[type=range] {
+  width: 100%;
+  min-width: 0;
+  height: 4px;
+  cursor: pointer;
+  accent-color: #660099;
+  appearance: none;
+  -webkit-appearance: none;
+  background: #808080;
+  border-radius: 2px;
+  outline: none;
+}
+
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #660099;
+  border-top: 1px solid #9900cc;
+  border-left: 1px solid #9900cc;
+  border-right: 1px solid #330055;
+  border-bottom: 1px solid #330055;
+  cursor: pointer;
+  box-shadow: inset 1px 1px 0 #aa00ee;
+}
+
+input[type=range]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #660099;
+  border: 1px solid #330055;
+  cursor: pointer;
+}
+
+input[type=range]::-webkit-slider-runnable-track {
+  height: 4px;
+  background: #808080;
+  border-radius: 2px;
+}
+
+.slider-val {
+  text-align: right;
+  color: #000;
+  font-variant-numeric: tabular-nums;
+}

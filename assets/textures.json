@@ -1,0 +1,10 @@
+[
+  {
+    "id": "tex-ground034-1k-jpg",
+    "name": "Ground034 1K",
+    "color": "#888888",
+    "url": "/textures/Ground034_1K-JPG/Ground034_1K-JPG_Color.jpg",
+    "normalUrl": "/textures/Ground034_1K-JPG/Ground034_1K-JPG_NormalGL.jpg",
+    "roughnessUrl": "/textures/Ground034_1K-JPG/Ground034_1K-JPG_Roughness.jpg"
+  }
+]

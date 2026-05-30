@@ -1,0 +1,50 @@
+<div class="backdrop" (click)="onBackdropClick($event)">
+  <div class="dialog" role="dialog" aria-label="Import Model">
+
+    <div class="dialog-titlebar">
+      <button class="close-box" title="Close" (click)="cancelled.emit()"></button>
+      <span class="dialog-title">Import Model</span>
+      <span class="close-box-placeholder"></span>
+    </div>
+
+    <div class="dialog-body">
+      <div class="preview-pane">
+        @if (previewUrl()) {
+          <img [src]="previewUrl()!" alt="Preview" class="preview-img" />
+        } @else {
+          <div class="preview-placeholder">
+            <span class="preview-icon">📦</span>
+            <span class="preview-label">{{ fileName() }}</span>
+          </div>
+        }
+      </div>
+
+      <div class="form-pane">
+        <label class="field-label" for="import-name">Name</label>
+        <input
+          id="import-name"
+          class="field-input"
+          type="text"
+          [(ngModel)]="name"
+          (keydown.enter)="onConfirm()"
+          autocomplete="off"
+        />
+
+        @if (canSimplify()) {
+          <label class="checkbox-row">
+            <input type="checkbox" [(ngModel)]="simplify" />
+            <span>Simplify geometry</span>
+          </label>
+        }
+      </div>
+    </div>
+
+    <div class="dialog-footer">
+      <div class="dialog-buttons">
+        <button class="btn btn-cancel" (click)="cancelled.emit()">Cancel</button>
+        <button class="btn btn-confirm" (click)="onConfirm()">Import</button>
+      </div>
+    </div>
+
+  </div>
+</div>

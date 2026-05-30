@@ -5,10 +5,40 @@ import { AssetRegistryService } from "../../../../../common/services/asset-regis
 import type { TerrainTile } from "../terrain.types";
 import type { BrushMode } from "../terrain.types";
 
+export interface PlacedObjectRecord {
+  id: string; defId: string; name: string;
+  type: string; category: string; kind: string;
+  px: number; py: number; pz: number;
+  rx: number; ry: number; rz: number;
+  sx: number; sy: number; sz: number;
+  color: string; textureId: string | null;
+  intensity: number;
+  rimLight: boolean; rimColor: string; rimIntensity: number;
+  shadow: boolean; shadowColor: string; shadowDirection: number;
+  shadowOpacity: number; shadowDistance: number; shadowBaked: boolean;
+  shadowBlur: number;
+  animationClip?: string;
+}
+
+export interface PlacedSpawnerRecord {
+  id: string; name: string; entityType: string;
+  px: number; py: number; pz: number; ry: number;
+  rimLight: boolean; rimColor: string; rimIntensity: number;
+}
+
+interface TerrainSnapshot {
+  heights: Map<string, Float32Array>;
+  colors: Map<string, Float32Array>;
+  minCol: number; maxCol: number;
+  minRow: number; maxRow: number;
+  objects: PlacedObjectRecord[];
+  spawners: PlacedSpawnerRecord[];
+}
+
 @Injectable()
 export class TerrainTilesService {
   private readonly scene = inject(TerrainSceneService);
-  private readonly registry = inject(AssetRegistryService);
+  readonly registry = inject(AssetRegistryService);
 
   readonly SIZE = 20;
   currentSegments = 64;
@@ -17,6 +47,8 @@ export class TerrainTilesService {
   previewMeshes: THREE.Mesh[] = [];
 
   private edgeArrows: Array<{ dir: "left" | "right" | "top" | "bottom"; mesh: THREE.Mesh }> = [];
+
+  private brushRing: THREE.Mesh | null = null;
 
   readonly gridMinCol = signal(0);
   readonly gridMaxCol = signal(0);
@@ -29,11 +61,17 @@ export class TerrainTilesService {
   brushStrength = signal(0.5);
   brushMode = signal<BrushMode>("raise");
   wireframe = signal(false);
+  gridVisible = signal(false);
 
-  private snapshots: Map<string, Float32Array>[] = [];
+  private snapshots: TerrainSnapshot[] = [];
   private snapIdx = signal(-1);
   readonly canUndo = computed(() => this.snapIdx() > 0);
   readonly canRedo = computed(() => this.snapIdx() < this.snapshots.length - 1);
+
+  /** Set by the component to capture object/spawner state alongside terrain. */
+  snapshotExtras: (() => { objects: PlacedObjectRecord[]; spawners: PlacedSpawnerRecord[] }) | null = null;
+  /** Set by the component to restore object/spawner state when a snapshot is applied. */
+  applyExtras: ((objects: PlacedObjectRecord[], spawners: PlacedSpawnerRecord[]) => void) | null = null;
 
   private readonly loader = new THREE.TextureLoader();
   private readonly texCache = new Map<string, THREE.Texture>();
@@ -100,6 +138,7 @@ export class TerrainTilesService {
 
     const grid = new THREE.GridHelper(this.SIZE, segs, 0x334466, 0x223355);
     grid.position.set(offsetX, 0, offsetZ);
+    grid.visible = this.gridVisible();
     scene.add(grid);
 
     return { col, row, mesh, grid };
@@ -136,8 +175,6 @@ export class TerrainTilesService {
     if (dir === "top") { this.gridMinRow.update((v) => v - 1); buildRow(this.gridMinRow()); }
 
     if (this.wireframe()) for (const t of this.allTiles()) t.mesh.material.wireframe = true;
-    this.snapshots = [];
-    this.snapIdx.set(-1);
     this.pushSnapshot();
     this.updateEdgeArrows();
     this.scene.hasChanges.set(true);
@@ -165,6 +202,44 @@ export class TerrainTilesService {
     if (bp) { for (let j = 0; j <= n; j++) pos.setY(n * (n + 1) + j, bp.getY(j)); dirty = true; }
 
     if (dirty) { pos.needsUpdate = true; tile.mesh.geometry.computeVertexNormals(); }
+  }
+
+  // ─── Brush ring (3D decal) ───────────────────────────────────────────────────
+
+  /** Show/move a ring on the terrain at `point` with radius matching the brush. */
+  showBrushRing(point: THREE.Vector3): void {
+    const radius = this.brushSize() * (this.SIZE / this.currentSegments);
+    if (!this.brushRing) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x9b30ff,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthTest: false, // render on top so it reads like a decal over bumps
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.buildRingGeometry(radius), mat);
+      mesh.renderOrder = 999;
+      mesh.rotation.x = -Math.PI / 2;
+      this.scene.scene.add(mesh);
+      this.brushRing = mesh;
+      this.brushRing.userData["radius"] = radius;
+    } else if (this.brushRing.userData["radius"] !== radius) {
+      this.brushRing.geometry.dispose();
+      this.brushRing.geometry = this.buildRingGeometry(radius);
+      this.brushRing.userData["radius"] = radius;
+    }
+    this.brushRing.position.set(point.x, point.y + 0.05, point.z);
+    this.brushRing.visible = true;
+  }
+
+  hideBrushRing(): void {
+    if (this.brushRing) this.brushRing.visible = false;
+  }
+
+  private buildRingGeometry(radius: number): THREE.RingGeometry {
+    const thickness = Math.max(0.08, radius * 0.04);
+    return new THREE.RingGeometry(radius - thickness, radius, 48);
   }
 
   // ─── Edge Arrows ─────────────────────────────────────────────────────────────
@@ -212,6 +287,41 @@ export class TerrainTilesService {
     this.edgeArrows = [];
   }
 
+  private hoveredArrow: THREE.Mesh | null = null;
+
+  /**
+   * Highlight the arrow under the cursor and return its world position (for a
+   * tooltip), or null if none is hovered.
+   */
+  updateArrowHover(e: MouseEvent): THREE.Vector3 | null {
+    if (!this.edgeArrows.length) { this.clearArrowHover(); return null; }
+    this.scene.setMouse(e);
+    this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
+    const hits = this.scene.raycaster.intersectObjects(this.edgeArrows.map((a) => a.mesh), false);
+    const mesh = hits.length ? (hits[0].object as THREE.Mesh) : null;
+
+    if (mesh === this.hoveredArrow) {
+      return mesh ? mesh.getWorldPosition(new THREE.Vector3()) : null;
+    }
+    this.clearArrowHover();
+    if (mesh) {
+      this.hoveredArrow = mesh;
+      (mesh.material as THREE.MeshBasicMaterial).opacity = 1;
+      (mesh.material as THREE.MeshBasicMaterial).color.set(0x86efac);
+      mesh.scale.setScalar(1.25);
+      return mesh.getWorldPosition(new THREE.Vector3());
+    }
+    return null;
+  }
+
+  clearArrowHover(): void {
+    if (!this.hoveredArrow) return;
+    (this.hoveredArrow.material as THREE.MeshBasicMaterial).opacity = 0.9;
+    (this.hoveredArrow.material as THREE.MeshBasicMaterial).color.set(0x4ade80);
+    this.hoveredArrow.scale.setScalar(1);
+    this.hoveredArrow = null;
+  }
+
   tryPickArrow(e: MouseEvent): boolean {
     if (!this.edgeArrows.length) return false;
     this.scene.setMouse(e);
@@ -227,11 +337,25 @@ export class TerrainTilesService {
   // ─── History ─────────────────────────────────────────────────────────────────
 
   pushSnapshot(): void {
-    const snap = new Map<string, Float32Array>();
+    const heights = new Map<string, Float32Array>();
+    const colors = new Map<string, Float32Array>();
     for (const tile of this.allTiles()) {
+      const key = this.tileKey(tile.col, tile.row);
       const pos = tile.mesh.geometry.attributes["position"] as THREE.BufferAttribute;
-      snap.set(this.tileKey(tile.col, tile.row), new Float32Array(pos.array as Float32Array));
+      heights.set(key, new Float32Array(pos.array as Float32Array));
+      const col = tile.mesh.geometry.attributes["color"] as THREE.BufferAttribute | undefined;
+      if (col) colors.set(key, new Float32Array(col.array as Float32Array));
     }
+    const extras = this.snapshotExtras?.() ?? { objects: [], spawners: [] };
+    const snap: TerrainSnapshot = {
+      heights,
+      colors,
+      minCol: this.gridMinCol(),
+      maxCol: this.gridMaxCol(),
+      minRow: this.gridMinRow(),
+      maxRow: this.gridMaxRow(),
+      ...extras,
+    };
     const cut = this.snapIdx() + 1;
     this.snapshots = this.snapshots.slice(0, cut);
     this.snapshots.push(snap);
@@ -239,15 +363,32 @@ export class TerrainTilesService {
     this.snapIdx.set(this.snapshots.length - 1);
   }
 
-  applySnapshot(snap: Map<string, Float32Array>): void {
-    for (const tile of this.allTiles()) {
-      const heights = snap.get(this.tileKey(tile.col, tile.row));
-      if (!heights) continue;
-      const pos = tile.mesh.geometry.attributes["position"] as THREE.BufferAttribute;
-      (pos.array as Float32Array).set(heights);
-      pos.needsUpdate = true;
-      tile.mesh.geometry.computeVertexNormals();
+  applySnapshot(snap: TerrainSnapshot): void {
+    if (
+      snap.minCol !== this.gridMinCol() || snap.maxCol !== this.gridMaxCol() ||
+      snap.minRow !== this.gridMinRow() || snap.maxRow !== this.gridMaxRow()
+    ) {
+      this.buildTileGrid(snap.minCol, snap.maxCol, snap.minRow, snap.maxRow);
     }
+    for (const tile of this.allTiles()) {
+      const key = this.tileKey(tile.col, tile.row);
+      const heights = snap.heights.get(key);
+      if (heights) {
+        const pos = tile.mesh.geometry.attributes["position"] as THREE.BufferAttribute;
+        (pos.array as Float32Array).set(heights);
+        pos.needsUpdate = true;
+        tile.mesh.geometry.computeVertexNormals();
+      }
+      const colors = snap.colors.get(key);
+      if (colors) {
+        const col = tile.mesh.geometry.attributes["color"] as THREE.BufferAttribute | undefined;
+        if (col && col.array.length === colors.length) {
+          (col.array as Float32Array).set(colors);
+          col.needsUpdate = true;
+        }
+      }
+    }
+    this.applyExtras?.(snap.objects, snap.spawners);
   }
 
   undo(): void {
@@ -314,7 +455,10 @@ export class TerrainTilesService {
     if (!hits.length) return;
 
     const worldPoint = hits[0].point;
-    const [r, g, b] = this.hexToRgb(tex.color);
+    const isReal = !!tex.url;
+    // Real image textures are revealed by painting toward white (they multiply
+    // the material map); color-only textures paint toward their hex color.
+    const [r, g, b] = isReal ? [1, 1, 1] : this.hexToRgb(tex.color);
     const radius = this.brushSize();
     const str = this.brushStrength();
 
@@ -337,7 +481,16 @@ export class TerrainTilesService {
           colors.getZ(i) + (b - colors.getZ(i)) * falloff,
         );
       }
-      if (touched) colors.needsUpdate = true;
+
+      if (touched) {
+        colors.needsUpdate = true;
+        // Ensure the tile shows the selected image texture as its map.
+        if (isReal) {
+          if (tile.mesh.material.map !== this.getTexture(tex.url!)) {
+            this.applyTileTexture(tile, tex);
+          }
+        }
+      }
     }
   }
 
@@ -350,21 +503,33 @@ export class TerrainTilesService {
       const colors = tile.mesh.geometry.attributes["color"] as THREE.BufferAttribute;
       if (isReal) {
         colors.array.fill(1);
-        tile.mesh.material.map = this.getTexture(tex.url!);
-        tile.mesh.material.normalMap = tex.normalUrl ? this.getTexture(tex.normalUrl, true) : null;
-        if (tex.normalUrl) tile.mesh.material.normalScale.set(0.5, 0.5);
-        tile.mesh.material.roughnessMap = tex.roughnessUrl ? this.getTexture(tex.roughnessUrl, true) : null;
+        this.applyTileTexture(tile, tex);
       } else {
         for (let i = 0; i < colors.count; i++) colors.setXYZ(i, r, g, b);
-        tile.mesh.material.map = null;
-        tile.mesh.material.normalMap = null;
-        tile.mesh.material.roughnessMap = null;
+        this.clearTileTexture(tile);
       }
       colors.needsUpdate = true;
-      tile.mesh.material.needsUpdate = true;
     }
-    this.pushSnapshot();
     this.scene.hasChanges.set(true);
+  }
+
+  /** Apply an image texture (color/normal/roughness) to a tile and record its id. */
+  applyTileTexture(tile: TerrainTile, tex: { id: string; url?: string; normalUrl?: string; roughnessUrl?: string }): void {
+    if (!tex.url) return;
+    tile.mesh.material.map = this.getTexture(tex.url);
+    tile.mesh.material.normalMap = tex.normalUrl ? this.getTexture(tex.normalUrl, true) : null;
+    if (tex.normalUrl) tile.mesh.material.normalScale.set(0.5, 0.5);
+    tile.mesh.material.roughnessMap = tex.roughnessUrl ? this.getTexture(tex.roughnessUrl, true) : null;
+    tile.mesh.material.needsUpdate = true;
+    tile.mesh.userData["textureId"] = tex.id;
+  }
+
+  clearTileTexture(tile: TerrainTile): void {
+    tile.mesh.material.map = null;
+    tile.mesh.material.normalMap = null;
+    tile.mesh.material.roughnessMap = null;
+    tile.mesh.material.needsUpdate = true;
+    delete tile.mesh.userData["textureId"];
   }
 
   clearTerrain(): void {
@@ -386,6 +551,12 @@ export class TerrainTilesService {
     for (const tile of this.allTiles()) tile.mesh.material.wireframe = next;
   }
 
+  toggleGrid(): void {
+    const next = !this.gridVisible();
+    this.gridVisible.set(next);
+    for (const tile of this.allTiles()) tile.grid.visible = next;
+  }
+
   // ─── Preview LOD ─────────────────────────────────────────────────────────────
 
   setPreviewLod(seg: number | null): void {
@@ -398,7 +569,7 @@ export class TerrainTilesService {
 
     const allTiles = this.allTiles();
     if (seg === null || seg === this.currentSegments) {
-      for (const tile of allTiles) { tile.mesh.visible = true; tile.grid.visible = true; }
+      for (const tile of allTiles) { tile.mesh.visible = true; tile.grid.visible = this.gridVisible(); }
       if (seg === null) return;
     }
     if (seg === null) return;
@@ -416,7 +587,16 @@ export class TerrainTilesService {
       ppos.needsUpdate = true;
       geo.computeVertexNormals();
 
-      const mat = new THREE.MeshStandardMaterial({ color: 0x5a8f45, roughness: 0.9, flatShading: true });
+      // Copy vertex colors from original geometry (downsampled if segment count differs)
+      const srcColors = tile.mesh.geometry.attributes["color"] as THREE.BufferAttribute;
+      if (srcColors) {
+        const colors = seg === this.currentSegments
+          ? new Float32Array(srcColors.array)
+          : this.downsampleColors(srcColors, this.currentSegments, seg);
+        geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      }
+
+      const mat = tile.mesh.material.clone();
       const preview = new THREE.Mesh(geo, mat);
       preview.position.copy(tile.mesh.position);
       preview.receiveShadow = true;
@@ -435,6 +615,23 @@ export class TerrainTilesService {
         const srcRow = Math.round(row * step);
         const srcCol = Math.round(col * step);
         out[row * (dstSeg + 1) + col] = src[srcRow * (srcSeg + 1) + srcCol];
+      }
+    }
+    return out;
+  }
+
+  downsampleColors(src: THREE.BufferAttribute, srcSeg: number, dstSeg: number): Float32Array {
+    const step = srcSeg / dstSeg;
+    const out = new Float32Array((dstSeg + 1) * (dstSeg + 1) * 3);
+    for (let row = 0; row <= dstSeg; row++) {
+      for (let col = 0; col <= dstSeg; col++) {
+        const srcRow = Math.round(row * step);
+        const srcCol = Math.round(col * step);
+        const srcIdx = (srcRow * (srcSeg + 1) + srcCol) * 3;
+        const dstIdx = (row * (dstSeg + 1) + col) * 3;
+        out[dstIdx] = src.array[srcIdx];
+        out[dstIdx + 1] = src.array[srcIdx + 1];
+        out[dstIdx + 2] = src.array[srcIdx + 2];
       }
     }
     return out;
@@ -462,6 +659,12 @@ export class TerrainTilesService {
 
   disposeAll(): void {
     this.disposeEdgeArrows();
+    if (this.brushRing) {
+      this.scene.scene.remove(this.brushRing);
+      this.brushRing.geometry.dispose();
+      (this.brushRing.material as THREE.Material).dispose();
+      this.brushRing = null;
+    }
     for (const tile of this.allTiles()) this.disposeTile(tile);
     this.tiles.clear();
     for (const m of this.previewMeshes) {

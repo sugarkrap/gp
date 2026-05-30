@@ -1,7 +1,12 @@
+/* ── Mac OS 9 Platinum palette (shared with file picker) ───────────────────── */
+
 :host {
   display: flex;
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 168px;
+  right: 200px;
+  bottom: 0;
 }
 
 .terrain-editor {
@@ -12,18 +17,152 @@
   position: relative;
 }
 
+/* ── Top controls bar ──────────────────────────────────────────────────────── */
+
 .controls {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  background: #111128;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  gap: 4px;
+  padding: 3px 6px;
+  background: #d4d0c8;
+  border-bottom: 1px solid #404040;
   flex-shrink: 0;
   flex-wrap: wrap;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 12px;
+  color: #000;
 }
 
-/* ── File menu ── */
+/* ── Vertical divider ──────────────────────────────────────────────────────── */
+
+.divider {
+  width: 1px;
+  height: 18px;
+  background: #808080;
+  box-shadow: 1px 0 0 #e8e4dc;
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+/* ── Platinum raised button (base) ────────────────────────────────────────── */
+
+.mode-btn,
+.brush-btn,
+.toggle-btn,
+.history-btn,
+.clear-btn,
+.tool-btn {
+  height: 22px;
+  padding: 0 10px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  border-radius: 0;
+  font-family: inherit;
+  font-size: 12px;
+  color: #000;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mode-btn:active,
+.brush-btn:active,
+.toggle-btn:active,
+.history-btn:active,
+.clear-btn:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+
+/* Active/selected state — dark inset */
+.mode-btn.active,
+.brush-btn.active,
+.toggle-btn.active {
+  background: #b0ada6;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+  font-weight: bold;
+}
+
+.brush-btn:disabled,
+.history-btn:disabled {
+  color: #808080;
+  cursor: default;
+}
+
+.brush-btn:disabled:active,
+.history-btn:disabled:active {
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+}
+
+/* Clear stays visually distinct but still Platinum */
+.clear-btn {
+  margin-left: auto;
+  color: #880000;
+}
+
+/* ── Slider groups ─────────────────────────────────────────────────────────── */
+
+.slider-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #000;
+  cursor: default;
+}
+
+.slider-group span:first-child {
+  min-width: 22px;
+}
+
+.slider-group input[type='range'] {
+  width: 72px;
+  height: 14px;
+  accent-color: #660099;
+  cursor: pointer;
+}
+
+.val {
+  min-width: 26px;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: #000;
+}
+
+/* ── Hints ─────────────────────────────────────────────────────────────────── */
+
+.spacer { flex: 1; }
+
+.nav-hint {
+  font-size: 11px;
+  color: #000055;
+  font-style: italic;
+  margin-left: 4px;
+}
+
+.tool-hint {
+  font-size: 11px;
+  font-style: italic;
+  color: #555;
+  margin-left: 4px;
+}
+
+/* ── File menu ─────────────────────────────────────────────────────────────── */
+
 .file-menu-wrap {
   position: relative;
 }
@@ -31,89 +170,93 @@
 .file-menu-btn {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.28rem 0.55rem;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 5px;
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 0.78rem;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  border-radius: 0;
   font-family: inherit;
+  font-size: 12px;
+  color: #000;
+  cursor: pointer;
   white-space: nowrap;
-  max-width: 140px;
+  max-width: 150px;
 }
 
-.file-menu-btn:hover,
-.file-menu-btn.open {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+.file-menu-btn.open,
+.file-menu-btn:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
 }
 
 .file-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 90px;
+  max-width: 100px;
 }
 
 .file-caret {
-  font-size: 0.58rem;
-  color: rgba(255, 255, 255, 0.3);
+  font-size: 9px;
+  color: #000;
   flex-shrink: 0;
 }
 
+/* Dropdown — Mac OS 9 popup menu style */
 .file-dropdown {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 1px);
   left: 0;
-  min-width: 160px;
-  background: #1a1a2e;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
-  overflow: hidden;
+  min-width: 170px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080,
+              2px 2px 0 #808080;
   z-index: 200;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-  animation: menu-in 0.1s ease;
-}
-
-@keyframes menu-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
 }
 
 .file-item {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 6px;
   width: 100%;
-  padding: 0.4rem 0.65rem;
+  padding: 3px 14px 3px 8px;
   background: transparent;
   border: none;
-  color: rgba(255, 255, 255, 0.75);
-  font-size: 0.78rem;
-  cursor: pointer;
-  text-align: left;
+  color: #000;
+  font-size: 12px;
   font-family: inherit;
-  transition: background 0.1s;
+  cursor: default;
+  text-align: left;
 }
 
 .file-item:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: #660099;
   color: #fff;
 }
 
 .file-shortcut {
   margin-left: auto;
-  font-size: 0.65rem;
-  color: rgba(255, 255, 255, 0.25);
+  font-size: 11px;
+  color: inherit;
+  opacity: 0.65;
 }
 
 .file-sep {
   height: 1px;
-  background: rgba(255, 255, 255, 0.07);
-  margin: 0.1rem 0;
+  background: #808080;
+  margin: 2px 0;
 }
 
 .file-backdrop {
@@ -122,149 +265,13 @@
   z-index: 199;
 }
 
-.divider {
-  width: 1px;
-  height: 1.4rem;
-  background: rgba(255, 255, 255, 0.1);
-  margin: 0 0.15rem;
-}
-
-.mode-btn {
-  padding: 0.3rem 0.7rem;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: transparent;
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 0.78rem;
-  cursor: pointer;
-  transition: all 0.15s;
-  white-space: nowrap;
-}
-
-.mode-btn.active {
-  background: rgba(99, 179, 237, 0.18);
-  border-color: rgba(99, 179, 237, 0.5);
-  color: #fff;
-}
-
-.brush-btn {
-  padding: 0.3rem 0.6rem;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: transparent;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 0.78rem;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.brush-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.brush-btn.active {
-  background: rgba(154, 230, 130, 0.18);
-  border-color: rgba(154, 230, 130, 0.5);
-  color: #9ae682;
-}
-
-.slider-group {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.75rem;
-  color: rgba(255, 255, 255, 0.55);
-  cursor: default;
-}
-
-.slider-group input[type='range'] {
-  width: 80px;
-  accent-color: #63b3ed;
-}
-
-.val {
-  min-width: 2rem;
-  font-variant-numeric: tabular-nums;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.toggle-btn {
-  padding: 0.3rem 0.6rem;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: transparent;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 0.78rem;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.toggle-btn.active {
-  background: rgba(255, 200, 80, 0.15);
-  border-color: rgba(255, 200, 80, 0.4);
-  color: #ffc850;
-}
-
-.clear-btn {
-  margin-left: auto;
-  padding: 0.3rem 0.65rem;
-  background: rgba(255, 80, 80, 0.1);
-  border: 1px solid rgba(255, 80, 80, 0.28);
-  border-radius: 4px;
-  color: rgba(255, 150, 150, 0.85);
-  font-size: 0.78rem;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.clear-btn:hover {
-  background: rgba(255, 80, 80, 0.2);
-}
-
-.history-btn {
-  padding: 0.3rem 0.6rem;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: transparent;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 0.78rem;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.history-btn:disabled {
-  opacity: 0.25;
-  cursor: default;
-}
-
-.history-btn:not(:disabled):hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-}
-
-.nav-hint {
-  font-size: 0.72rem;
-  color: rgba(99, 179, 237, 0.7);
-  font-style: italic;
-  margin-left: 0.25rem;
-}
-
-.tool-hint {
-  font-size: 0.72rem;
-  font-style: italic;
-  margin-left: 0.25rem;
-}
-
-.tool-hint.paint { color: rgba(248, 180, 100, 0.8); }
-.tool-hint.spawn { color: rgba(154, 130, 230, 0.8); }
+/* ── Canvas ────────────────────────────────────────────────────────────────── */
 
 canvas {
   flex: 1;
   display: block;
   width: 100%;
   min-height: 0;
-  cursor: crosshair;
   user-select: none;
 }
 
@@ -272,3 +279,69 @@ canvas.cursor-sculpt { cursor: crosshair; }
 canvas.cursor-paint  { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='%23f8b464' stroke-width='2'/%3E%3C/svg%3E") 10 10, crosshair; }
 canvas.cursor-spawn  { cursor: cell; }
 canvas.cursor-nav    { cursor: grab; }
+
+
+.arrow-tip {
+  position: absolute;
+  z-index: 20;
+  transform: translate(-50%, calc(-100% - 10px));
+  padding: 2px 7px;
+  background: #ffffcc;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: 1px 1px 0 #808080;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 11px;
+  color: #000;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+canvas.cursor-select { cursor: default; }
+
+.select-status {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 15;
+  max-width: calc(100% - 16px);
+  padding: 3px 9px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080, 1px 1px 0 #808080;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 11px;
+  color: #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.select-status-dim { color: #666; font-style: italic; }
+.select-status-icon { margin-right: 2px; }
+
+.save-status {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  z-index: 15;
+  padding: 3px 12px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080, 1px 1px 0 #808080;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 11px;
+  color: #006600;
+  white-space: nowrap;
+  pointer-events: none;
+}

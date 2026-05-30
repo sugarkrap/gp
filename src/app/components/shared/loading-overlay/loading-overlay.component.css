@@ -1,10 +1,12 @@
+/* ── Mac OS 9 Platinum progress dialog ─────────────────────────────────────── */
+
 .overlay {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(5, 3, 20, 0.75);
+  background: rgba(0, 0, 0, 0.18);
   z-index: 1000;
   pointer-events: all;
 }
@@ -12,51 +14,77 @@
 .panel {
   display: flex;
   flex-direction: column;
+  gap: 0;
+  width: 260px;
+  background: #d4d0c8;
+  border-top: 1px solid #ffffff;
+  border-left: 1px solid #ffffff;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: 1px 1px 0 #808080, -1px -1px 0 #e8e4dc;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+}
+
+/* Pinstripe title bar */
+.panel-titlebar {
+  height: 18px;
+  background: repeating-linear-gradient(
+    to bottom,
+    #c4c0b8 0px, #c4c0b8 1px,
+    #a8a49c 1px, #a8a49c 2px
+  );
+  border-bottom: 1px solid #000;
+  display: flex;
   align-items: center;
-  gap: 0.65rem;
-  width: 280px;
+  justify-content: center;
 }
 
 .label {
-  color: #c4b5fd;
-  font-size: 0.78rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: bold;
+  color: #000;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  background: #c4c0b8;
+  padding: 0 8px;
+  line-height: 16px;
 }
 
+/* Body */
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 12px 12px;
+}
+
+/* Sunken track */
 .track {
   width: 100%;
-  height: 14px;
-  background: rgba(109, 40, 217, 0.18);
-  border-radius: 7px;
+  height: 16px;
+  background: #fff;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
   overflow: hidden;
-  border: 1px solid rgba(139, 92, 246, 0.3);
+  box-sizing: border-box;
 }
 
+/* Solid fill — Mac OS 9 uses a flat blue bar with no animation */
 .fill {
   height: 100%;
-  min-width: 4px;
-  border-radius: 7px;
-  background: repeating-linear-gradient(
-    -55deg,
-    #7c3aed 0px,
-    #7c3aed 10px,
-    #5b21b6 10px,
-    #5b21b6 20px
-  );
-  background-size: 28px 100%;
+  min-width: 0;
+  background: #660099;
   transition: width 0.12s ease-out;
-  animation: stripe-slide 0.55s linear infinite;
-}
-
-@keyframes stripe-slide {
-  from { background-position: 0 0; }
-  to   { background-position: 28px 0; }
 }
 
 .pct {
-  color: #a78bfa;
-  font-size: 0.72rem;
-  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  color: #000;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  text-align: center;
 }
