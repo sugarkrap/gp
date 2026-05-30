@@ -36,6 +36,16 @@ export class TerrainObjectsService {
     return this.placedList().find((p) => p.id === id) ?? null;
   });
   readonly selectedCount = computed(() => this.selectedIds().size);
+  readonly selectedHasRig = computed<boolean>(() => {
+    const id = this.selectedId();
+    if (!id) return false;
+    return this.placed.find((p) => p.id === id)?.hasRig ?? false;
+  });
+  readonly selectedPlacedObject = computed(() => {
+    const id = this.selectedId();
+    if (!id) return null;
+    return this.placed.find((p) => p.id === id) ?? null;
+  });
 
   readonly gizmoMode = signal<GizmoMode>("translate");
   readonly gizmoDragging = signal(false);
@@ -218,6 +228,13 @@ export class TerrainObjectsService {
       placed.picker = picker;
       placed.mesh = picker;
       placed.modelGroup = model;
+
+      // Detect bones / rig
+      let hasBones = false;
+      model.traverse((node: THREE.Object3D) => {
+        if ((node as THREE.Bone).isBone || (node as THREE.SkinnedMesh).isSkinnedMesh) hasBones = true;
+      });
+      placed.hasRig = hasBones;
 
       // Extract embedded animations
       if (gltf.animations && gltf.animations.length > 0) {

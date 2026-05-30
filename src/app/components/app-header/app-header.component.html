@@ -7,17 +7,6 @@
   <div class="spacer"></div>
 
   <button
-    class="water-toggle"
-    [class.on]="water.enabled()"
-    (click)="water.toggle()"
-    title="Toggle animated water plane"
-  >
-    <span class="dot"></span>
-    <span class="label">Water</span>
-    <span class="state">{{ water.enabled() ? 'ON' : 'OFF' }}</span>
-  </button>
-
-  <button
     class="style-toggle"
     [class.on]="style.enabled()"
     (click)="style.toggle()"

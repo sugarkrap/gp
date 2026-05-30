@@ -5,6 +5,7 @@ import { objectsRouter } from "./routes/objects.route.js";
 import { texturesRouter } from "./routes/textures.route.js";
 import { toolsRouter } from "./routes/tools.route.js";
 import { animationsRouter } from "./routes/animations.route.js";
+import { propAnimationsRouter } from "./routes/prop-animations.route.js";
 
 const app = express();
 const PORT = Number(process.env["PORT"] ?? 3001);
@@ -26,6 +27,7 @@ app.use("/api/objects", objectsRouter);
 app.use("/api/textures", texturesRouter);
 app.use("/api/tools", toolsRouter);
 app.use("/api/animations", animationsRouter);
+app.use("/api/prop-animations", propAnimationsRouter);
 
 app.listen(PORT, () => {
   console.log(`[map-server] http://localhost:${PORT}`);

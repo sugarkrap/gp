@@ -46,8 +46,21 @@
 
     <button class="toggle-btn" [class.active]="wireframe()" (click)="toggleWireframe()">⬛ Wire</button>
     <button class="toggle-btn" [class.active]="gridVisible()" (click)="toggleGrid()">Grid</button>
-    <button class="toggle-btn" [class.active]="waterSvc.enabled()" (click)="waterSvc.toggle()">💧 Water</button>
     <button class="toggle-btn" [class.active]="styleSvc.enabled()" (click)="styleSvc.toggle()">PSX</button>
+
+    <div class="divider"></div>
+
+    <button
+      class="view-tab-btn"
+      [class.active]="activeViewTab() === 'scene'"
+      (click)="activeViewTab.set('scene')"
+    >Scene</button>
+    <button
+      class="view-tab-btn"
+      [class.active]="activeViewTab() === 'prop'"
+      [disabled]="!hasSelection()"
+      (click)="hasSelection() && activeViewTab.set('prop')"
+    >Prop</button>
 
     @if (navMode()) {
       <span class="nav-hint">WASD · E/Q up-down · Right-drag to look</span>
@@ -72,43 +85,61 @@
     (contextmenu)="$event.preventDefault()"
   ></canvas>
 
-  @if (activeTool() === 'select') {
-    <div class="select-status">
-      @if (hoverLabel()) {
-        <span class="select-status-icon">🖱</span> {{ hoverLabel() }}
+  @if (activeViewTab() === 'scene') {
+    @if (activeTool() === 'select') {
+      <div class="select-status">
+        @if (hoverLabel()) {
+          <span class="select-status-icon">🖱</span> {{ hoverLabel() }}
+        } @else {
+          <span class="select-status-dim">Hover an object or spawner to select it</span>
+        }
+      </div>
+    }
+
+    @if (saveStatus()) {
+      <div class="save-status">{{ saveStatus() }}</div>
+    }
+
+    @if (arrowTipVisible()) {
+      <div class="arrow-tip" [style.left.px]="arrowTipX()" [style.top.px]="arrowTipY()">
+        Click to extend terrain
+      </div>
+    }
+
+    @if (showPreviewDialog()) {
+      <app-preview-dialog
+        [availableLods]="availableLods()"
+        [currentLod]="activeLod()"
+        [currentSegments]="tilesSvc.currentSegments"
+        (lodChange)="setPreviewLod($event)"
+        (cancelled)="showPreviewDialog.set(false)"
+      />
+    }
+
+    @if (contextMenuVisible()) {
+      <app-context-menu
+        [x]="contextMenuX()"
+        [y]="contextMenuY()"
+        (edit)="onContextMenuEdit()"
+        (delete)="onContextMenuDelete()"
+        (close)="contextMenuVisible.set(false)"
+      />
+    }
+  }
+
+  @if (activeViewTab() === 'prop') {
+    <div class="prop-bottom-panel">
+      @if (propActiveTool() === 'animate' && selectedHasRig()) {
+        <app-animation-timeline [placed]="selectedPlacedObject()" />
       } @else {
-        <span class="select-status-dim">Hover an object or spawner to select it</span>
+        <div class="prop-panel-hint">
+          @if (!selectedHasRig()) {
+            Select a rigged model, then choose a prop tool from the left palette.
+          } @else {
+            Select a tool from the left palette.
+          }
+        </div>
       }
     </div>
-  }
-
-  @if (saveStatus()) {
-    <div class="save-status">{{ saveStatus() }}</div>
-  }
-
-  @if (arrowTipVisible()) {
-    <div class="arrow-tip" [style.left.px]="arrowTipX()" [style.top.px]="arrowTipY()">
-      Click to extend terrain
-    </div>
-  }
-
-  @if (showPreviewDialog()) {
-    <app-preview-dialog
-      [availableLods]="availableLods()"
-      [currentLod]="activeLod()"
-      [currentSegments]="tilesSvc.currentSegments"
-      (lodChange)="setPreviewLod($event)"
-      (cancelled)="showPreviewDialog.set(false)"
-    />
-  }
-
-  @if (contextMenuVisible()) {
-    <app-context-menu
-      [x]="contextMenuX()"
-      [y]="contextMenuY()"
-      (edit)="onContextMenuEdit()"
-      (delete)="onContextMenuDelete()"
-      (close)="contextMenuVisible.set(false)"
-    />
   }
 </div>

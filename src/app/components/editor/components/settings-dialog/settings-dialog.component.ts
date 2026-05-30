@@ -1,5 +1,6 @@
 import { Component, inject, input, output, signal } from "@angular/core";
 import { AssetRegistryService } from "../../../../common/services/asset-registry.service";
+import { WaterService } from "../../../../three/world/water.service";
 
 export type SettingsTab = "terrain" | "colors";
 
@@ -11,6 +12,7 @@ export type SettingsTab = "terrain" | "colors";
 })
 export class SettingsDialogComponent {
   readonly registry = inject(AssetRegistryService);
+  readonly waterSvc = inject(WaterService);
 
   currentSegments = input<number>(64);
 

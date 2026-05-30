@@ -69,6 +69,7 @@ export interface ParsedMap {
   gridMaxRow: number;
   tileSize: number;
   sourceSegments: number;
+  waterEnabled: boolean;
   tiles: ParsedMapTile[];
   objects: ParsedMapObject[];
   spawners: ParsedMapSpawner[];

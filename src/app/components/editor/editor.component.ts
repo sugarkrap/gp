@@ -40,6 +40,8 @@ export class EditorComponent implements HasUnsavedChanges {
   selectedObjectId = signal<string | null>(null);
   terrainSegments = signal(64);
   previewLod = signal<number | null>(null);
+  editorViewMode = signal<"scene" | "prop">("scene");
+  propActiveTool = signal<string | null>(null);
 
   currentMapName = signal<string | null>(null);
   filePickerMode = signal<FilePickerMode | null>(null);
@@ -221,6 +223,14 @@ export class EditorComponent implements HasUnsavedChanges {
   }
   onGizmoModeChange(mode: GizmoMode): void {
     this.terrain?.setGizmoMode(mode);
+  }
+
+  onViewTabChange(tab: "scene" | "prop"): void {
+    this.editorViewMode.set(tab);
+  }
+
+  onPropToolChange(tool: string | null): void {
+    this.propActiveTool.set(tool);
   }
 
   onToolChange(tool: EditorTool): void {

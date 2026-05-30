@@ -2,164 +2,184 @@
 
   <a class="back-btn" routerLink="/">◀ Game</a>
 
-  <div class="section">
-    @for (tool of tools; track tool.id) {
-      <button
-        class="tool-btn"
-        [class.active]="activeTool() === tool.id"
-        [appTooltip]="tool.label"
-        [appTooltipShortcut]="tool.shortcut"
-        (click)="toolChange.emit(tool.id)"
-      >{{ tool.icon }}</button>
-    }
-  </div>
-
-  <div class="divider"></div>
-
-  @switch (activeTool()) {
-    @case ('paint') {
-      <div class="section-header-row">
-        <p class="section-label">Textures</p>
-        <button
-          class="refresh-btn"
-          [disabled]="textureSyncing()"
-          title="Scan for new textures"
-          (click)="refreshTextures()"
-        >{{ textureSyncing() ? '⏳' : '↺' }}</button>
-      </div>
-      <p class="sub-header">Color Decals</p>
-      <div class="swatch-grid">
-        @for (tex of colorTextures(); track tex.id) {
+  @switch (viewMode()) {
+    @case ('scene') {
+      <div class="section">
+        @for (tool of tools; track tool.id) {
           <button
-            class="swatch"
-            [class.active]="selectedTextureId() === tex.id"
-            [style.background]="tex.color"
-            [title]="tex.name"
-            (click)="textureSelect.emit(tex.id)"
-          ></button>
+            class="tool-btn"
+            [class.active]="activeTool() === tool.id"
+            [appTooltip]="tool.label"
+            [appTooltipShortcut]="tool.shortcut"
+            (click)="toolChange.emit(tool.id)"
+          >{{ tool.icon }}</button>
         }
       </div>
 
-      <p class="sub-header">Textures</p>
-      @if (imageTextures().length) {
-        <div class="swatch-grid">
-          @for (tex of imageTextures(); track tex.id) {
+      <div class="divider"></div>
+
+      @switch (activeTool()) {
+        @case ('paint') {
+          <div class="section-header-row">
+            <p class="section-label">Textures</p>
             <button
-              class="swatch"
-              [class.active]="selectedTextureId() === tex.id"
-              [style.background]="'url(' + tex.url + ') center/cover no-repeat'"
-              [title]="tex.name"
-              (click)="textureSelect.emit(tex.id)"
-            ></button>
-          }
-        </div>
-      } @else {
-        <p class="hint">No image textures.<br>Add .gltf-style texture sets under assets/textures.</p>
-      }
+              class="refresh-btn"
+              [disabled]="textureSyncing()"
+              title="Scan for new textures"
+              (click)="refreshTextures()"
+            >{{ textureSyncing() ? '⏳' : '↺' }}</button>
+          </div>
+          <p class="sub-header">Color Decals</p>
+          <div class="swatch-grid">
+            @for (tex of colorTextures(); track tex.id) {
+              <button
+                class="swatch"
+                [class.active]="selectedTextureId() === tex.id"
+                [style.background]="tex.color"
+                [title]="tex.name"
+                (click)="textureSelect.emit(tex.id)"
+              ></button>
+            }
+          </div>
 
-      @if (!selectedTextureId()) {
-        <p class="hint">Select a texture above</p>
-      }
-
-      <button
-        class="tool-btn bucket-btn"
-        [disabled]="!selectedTextureId()"
-        title="Fill entire terrain with selected texture"
-        (click)="fillAll.emit()"
-      >🪣 Fill</button>
-
-      <div class="divider-thin"></div>
-      <p class="section-label">Brush</p>
-      <app-brush-controls
-        [showModes]="false"
-        [brushSize]="brushSize()"
-        [brushStrength]="brushStrength()"
-        [canUndo]="canUndo()"
-        [canRedo]="canRedo()"
-        (brushSizeChange)="brushSizeChange.emit($event)"
-        (brushStrengthChange)="brushStrengthChange.emit($event)"
-        (undo)="undoClick.emit()"
-        (redo)="redoClick.emit()"
-      />
-    }
-
-    @case ('spawn') {
-      <p class="section-label">Spawn</p>
-      @for (sub of flatSubgroups(); track sub.key) {
-        @if (sub.firstInCategory) {
-          <p class="cat-header">{{ sub.categoryLabel }}</p>
-        }
-        <p class="sub-header">{{ sub.subcategory }}</p>
-        <div class="model-grid">
-          @for (obj of sub.items; track obj.id) {
-            <div
-              class="model-thumb"
-              draggable="false"
-              [class.active]="selectedObjectId() === obj.id"
-              [class.dragging]="dragSpawn.dragging()?.id === obj.id"
-              [title]="obj.name"
-              [style.--preview-url]="'url(' + getPreviewUrl(obj) + ')'"
-              (click)="objectSelect.emit(obj.id)"
-              (mousedown)="onThumbMouseDown($event, obj)"
-            >
-              <span class="model-thumb-name">{{ obj.name }}</span>
-              @if (obj.modelUrl) {
+          <p class="sub-header">Textures</p>
+          @if (imageTextures().length) {
+            <div class="swatch-grid">
+              @for (tex of imageTextures(); track tex.id) {
                 <button
-                  class="model-thumb-delete"
-                  title="Remove from palette"
-                  (click)="$event.stopPropagation(); requestDeleteObject(obj.id)"
-                >×</button>
+                  class="swatch"
+                  [class.active]="selectedTextureId() === tex.id"
+                  [style.background]="'url(' + tex.url + ') center/cover no-repeat'"
+                  [title]="tex.name"
+                  (click)="textureSelect.emit(tex.id)"
+                ></button>
+              }
+            </div>
+          } @else {
+            <p class="hint">No image textures.<br>Add .gltf-style texture sets under assets/textures.</p>
+          }
+
+          @if (!selectedTextureId()) {
+            <p class="hint">Select a texture above</p>
+          }
+
+          <button
+            class="tool-btn bucket-btn"
+            [disabled]="!selectedTextureId()"
+            title="Fill entire terrain with selected texture"
+            (click)="fillAll.emit()"
+          >🪣 Fill</button>
+
+          <div class="divider-thin"></div>
+          <p class="section-label">Brush</p>
+          <app-brush-controls
+            [showModes]="false"
+            [brushSize]="brushSize()"
+            [brushStrength]="brushStrength()"
+            [canUndo]="canUndo()"
+            [canRedo]="canRedo()"
+            (brushSizeChange)="brushSizeChange.emit($event)"
+            (brushStrengthChange)="brushStrengthChange.emit($event)"
+            (undo)="undoClick.emit()"
+            (redo)="redoClick.emit()"
+          />
+        }
+
+        @case ('spawn') {
+          <p class="section-label">Spawn</p>
+          @for (sub of flatSubgroups(); track sub.key) {
+            @if (sub.firstInCategory) {
+              <p class="cat-header">{{ sub.categoryLabel }}</p>
+            }
+            <p class="sub-header">{{ sub.subcategory }}</p>
+            <div class="model-grid">
+              @for (obj of sub.items; track obj.id) {
+                <div
+                  class="model-thumb"
+                  draggable="false"
+                  [class.active]="selectedObjectId() === obj.id"
+                  [class.dragging]="dragSpawn.dragging()?.id === obj.id"
+                  [title]="obj.name"
+                  [style.--preview-url]="'url(' + getPreviewUrl(obj) + ')'"
+                  (click)="objectSelect.emit(obj.id)"
+                  (mousedown)="onThumbMouseDown($event, obj)"
+                >
+                  <span class="model-thumb-name">{{ obj.name }}</span>
+                  @if (obj.modelUrl) {
+                    <button
+                      class="model-thumb-delete"
+                      title="Remove from palette"
+                      (click)="$event.stopPropagation(); requestDeleteObject(obj.id)"
+                    >×</button>
+                  }
+                </div>
               }
             </div>
           }
-        </div>
-      }
-      @if (!selectedObjectId()) {
-        <p class="hint">Select an object to spawn,<br>or click an existing one to edit.</p>
-      } @else {
-        <p class="hint">Click terrain to spawn.<br>Click an object to select it.</p>
+          @if (!selectedObjectId()) {
+            <p class="hint">Select an object to spawn,<br>or click an existing one to edit.</p>
+          } @else {
+            <p class="hint">Click terrain to spawn.<br>Click an object to select it.</p>
+          }
+        }
+
+        @case ('sculpt') {
+          <p class="section-label">Brush</p>
+          <app-brush-controls
+            [showModes]="true"
+            [brushMode]="brushMode()"
+            [brushSize]="brushSize()"
+            [brushStrength]="brushStrength()"
+            [canUndo]="canUndo()"
+            [canRedo]="canRedo()"
+            (brushModeChange)="brushModeChange.emit($event)"
+            (brushSizeChange)="brushSizeChange.emit($event)"
+            (brushStrengthChange)="brushStrengthChange.emit($event)"
+            (undo)="undoClick.emit()"
+            (redo)="redoClick.emit()"
+          />
+        }
+
+        @case ('spawner') {
+          <p class="section-label">Collision</p>
+          <p class="hint">Generate collision meshes for any model that doesn't have one yet.</p>
+          <button
+            class="tool-btn collision-btn"
+            [disabled]="collisionStatus() === 'running'"
+            (click)="generateCollisions()"
+          >
+            @if (collisionStatus() === 'running') { ⏳ Running… }
+            @else { ⚙️ Generate Missing }
+          </button>
+          @if (collisionStatus() === 'done') {
+            <p class="collision-status ok">✓ Done</p>
+          }
+          @if (collisionStatus() === 'error') {
+            <p class="collision-status err">✗ Error</p>
+          }
+          @if (collisionLog()) {
+            <pre class="collision-log">{{ collisionLog() }}</pre>
+          }
+        }
+
       }
     }
 
-    @case ('sculpt') {
-      <p class="section-label">Brush</p>
-      <app-brush-controls
-        [showModes]="true"
-        [brushMode]="brushMode()"
-        [brushSize]="brushSize()"
-        [brushStrength]="brushStrength()"
-        [canUndo]="canUndo()"
-        [canRedo]="canRedo()"
-        (brushModeChange)="brushModeChange.emit($event)"
-        (brushSizeChange)="brushSizeChange.emit($event)"
-        (brushStrengthChange)="brushStrengthChange.emit($event)"
-        (undo)="undoClick.emit()"
-        (redo)="redoClick.emit()"
-      />
-    }
-
-    @case ('spawner') {
-      <p class="section-label">Collision</p>
-      <p class="hint">Generate collision meshes for any model that doesn't have one yet.</p>
-      <button
-        class="tool-btn collision-btn"
-        [disabled]="collisionStatus() === 'running'"
-        (click)="generateCollisions()"
-      >
-        @if (collisionStatus() === 'running') { ⏳ Running… }
-        @else { ⚙️ Generate Missing }
-      </button>
-      @if (collisionStatus() === 'done') {
-        <p class="collision-status ok">✓ Done</p>
-      }
-      @if (collisionStatus() === 'error') {
-        <p class="collision-status err">✗ Error</p>
-      }
-      @if (collisionLog()) {
-        <pre class="collision-log">{{ collisionLog() }}</pre>
+    @case ('prop') {
+      <p class="section-label">Prop Tools</p>
+      <div class="section">
+        <button
+          class="tool-btn"
+          [class.active]="propActiveTool() === 'animate'"
+          [disabled]="!selectedHasRig()"
+          title="Animate"
+          (click)="propToolChange.emit(propActiveTool() === 'animate' ? null : 'animate')"
+        >🎬</button>
+      </div>
+      @if (!selectedHasRig()) {
+        <p class="hint">Select a rigged model to enable animation.</p>
       }
     }
-
   }
 
   <div class="spacer"></div>

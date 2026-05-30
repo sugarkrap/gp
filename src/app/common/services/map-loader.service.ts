@@ -69,6 +69,7 @@ export class MapLoaderService {
       gridMaxRow: number;
       tileSize: number;
       sourceSegments: number;
+      waterEnabled?: boolean;
       lodLevels: number[];
       tiles: Array<{
         col: number;
@@ -204,6 +205,7 @@ export class MapLoaderService {
       gridMaxRow: mapJson.gridMaxRow,
       tileSize: mapJson.tileSize,
       sourceSegments: mapJson.sourceSegments,
+      waterEnabled: mapJson.waterEnabled ?? true,
       tiles,
       objects,
       spawners,

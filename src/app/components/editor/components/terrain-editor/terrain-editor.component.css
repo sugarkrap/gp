@@ -44,6 +44,64 @@
   flex-shrink: 0;
 }
 
+/* ── View tab buttons (Scene / Prop) ───────────────────────────────────────── */
+
+.view-tab-btn {
+  height: 22px;
+  padding: 0 10px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  border-radius: 0;
+  font-family: inherit;
+  font-size: 12px;
+  color: #000;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.view-tab-btn:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+
+.view-tab-btn.active {
+  background: #660099;
+  border-top: 1px solid #8800cc;
+  border-left: 1px solid #8800cc;
+  border-right: 1px solid #330055;
+  border-bottom: 1px solid #330055;
+  box-shadow: inset 1px 1px 0 #9900cc, inset -1px -1px 0 #440066;
+  color: #fff;
+  font-weight: bold;
+}
+
+.view-tab-btn:disabled {
+  color: #808080;
+  cursor: not-allowed;
+}
+
+.view-tab-btn:disabled:active {
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+}
+
+/* ── Prop panel (empty for now) ────────────────────────────────────────────── */
+
+.prop-panel {
+  flex: 1;
+  background: #d4d0c8;
+}
+
 /* ── Platinum raised button (base) ────────────────────────────────────────── */
 
 .mode-btn,
@@ -273,6 +331,31 @@ canvas {
   width: 100%;
   min-height: 0;
   user-select: none;
+}
+
+/* ── Prop bottom panel (timeline area) ─────────────────────────────────────── */
+
+.prop-bottom-panel {
+  height: 200px;
+  flex-shrink: 0;
+  background: #d4d0c8;
+  border-top: 1px solid #808080;
+  box-shadow: 0 -1px 0 #e8e4dc;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.prop-panel-hint {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 11px;
+  color: #666;
+  text-align: center;
+  padding: 12px;
 }
 
 canvas.cursor-sculpt { cursor: crosshair; }

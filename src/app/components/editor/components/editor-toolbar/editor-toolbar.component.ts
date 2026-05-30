@@ -38,6 +38,9 @@ export class EditorToolbarComponent {
   readonly imageTextures = computed(() => this.registry.textures().filter((t) => !!t.url));
 
   activeTool = input.required<EditorTool>();
+  viewMode = input<"scene" | "prop">("scene");
+  selectedHasRig = input<boolean>(false);
+  propActiveTool = input<string | null>(null);
   selectedTextureId = input<string | null>(null);
   selectedObjectId = input<string | null>(null);
   currentSegments = input<number>(64);
@@ -47,6 +50,7 @@ export class EditorToolbarComponent {
   canUndo = input<boolean>(false);
   canRedo = input<boolean>(false);
   toolChange = output<EditorTool>();
+  propToolChange = output<string | null>();
   textureSelect = output<string>();
   objectSelect = output<string>();
   segmentsChange = output<number>();

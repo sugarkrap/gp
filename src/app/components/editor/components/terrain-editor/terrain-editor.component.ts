@@ -7,6 +7,7 @@ import {
   HostListener,
   signal,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -23,14 +24,14 @@ import { TerrainTilesService } from "./services/terrain-tiles.service";
 import { TerrainObjectsService } from "./services/terrain-objects.service";
 import { TerrainSpawnersService } from "./services/terrain-spawners.service";
 import { TerrainSaveService } from "./services/terrain-save.service";
-import { WaterService } from "../../../../three/world/water.service";
 import { StyleShaderService } from "../../../../three/style-shader.service";
 import { DragSpawnService } from "../../../../common/services/drag-spawn.service";
+import { AnimationTimelineComponent } from "../animation-timeline/animation-timeline.component";
 
 @Component({
   selector: "app-terrain-editor",
   standalone: true,
-  imports: [LoadingOverlayComponent, PreviewDialogComponent, ContextMenuComponent],
+  imports: [LoadingOverlayComponent, PreviewDialogComponent, ContextMenuComponent, AnimationTimelineComponent],
   templateUrl: "./terrain-editor.component.html",
   styleUrl: "./terrain-editor.component.css",
   providers: [
@@ -49,7 +50,6 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly objectsSvc = inject(TerrainObjectsService);
   readonly spawnersSvc = inject(TerrainSpawnersService);
   readonly saveSvc = inject(TerrainSaveService);
-  readonly waterSvc = inject(WaterService);
   readonly styleSvc = inject(StyleShaderService);
   readonly dragSpawnSvc = inject(DragSpawnService);
 
@@ -58,6 +58,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   selectedTextureId = input<string | null>(null);
   selectedObjectId = input<string | null>(null);
   currentMapName = input<string | null>(null);
+  propActiveTool = input<string | null>(null);
 
   // file menu outputs
   openNew = output<void>();
@@ -67,6 +68,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   openSettings = output<void>();
   fileDrop = output<File>();
   toolChangeRequest = output<EditorTool>();
+  viewTabChange = output<"scene" | "prop">();
 
   fileMenuOpen = signal(false);
   sceneMenuOpen = signal(false);
@@ -102,6 +104,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly selectedId = this.objectsSvc.selectedId;
   readonly selectedIds = this.objectsSvc.selectedIds;
   readonly selectedInfo = this.objectsSvc.selectedInfo;
+  readonly selectedHasRig = this.objectsSvc.selectedHasRig;
+  readonly selectedPlacedObject = this.objectsSvc.selectedPlacedObject;
   readonly spawnerList = this.spawnersSvc.spawnerList;
   readonly selectedSpawnerId = this.spawnersSvc.selectedSpawnerId;
   readonly loadingProgress = this.saveSvc.loadingProgress;
@@ -122,6 +126,24 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly gridRows = this.tilesSvc.gridRows;
 
   readonly navMode = signal(false);
+
+  // View tabs: scene / prop
+  readonly activeViewTab = signal<"scene" | "prop">("scene");
+  readonly hasSelection = computed(() => this.selectedId() !== null || this.selectedSpawnerId() !== null);
+
+  constructor() {
+    // Auto-switch back to Scene tab when selection is lost while on Prop tab.
+    effect(() => {
+      if (this.activeViewTab() === "prop" && !this.hasSelection()) {
+        this.activeViewTab.set("scene");
+      }
+    });
+
+    // Emit view tab changes upward.
+    effect(() => {
+      this.viewTabChange.emit(this.activeViewTab());
+    });
+  }
 
   private animId = 0;
   private _lastAnimTime: number | undefined;

@@ -58,5 +58,7 @@ export interface PlacedObjectInfo {
   animationClip?: string;
   /** Available animation clips on this placed model. */
   modelAnimations?: string[];
+  /** Whether the loaded model contains bones / a rig. */
+  hasRig?: boolean;
   scale?: { x: number; y: number; z: number };
 }

@@ -56,6 +56,8 @@ export interface PlacedObject {
   clips?: THREE.AnimationClip[];
   /** Bounding-box size of the loaded model (for shadow scaling). */
   modelSize?: THREE.Vector3;
+  /** Whether the loaded model contains bones / a rig. */
+  hasRig?: boolean;
   /** The actual glTF scene group loaded from the model file. */
   modelGroup?: THREE.Group;
 }

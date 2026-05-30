@@ -1,0 +1,124 @@
+<div class="timeline-root">
+
+  <!-- ── Controls bar ── -->
+  <div class="timeline-controls">
+    @if (animations().length) {
+      <select class="clip-select" (change)="selectClip(+$any($event.target).value)">
+        @for (a of animations(); track a.id; let i = $index) {
+          <option [value]="i" [selected]="i === selectedIndex()">{{ a.name }}</option>
+        }
+      </select>
+    } @else {
+      <span class="no-clip">No clips</span>
+    }
+    <button class="ctrl-btn" title="New clip" (click)="newClip()">+</button>
+    <button class="ctrl-btn" title="Delete clip" [disabled]="!activeAnim()" (click)="deleteClip()">🗑</button>
+    <div class="ctrl-divider"></div>
+    <button class="ctrl-btn" title="Rewind" (click)="stop()">⏮</button>
+    <button class="ctrl-btn play-btn" (click)="togglePlay()">{{ isPlaying() ? '⏸' : '▶' }}</button>
+    <span class="time-display">{{ formatTime(currentTime()) }}</span>
+    <div class="spacer"></div>
+    <label class="zoom-label">Zoom</label>
+    <input
+      class="zoom-slider"
+      type="range"
+      min="30" max="400" step="5"
+      [value]="pxPerSec()"
+      (input)="pxPerSec.set(+$any($event.target).value)"
+    />
+    @if (saveStatus()) {
+      <span class="save-status">{{ saveStatus() }}</span>
+    }
+  </div>
+
+  @if (!activeAnim()) {
+    <!-- Empty state -->
+    <div class="timeline-empty">
+      <span>No animation clip selected. Click <strong>+</strong> to create one.</span>
+    </div>
+  } @else {
+
+    <!-- ── Timeline body ── -->
+    <div class="timeline-body">
+
+      <!-- Left: bone labels + ruler gap -->
+      <div class="timeline-labels">
+        <div class="ruler-gap"></div>
+        @for (name of boneNames(); track name) {
+          <div
+            class="bone-label"
+            [class.has-kf]="hasBoneKeyframes(name)"
+            [title]="name"
+          >{{ shortBoneName(name) }}</div>
+        }
+      </div>
+
+      <!-- Right: scrollable ruler + tracks -->
+      <div class="tracks-wrap" #tracksWrap>
+
+        <!-- Ruler -->
+        <div
+          class="ruler"
+          [style.width.px]="rulerWidth()"
+          (mousedown)="$event.button === 0 && onRulerClick($event, tracksWrap)"
+        >
+          @for (m of rulerMarks(); track m.x) {
+            <span class="ruler-mark" [style.left.px]="m.x">{{ m.label }}</span>
+          }
+          <div
+            class="playhead"
+            [style.left.px]="playheadX()"
+            (mousedown)="$event.button === 0 && onPlayheadMouseDown($event, tracksWrap)"
+          ></div>
+        </div>
+
+        <!-- Bone tracks -->
+        <div class="bone-tracks" [style.width.px]="rulerWidth()">
+          @for (name of boneNames(); track name) {
+            <div
+              class="bone-track"
+              (click)="onTrackClick($event, name, tracksWrap)"
+            >
+              @for (kf of getTrackKeyframes(name); track kf.idx) {
+                <div
+                  class="kf-dot"
+                  [class.selected]="isKfSelected(name, kf.idx)"
+                  [style.left.px]="timeToX(kf.time)"
+                  (mousedown)="onKfMouseDown($event, name, kf.idx)"
+                  (click)="selectKf(name, kf.idx, $event)"
+                ></div>
+              }
+            </div>
+          }
+          <!-- Playhead line over tracks -->
+          <div class="playhead-line" [style.left.px]="playheadX()"></div>
+        </div>
+
+      </div><!-- /tracks-wrap -->
+    </div><!-- /timeline-body -->
+
+    <!-- ── Footer ── -->
+    <div class="timeline-footer">
+      <button class="ctrl-btn" (click)="keyAll()" title="Key all bones at current time">+ Key All</button>
+      <button
+        class="ctrl-btn"
+        [disabled]="!selectedKf()"
+        title="Delete selected keyframe"
+        (click)="deleteSelectedKeyframe()"
+      >🗑 KF</button>
+      <div class="spacer"></div>
+      <label class="dur-label">Duration</label>
+      <input
+        class="dur-input"
+        type="number"
+        min="0.1"
+        step="0.5"
+        [value]="activeAnim()?.duration ?? 3"
+        (change)="setDuration(+$any($event.target).value)"
+      />
+      <span class="dur-unit">s</span>
+    </div>
+
+  }
+
+</div>

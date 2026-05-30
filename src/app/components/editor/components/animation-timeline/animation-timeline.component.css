@@ -1,0 +1,323 @@
+/* ── Mac OS 9 Platinum — Animation Timeline ─────────────────────────────────── */
+
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 11px;
+  color: #000;
+  background: #d4d0c8;
+  user-select: none;
+}
+
+/* ── Controls bar ──────────────────────────────────────────────────────────── */
+
+.timeline-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  height: 28px;
+  flex-shrink: 0;
+  background: #d4d0c8;
+  border-bottom: 1px solid #808080;
+  box-shadow: 0 1px 0 #e8e4dc;
+}
+
+.clip-select {
+  height: 20px;
+  padding: 0 14px 0 4px;
+  background: #d4d0c8;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
+  font-family: inherit;
+  font-size: 11px;
+  color: #000;
+  border-radius: 0;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4'%3E%3Cpath d='M0 0l3 4 3-4z' fill='%23000'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 4px center;
+  cursor: pointer;
+  max-width: 120px;
+}
+
+.no-clip {
+  color: #777;
+  font-style: italic;
+  padding: 0 4px;
+}
+
+.ctrl-btn {
+  height: 20px;
+  padding: 0 7px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  font-family: inherit;
+  font-size: 11px;
+  color: #000;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ctrl-btn:active:not(:disabled) {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+.ctrl-btn:disabled { opacity: 0.4; cursor: default; }
+
+.play-btn { min-width: 28px; }
+
+.ctrl-divider {
+  width: 1px;
+  height: 16px;
+  background: #808080;
+  flex-shrink: 0;
+  margin: 0 2px;
+}
+
+.time-display {
+  min-width: 40px;
+  text-align: right;
+  font-size: 11px;
+  color: #333;
+  padding: 0 2px;
+}
+
+.spacer { flex: 1; }
+
+.zoom-label { color: #444; flex-shrink: 0; }
+
+.zoom-slider {
+  width: 80px;
+  height: 14px;
+  accent-color: #666;
+  cursor: pointer;
+}
+
+.save-status {
+  font-size: 10px;
+  color: #006600;
+  padding: 0 4px;
+}
+
+/* ── Empty state ───────────────────────────────────────────────────────────── */
+
+.timeline-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #666;
+  font-size: 11px;
+  padding: 8px;
+  text-align: center;
+}
+
+/* ── Timeline body ─────────────────────────────────────────────────────────── */
+
+.timeline-body {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  border-bottom: 1px solid #808080;
+}
+
+/* Left labels column */
+
+.timeline-labels {
+  width: 100px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #808080;
+  overflow: hidden;
+  background: #d4d0c8;
+}
+
+.ruler-gap {
+  height: 20px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #808080;
+  background: #c8c4bc;
+}
+
+.bone-label {
+  height: 18px;
+  line-height: 18px;
+  padding: 0 6px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid #b8b4ac;
+  color: #444;
+  flex-shrink: 0;
+}
+.bone-label.has-kf {
+  color: #000;
+  font-weight: bold;
+}
+
+/* Right tracks column */
+
+.tracks-wrap {
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* Ruler */
+
+.ruler {
+  height: 20px;
+  flex-shrink: 0;
+  position: relative;
+  background: #c8c4bc;
+  border-bottom: 1px solid #808080;
+  cursor: crosshair;
+  overflow: visible;
+}
+
+.ruler-mark {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  font-size: 9px;
+  color: #555;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ruler-mark::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 1px;
+  height: 4px;
+  background: #808080;
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 20px;
+  transform: translateX(-4px);
+  cursor: ew-resize;
+  z-index: 10;
+}
+.playhead::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: #cc0000;
+}
+.playhead::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 7px solid #cc0000;
+}
+
+/* Bone tracks */
+
+.bone-tracks {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.bone-track {
+  height: 18px;
+  position: relative;
+  border-bottom: 1px solid #b8b4ac;
+  cursor: crosshair;
+}
+.bone-track:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.kf-dot {
+  position: absolute;
+  top: 4px;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-5px);
+  background: #444;
+  border: 1px solid #e8e4dc;
+  box-shadow: 1px 1px 0 #808080;
+  cursor: grab;
+  z-index: 5;
+  /* Diamond shape */
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+}
+.kf-dot.selected {
+  background: #cc4400;
+  border-color: #ffffff;
+}
+.kf-dot:active { cursor: grabbing; }
+
+.playhead-line {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: #cc0000;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* ── Footer ────────────────────────────────────────────────────────────────── */
+
+.timeline-footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  height: 26px;
+  flex-shrink: 0;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+}
+
+.dur-label { color: #444; }
+
+.dur-input {
+  width: 46px;
+  height: 18px;
+  padding: 0 3px;
+  background: #fff;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
+  font-family: inherit;
+  font-size: 11px;
+  color: #000;
+  outline: none;
+  text-align: right;
+}
+
+.dur-unit { color: #444; }

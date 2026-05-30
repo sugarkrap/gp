@@ -39,6 +39,15 @@
           </select>
         </div>
         <p class="setting-warning">&#9888; Changing resolution resets the terrain</p>
+        <div class="setting-row">
+          <label class="setting-label" for="water-check">Water</label>
+          <input
+            type="checkbox"
+            id="water-check"
+            [checked]="waterSvc.enabled()"
+            (change)="waterSvc.enabled.set($any($event.target).checked)"
+          />
+        </div>
       }
 
       @if (activeTab() === 'colors') {

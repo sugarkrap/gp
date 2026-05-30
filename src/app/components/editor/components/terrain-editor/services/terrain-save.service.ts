@@ -11,6 +11,7 @@ import { TerrainSceneService } from "./terrain-scene.service";
 import { TerrainTilesService } from "./terrain-tiles.service";
 import { TerrainObjectsService } from "./terrain-objects.service";
 import { TerrainSpawnersService } from "./terrain-spawners.service";
+import { WaterService } from "../../../../../three/world/water.service";
 import type { PlacedObject } from "../terrain.types";
 
 @Injectable()
@@ -21,6 +22,7 @@ export class TerrainSaveService {
   private readonly spawnersService = inject(TerrainSpawnersService);
   private readonly registry = inject(AssetRegistryService);
   private readonly mapLoader = inject(MapLoaderService);
+  private readonly waterSvc = inject(WaterService);
 
   /** null = hidden, 0–100 = loading overlay visible */
   readonly loadingProgress = signal<number | null>(null);
@@ -42,6 +44,7 @@ export class TerrainSaveService {
     this.objectsService.disposeAllPlaced();
     this.spawnersService.disposeAllSpawners();
     this.tilesService.currentSegments = map.sourceSegments;
+    this.waterSvc.enabled.set(map.waterEnabled);
     this.tilesService.buildTileGrid(
       map.gridMinCol,
       map.gridMaxCol,
@@ -423,6 +426,7 @@ export class TerrainSaveService {
           gridMaxRow: this.tilesService.gridMaxRow(),
           tileSize: SIZE,
           sourceSegments: srcSeg,
+          waterEnabled: this.waterSvc.enabled(),
           lodLevels: lods,
           tiles: mapTiles,
         },
