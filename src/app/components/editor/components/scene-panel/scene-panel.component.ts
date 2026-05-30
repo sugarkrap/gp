@@ -21,7 +21,7 @@ export class ScenePanelComponent {
   placed = input<PlacedObjectInfo[]>([]);
   spawners = input<SpawnerInfo[]>([]);
   selectedObjectId = input<string | null>(null);
-  selectedIds = input<Set<string>>(new Set());
+  selectedIds = input<Set<string> | undefined>(undefined);
   selectedSpawnerId = input<string | null>(null);
   gizmoMode = input<GizmoMode>("translate");
 
@@ -30,6 +30,7 @@ export class ScenePanelComponent {
   toggleObjectId = output<string>();
   positionChange = output<AxisVec>();
   rotationChange = output<AxisVec>();
+  scaleChange = output<AxisVec>();
   colorChange = output<string>();
   textureChange = output<string | null>();
   nameChange = output<string>();
@@ -45,6 +46,8 @@ export class ScenePanelComponent {
   shadowDistanceChange = output<number>();
   shadowBakedChange = output<boolean>();
   shadowBlurChange = output<number>();
+  shadowAutoDirectionChange = output<boolean>();
+  shadowLightIdChange = output<string | null>();
   animationClipChange = output<string | null>();
   deleteObject = output<void>();
 
@@ -74,7 +77,7 @@ export class ScenePanelComponent {
     return id ? (this.placed().find((p) => p.id === id) ?? null) : null;
   });
 
-  readonly selectedCount = computed(() => this.selectedIds().size);
+  readonly selectedCount = computed(() => this.selectedIds()?.size ?? 0);
 
   readonly selectedSpawner = computed<SpawnerInfo | null>(() => {
     const id = this.selectedSpawnerId();
@@ -95,6 +98,8 @@ export class ScenePanelComponent {
     return obj && obj.modelAnimations && obj.modelAnimations.length > 0;
   });
 
+  readonly placedLights = computed(() => this.placed().filter((p) => p.kind === "light"));
+
   categoryIcon(cat: string): string {
     switch (cat) {
       case "static": return "📦";
@@ -112,6 +117,11 @@ export class ScenePanelComponent {
   onObjRot(axis: "x" | "y" | "z", ev: Event): void {
     const v = parseFloat((ev.target as HTMLInputElement).value);
     if (!Number.isNaN(v)) this.rotationChange.emit({ axis, value: v });
+  }
+
+  onObjScale(axis: "x" | "y" | "z", ev: Event): void {
+    const v = parseFloat((ev.target as HTMLInputElement).value);
+    if (!Number.isNaN(v)) this.scaleChange.emit({ axis, value: v });
   }
 
   onObjColor(ev: Event): void {

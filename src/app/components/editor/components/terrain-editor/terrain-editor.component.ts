@@ -396,6 +396,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tilesSvc.pushSnapshot();
   }
 
+  updateSelectedScale(axis: "x" | "y" | "z", value: number): void {
+    this.objectsSvc.updateSelectedScale(axis, value);
+    this.tilesSvc.pushSnapshot();
+  }
+
   updateSelectedColor(hex: string): void {
     this.objectsSvc.updateSelectedColor(hex);
     this.tilesSvc.pushSnapshot();
@@ -468,6 +473,16 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   updateSelectedShadowBlur(value: number): void {
     this.objectsSvc.updateSelectedShadowBlur(value);
+    this.tilesSvc.pushSnapshot();
+  }
+
+  updateSelectedShadowAutoDirection(enabled: boolean): void {
+    this.objectsSvc.updateSelectedShadowAutoDirection(enabled);
+    this.tilesSvc.pushSnapshot();
+  }
+
+  updateSelectedShadowLightId(id: string | null): void {
+    this.objectsSvc.updateSelectedShadowLightId(id);
     this.tilesSvc.pushSnapshot();
   }
 

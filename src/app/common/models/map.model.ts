@@ -37,6 +37,8 @@ export interface ParsedMapObject {
   shadowDistance?: number;
   shadowBaked?: boolean;
   shadowBlur?: number;
+  shadowAutoDirection?: boolean;
+  shadowLightId?: string | null;
   animationClip?: string;
   scale?: { x: number; y: number; z: number };
   /** URL to a baked GLB inside the ZIP (runtime only). */

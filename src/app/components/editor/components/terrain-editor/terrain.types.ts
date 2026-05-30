@@ -42,6 +42,8 @@ export interface PlacedObject {
   shadowBaked: boolean;
   shadowMesh?: THREE.Mesh;
   shadowBlur: number;
+  shadowAutoDirection?: boolean;
+  shadowLightId?: string | null;
   /** Animation clip currently playing (from the model's embedded animations). */
   animationClip?: string;
   /** Names of animation clips found in the loaded glTF. */

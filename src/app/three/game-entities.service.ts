@@ -206,8 +206,9 @@ export class GameEntitiesService {
       }
 
       if (obj.shadow && !obj.shadowBaked && obj.kind === "mesh") {
-        const shadowMesh = this.buildShadowMesh(obj);
-        root.add(shadowMesh);
+        const shadowMesh = this.buildShadowMesh(obj, obj.position);
+        this.sceneSvc.scene.add(shadowMesh);
+        root.userData["shadowMesh"] = shadowMesh;
       }
 
       this.sceneSvc.scene.add(root);
@@ -281,6 +282,14 @@ export class GameEntitiesService {
     this._staticBoxes = [];
     for (const entry of this._spawnEntries) {
       this.sceneSvc.scene?.remove(entry.group);
+      const shadowMesh = entry.group.userData["shadowMesh"] as THREE.Mesh | undefined;
+      if (shadowMesh) {
+        this.sceneSvc.scene?.remove(shadowMesh);
+        shadowMesh.geometry?.dispose();
+        const mat = shadowMesh.material;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else (mat as THREE.Material)?.dispose();
+      }
       entry.group.traverse((child: THREE.Object3D) => {
         if ((child as THREE.Mesh).isMesh) {
           (child as THREE.Mesh).geometry?.dispose();
@@ -302,7 +311,7 @@ export class GameEntitiesService {
     this._entityEntries = [];
   }
 
-  private buildShadowMesh(obj: ParsedMapObject): THREE.Mesh {
+  private buildShadowMesh(obj: ParsedMapObject, basePos: { x: number; y: number; z: number }): THREE.Mesh {
     const blur = obj.shadowBlur ?? 0;
     const canvasSize = 128;
     const blurPx = Math.round(blur * 48);
@@ -317,14 +326,19 @@ export class GameEntitiesService {
       ctx.filter = `blur(${blurPx}px)`;
     }
 
-    const center = paddedSize / 2;
-    const radius = canvasSize / 2;
-    const grad = ctx.createRadialGradient(center, center, 0, center, center, radius);
-    const maxOpacity = 1 - blur * 0.6;
-    grad.addColorStop(0, `rgba(0,0,0,${maxOpacity})`);
-    grad.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, paddedSize, paddedSize);
+    if (blur === 0) {
+      ctx.fillStyle = `rgba(0,0,0,${1 - blur * 0.6})`;
+      ctx.fillRect(0, 0, paddedSize, paddedSize);
+    } else {
+      const center = paddedSize / 2;
+      const radius = canvasSize / 2;
+      const grad = ctx.createRadialGradient(center, center, 0, center, center, radius);
+      const maxOpacity = 1 - blur * 0.6;
+      grad.addColorStop(0, `rgba(0,0,0,${maxOpacity})`);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, paddedSize, paddedSize);
+    }
 
     const tex = new THREE.CanvasTexture(canvas);
     const mat = new THREE.MeshBasicMaterial({
@@ -340,7 +354,12 @@ export class GameEntitiesService {
 
     const dist = obj.shadowDistance ?? 1.5;
     const rad = ((obj.shadowDirection ?? 0) * Math.PI) / 180;
-    mesh.position.set(-Math.sin(rad) * dist * 0.3, 0.02, -Math.cos(rad) * dist * 0.3);
+    // World-space shadow position
+    mesh.position.set(
+      basePos.x - Math.sin(rad) * dist * 0.3,
+      basePos.y + 0.02,
+      basePos.z - Math.cos(rad) * dist * 0.3,
+    );
     mesh.scale.set(dist * 0.8, dist * 1.2, 1);
     mesh.rotation.z = -rad;
 

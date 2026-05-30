@@ -6,8 +6,14 @@ export default defineConfig({
   // Base path for production builds — change if deploying to a subdirectory
   base: './',
   plugins: [
-    angular({ tsconfig: resolve(__dirname, 'tsconfig.app.json') }),
+    angular({
+      tsconfig: resolve(__dirname, 'tsconfig.app.json'),
+      jit: true,
+    }),
   ],
+  optimizeDeps: {
+    include: ['@angular/compiler'],
+  },
   server: {
     hmr: { overlay: true },
     watch: { usePolling: false },

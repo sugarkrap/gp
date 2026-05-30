@@ -50,6 +50,8 @@ export interface PlacedObjectInfo {
   shadowDistance: number;
   shadowBaked: boolean;
   shadowBlur: number;
+  shadowAutoDirection?: boolean;
+  shadowLightId?: string | null;
   /** Currently-playing animation clip name (for models with embedded animations). */
   animationClip?: string;
   /** Available animation clips on this placed model. */

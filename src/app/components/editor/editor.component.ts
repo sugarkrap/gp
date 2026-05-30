@@ -156,6 +156,9 @@ export class EditorComponent implements HasUnsavedChanges {
   onRotChange(e: AxisVec): void {
     this.terrain?.updateSelectedRotationDeg(e.axis, e.value);
   }
+  onScaleChange(e: AxisVec): void {
+    this.terrain?.updateSelectedScale(e.axis, e.value);
+  }
   onColorChange(hex: string): void {
     this.terrain?.updateSelectedColor(hex);
   }
@@ -200,6 +203,12 @@ export class EditorComponent implements HasUnsavedChanges {
   }
   onShadowBlurChange(v: number): void {
     this.terrain?.updateSelectedShadowBlur(v);
+  }
+  onShadowAutoDirectionChange(enabled: boolean): void {
+    this.terrain?.updateSelectedShadowAutoDirection(enabled);
+  }
+  onShadowLightIdChange(id: string | null): void {
+    this.terrain?.updateSelectedShadowLightId(id);
   }
   onAnimationClipChange(clip: string | null): void {
     this.terrain?.updateSelectedAnimationClip(clip);

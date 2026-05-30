@@ -9,3 +9,5 @@ tools/import/models
 tools/import/animations
 
 uploads
+
+dist/

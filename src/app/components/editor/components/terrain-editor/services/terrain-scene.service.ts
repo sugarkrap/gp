@@ -47,6 +47,7 @@ export class TerrainSceneService {
       20000,
     );
     this.camera.position.set(0, 18, 22);
+    this.camera.layers.enable(1); // rim-light layer
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
