@@ -2,14 +2,20 @@
 /**
  * extract-animations.js
  *
- * Batch extract animations from FBX files in tools/import/animations/
- * and convert them to glTF in assets/animations/.
+ * Batch-import animation FBX files from tools/import/animations/ and retarget
+ * them onto the canonical Mixamo skeleton, producing animation-only glTF files
+ * in assets/animations/ whose bones are named `mixamorig:*` — so every clip
+ * binds by name to any character at runtime (see tools/retarget.py).
  *
- * For each FBX, runs Blender to:
- *   1. Import the FBX
- *   2. Export as glTF with animations preserved (ACTIONS mode)
+ * Supports all source rigs described in tools/rigs/bone-maps.json:
+ *   - Mixamo   → identity (no retarget, just FBX→glTF, clip names cleaned)
+ *   - UE/UAL   → retargeted via per-bone offsets captured at a reference pose
+ *   - others   → add a rig entry + bone map to bone-maps.json
  *
- * Then updates assets/animations.json catalog.
+ * Then updates the assets/animations.json catalog.
+ *
+ * Prereqs: Blender on PATH, and tools/rigs/canonical-rig.gltf
+ * (run `node tools/build-canonical-rig.js` once if it's missing).
  */
 
 import fs from "fs";
@@ -22,116 +28,83 @@ const ROOT = path.resolve(__dirname, "..");
 const IMPORT_ANIMATIONS_DIR = path.join(ROOT, "tools", "import", "animations");
 const ASSETS_ANIMATIONS_DIR = path.join(ROOT, "assets", "animations");
 const ANIMATIONS_FILE = path.join(ROOT, "assets", "animations.json");
+const BONE_MAPS = path.join(ROOT, "tools", "rigs", "bone-maps.json");
+const CANONICAL_RIG = path.join(ROOT, "tools", "rigs", "canonical-rig.gltf");
+const RETARGET_PY = path.join(ROOT, "tools", "retarget.py");
 
 function isBlenderAvailable() {
   try {
-    const result = spawnSync("blender", ["--version"], { stdio: "pipe" });
-    return result.status === 0;
+    return spawnSync("blender", ["--version"], { stdio: "pipe" }).status === 0;
   } catch {
     return false;
   }
 }
 
 function slugify(name) {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
 function toId(slug) {
   return "anim-" + slug;
 }
 
-function buildBlenderScript(fbxPath, outPath) {
-  return `
-import bpy
-import os
-
-fbx_path = ${JSON.stringify(fbxPath)}
-out_path = ${JSON.stringify(outPath)}
-
-os.makedirs(os.path.dirname(out_path), exist_ok=True)
-
-# Clear scene
-bpy.ops.object.select_all(action='SELECT')
-bpy.ops.object.delete()
-
-# Import FBX
-bpy.ops.import_scene.fbx(filepath=fbx_path)
-
-# Export glTF with animations
-bpy.ops.export_scene.gltf(
-    filepath=out_path,
-    check_existing=False,
-    export_format='GLTF_SEPARATE',
-    export_image_format='AUTO',
-    export_yup=True,
-    export_animation_mode='ACTIONS',
-    export_bake_animation=True,
-    export_optimize_animation_size=True,
-)
-print(f"✓ Exported: {out_path}")
-`;
+function titleize(name) {
+  return name.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function extractClipNames(gltfPath) {
-  try {
-    const data = JSON.parse(fs.readFileSync(gltfPath, "utf8"));
-    if (data.animations && Array.isArray(data.animations)) {
-      return data.animations.map((a, i) => a.name || `Animation_${i}`);
-    }
-  } catch {
-    // ignore parse errors
-  }
-  return [];
-}
-
-async function processFbx(fbxFile) {
+function processFbx(fbxFile) {
   const baseName = path.basename(fbxFile, ".fbx");
-  const outDir = ASSETS_ANIMATIONS_DIR;
-  const outPath = path.join(outDir, `${baseName}.gltf`);
+  const outPath = path.join(ASSETS_ANIMATIONS_DIR, `${baseName}.gltf`);
+  fs.mkdirSync(ASSETS_ANIMATIONS_DIR, { recursive: true });
 
-  fs.mkdirSync(outDir, { recursive: true });
-
-  const script = buildBlenderScript(fbxFile, outPath);
-  const scriptPath = path.join(ROOT, "uploads", "temp", `blender-anim-${baseName}.py`);
-  fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
-  fs.writeFileSync(scriptPath, script);
-
-  console.log(`  Converting ${baseName} → animations/${baseName}.gltf`);
+  console.log(`  Retargeting ${baseName} → animations/${baseName}.gltf`);
 
   const result = spawnSync("blender", [
     "--background",
-    "--python", scriptPath,
+    "--python", RETARGET_PY,
+    "--",
+    "--source", fbxFile,
+    "--out", outPath,
+    "--bone-maps", BONE_MAPS,
+    "--canonical", CANONICAL_RIG,
+    "--rig", "auto",
   ], { stdio: "pipe" });
 
-  // Clean up temp script
-  try { fs.unlinkSync(scriptPath); } catch {}
-
+  const stdout = result.stdout ? result.stdout.toString() : "";
   if (result.status !== 0) {
     console.error(`  ✗ Blender failed for ${baseName}`);
-    if (result.stderr) console.error(result.stderr.toString());
+    if (result.stderr) console.error(result.stderr.toString().split("\n").slice(-15).join("\n"));
     return null;
   }
 
-  const clips = extractClipNames(outPath);
-  const relPath = path.relative(path.join(ROOT, "assets"), outPath).split(path.sep).join("/");
+  const line = stdout.split("\n").find((l) => l.startsWith("RESULT:"));
+  if (!line) {
+    console.error(`  ✗ No result from retarget for ${baseName}`);
+    return null;
+  }
+  const { rig, identity, clips } = JSON.parse(line.slice("RESULT:".length));
+  console.log(`    rig=${rig} ${identity ? "(identity)" : "(retargeted)"}, ${clips.length} clips`);
 
+  const relPath = path.relative(path.join(ROOT, "assets"), outPath).split(path.sep).join("/");
   return {
     id: toId(slugify(baseName)),
-    name: baseName.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+    name: titleize(baseName),
     url: "/" + relPath,
     clips,
+    sourceRig: rig,
+    retargeted: !identity,
   };
 }
 
-async function main() {
+function main() {
   if (!isBlenderAvailable()) {
     console.error("❌ Blender not found in PATH. Cannot extract animations.");
     process.exit(1);
   }
-
+  if (!fs.existsSync(CANONICAL_RIG)) {
+    console.error("❌ Canonical rig missing. Run: node tools/build-canonical-rig.js");
+    process.exit(1);
+  }
   if (!fs.existsSync(IMPORT_ANIMATIONS_DIR)) {
     console.log("✓ No animations import directory found.");
     return;
@@ -151,7 +124,7 @@ async function main() {
 
   const newEntries = [];
   for (const fbxFile of fbxFiles) {
-    const entry = await processFbx(fbxFile);
+    const entry = processFbx(fbxFile);
     if (entry) newEntries.push(entry);
   }
 
@@ -160,7 +133,6 @@ async function main() {
     return;
   }
 
-  // Update animations.json
   let animations = [];
   try {
     animations = JSON.parse(fs.readFileSync(ANIMATIONS_FILE, "utf8"));
@@ -168,22 +140,11 @@ async function main() {
     // File may not exist yet
   }
 
-  const existingIds = new Set(animations.map((a) => a.id));
-  const added = [];
-  const updated = [];
-
+  const added = [], updated = [];
   for (const entry of newEntries) {
-    if (!existingIds.has(entry.id)) {
-      animations.push(entry);
-      added.push(entry);
-      existingIds.add(entry.id);
-    } else {
-      const idx = animations.findIndex((a) => a.id === entry.id);
-      if (idx !== -1) {
-        animations[idx] = entry;
-        updated.push(entry);
-      }
-    }
+    const idx = animations.findIndex((a) => a.id === entry.id);
+    if (idx === -1) { animations.push(entry); added.push(entry); }
+    else { animations[idx] = entry; updated.push(entry); }
   }
 
   fs.writeFileSync(ANIMATIONS_FILE, JSON.stringify(animations, null, 2) + "\n");
@@ -191,16 +152,10 @@ async function main() {
   console.log("\n" + "=".repeat(50));
   console.log("📊 Summary");
   console.log("=".repeat(50));
-  console.log(`✓ Processed: ${newEntries.length}`);
-  if (added.length) console.log(`✓ Added: ${added.length}`);
-  if (updated.length) console.log(`✓ Updated: ${updated.length}`);
+  console.log(`✓ Processed: ${newEntries.length}` + (added.length ? ` | added: ${added.length}` : "") + (updated.length ? ` | updated: ${updated.length}` : ""));
   for (const e of newEntries) {
-    const clipInfo = e.clips.length > 0 ? ` (${e.clips.length} clips: ${e.clips.join(", ")})` : "";
-    console.log(`  + ${e.name} → ${e.url}${clipInfo}`);
+    console.log(`  + ${e.name} → ${e.url} (${e.clips.length} clips, ${e.sourceRig})`);
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+main();

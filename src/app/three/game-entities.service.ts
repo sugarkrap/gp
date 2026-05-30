@@ -1,6 +1,7 @@
 import { Injectable, inject } from "@angular/core";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { retargetClip } from "./animation-retarget";
 import { GameSceneService } from "./game-scene.service";
 import { AssetRegistryService } from "../common/services/asset-registry.service";
 import type { ParsedMapObject, ParsedMapSpawner } from "../common/models/map.model";
@@ -104,7 +105,8 @@ export class GameEntitiesService {
                   const clip = gltf.animations.find((a) => a.name === obj.animationClip);
                   if (clip) {
                     const mixer = new THREE.AnimationMixer(gltf.scene);
-                    mixer.clipAction(clip).play();
+                    // Retarget remaps bone names and drops Z-up position/scale tracks.
+                    mixer.clipAction(retargetClip(gltf.scene, clip)).play();
                     // Store mixer on the root so it can be updated
                     root.userData["mixer"] = mixer;
                   }

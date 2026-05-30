@@ -1,0 +1,58 @@
+{
+  "$comment": "Maps each known source rig to the canonical Mixamo skeleton (mixamorig:*). Used by tools/retarget.py during `npm run extract-animations`. 'detect' lists substrings that, if all present among the source bone names, identify the rig. 'map' is sourceBone -> canonicalBone; unmapped source bones (twist/leaf/root) are dropped. The canonical rig only has one finger chain (Index), so non-index finger bones intentionally have no target.",
+  "canonical": "mixamo",
+  "rigs": {
+    "mixamo": {
+      "detect": ["mixamorig:Hips", "mixamorig:Spine"],
+      "identity": true,
+      "map": {}
+    },
+    "ue-mannequin": {
+      "detect": ["pelvis", "spine_01", "upperarm_l", "thigh_l"],
+      "identity": false,
+      "reference_clip": "A_TPose",
+      "map": {
+        "pelvis": "mixamorig:Hips",
+        "spine_01": "mixamorig:Spine",
+        "spine_02": "mixamorig:Spine1",
+        "spine_03": "mixamorig:Spine2",
+        "neck_01": "mixamorig:Neck",
+        "Head": "mixamorig:Head",
+
+        "clavicle_l": "mixamorig:LeftShoulder",
+        "upperarm_l": "mixamorig:LeftArm",
+        "lowerarm_l": "mixamorig:LeftForeArm",
+        "hand_l": "mixamorig:LeftHand",
+        "index_01_l": "mixamorig:LeftHandIndex1",
+        "index_02_l": "mixamorig:LeftHandIndex2",
+        "index_03_l": "mixamorig:LeftHandIndex3",
+        "index_04_leaf_l": "mixamorig:LeftHandIndex4",
+
+        "clavicle_r": "mixamorig:RightShoulder",
+        "upperarm_r": "mixamorig:RightArm",
+        "lowerarm_r": "mixamorig:RightForeArm",
+        "hand_r": "mixamorig:RightHand",
+        "index_01_r": "mixamorig:RightHandIndex1",
+        "index_02_r": "mixamorig:RightHandIndex2",
+        "index_03_r": "mixamorig:RightHandIndex3",
+        "index_04_leaf_r": "mixamorig:RightHandIndex4",
+
+        "thigh_l": "mixamorig:LeftUpLeg",
+        "calf_l": "mixamorig:LeftLeg",
+        "foot_l": "mixamorig:LeftFoot",
+        "ball_l": "mixamorig:LeftToeBase",
+
+        "thigh_r": "mixamorig:RightUpLeg",
+        "calf_r": "mixamorig:RightLeg",
+        "foot_r": "mixamorig:RightFoot",
+        "ball_r": "mixamorig:RightToeBase"
+      }
+    },
+    "mesh2motion": {
+      "$comment": "STUB — fill in once we have a Mesh2Motion sample FBX. Detection/map left empty so it never falsely matches; such files fall through to name-normalized auto-mapping in retarget.py.",
+      "detect": [],
+      "identity": false,
+      "map": {}
+    }
+  }
+}

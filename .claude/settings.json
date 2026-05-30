@@ -13,7 +13,25 @@
       "Bash(grep -v \"TS7016\\\\|TS7006\\\\|implicitly has an 'any'\\\\|Try \\\\`npm\\\\|declaration file\")",
       "Bash(grep -v \"TS7016\\\\|TS7006\\\\|implicitly has an 'any'\\\\|Try \\\\`npm\\\\|declaration file\\\\|collision-bounds-loader\\\\|object-placer\\\\|updateSelectionHelper\")",
       "Bash(python3 -c ' *)",
-      "Bash(grep -v \"TS7016\\\\|TS7006\\\\|implicitly has an 'any'\\\\|Try \\\\`npm\\\\|declaration file\\\\|collision-bounds-loader\\\\|object-placer\\\\|updateSelectionHelper\\\\|navigator\\\\|Property 'gpu'\")"
+      "Bash(grep -v \"TS7016\\\\|TS7006\\\\|implicitly has an 'any'\\\\|Try \\\\`npm\\\\|declaration file\\\\|collision-bounds-loader\\\\|object-placer\\\\|updateSelectionHelper\\\\|navigator\\\\|Property 'gpu'\")",
+      "Bash(blender --version)",
+      "Bash(node -e 'const d=JSON.parse\\(require\\(\"fs\"\\).readFileSync\\(\"assets/models/props/Character_05.gltf\",\"utf8\"\\)\\);console.log\\(\"nodes:\",d.nodes.length\\);console.log\\(\"non-joint nodes:\",d.nodes.filter\\(n=>!/^mixamorig:/.test\\(n.name\\)\\).map\\(n=>n.name\\)\\);console.log\\(\"scene roots:\",d.scenes[0].nodes.map\\(i=>d.nodes[i].name\\)\\);')",
+      "Bash(node -e 'const d=JSON.parse\\(require\\(\"fs\"\\).readFileSync\\(\"assets/animations/UAL1_Standard.gltf\",\"utf8\"\\)\\);const j=\\(d.skins&&d.skins[0].joints\\)||[];console.log\\(j.map\\(i=>d.nodes[i].name\\).join\\(\"\\\\n\"\\)\\);')",
+      "Bash(node -e 'const d=JSON.parse\\(require\\(\"fs\"\\).readFileSync\\(\"assets/models/props/Character_05.gltf\",\"utf8\"\\)\\);const j=\\(d.skins&&d.skins[0].joints\\)||[];console.log\\(j.map\\(i=>d.nodes[i].name\\).join\\(\"\\\\n\"\\)\\);')",
+      "Bash(sed -n '1,30p' tools/render_preview.py)",
+      "Bash(blender --background --python /tmp/smoke.py)",
+      "Bash(node tools/build-canonical-rig.js)",
+      "Bash(node -e 'const d=JSON.parse\\(require\\(\"fs\"\\).readFileSync\\(\"tools/rigs/canonical-rig.gltf\",\"utf8\"\\)\\);const b=d.nodes.filter\\(n=>/^mixamorig:/.test\\(n.name\\)\\);console.log\\(\"bone nodes:\",b.length,\"| meshes:\",\\(d.meshes||[]\\).length,\"| anims:\",\\(d.animations||[]\\).length\\);console.log\\(\"sample:\",b.slice\\(0,5\\).map\\(n=>n.name\\).join\\(\", \"\\)\\);')",
+      "Bash(rm -rf /tmp/rt)",
+      "Bash(mkdir -p /tmp/rt)",
+      "Bash(blender --background --python tools/retarget.py -- --source tools/import/animations/UAL1_Standard.fbx --out /tmp/rt/UAL1_Standard.gltf --bone-maps tools/rigs/bone-maps.json --canonical tools/rigs/canonical-rig.gltf --rig auto)",
+      "Read(//tmp/rt/**)",
+      "Bash(rm -f /tmp/rt/UAL1_Standard.gltf)",
+      "Bash(echo \"exit=$?\")",
+      "Bash(npm run *)",
+      "Bash(grep -vE \"INFO|FBX version|Draco|Blender quit|^Blender 5|^$\")",
+      "Bash(node -e 'const a=JSON.parse\\(require\\(\"fs\"\\).readFileSync\\(\"assets/animations.json\",\"utf8\"\\)\\);console.log\\(JSON.stringify\\(a.map\\(\\({id,url,sourceRig,retargeted,clips}\\)=>\\({id,url,sourceRig,retargeted,clipCount:clips.length}\\)\\),null,2\\)\\);')",
+      "Bash(node -e 'const a=JSON.parse\\(require\\(\"fs\"\\).readFileSync\\(\"assets/animations.json\",\"utf8\"\\)\\);console.log\\(\"first 5 clip names:\",a[0].clips.slice\\(0,5\\)\\);')"
     ]
   }
 }

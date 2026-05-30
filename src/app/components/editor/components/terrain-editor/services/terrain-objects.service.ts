@@ -1,6 +1,7 @@
 import { Injectable, inject, signal, computed } from "@angular/core";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { retargetClip } from "../../../../../three/animation-retarget";
 import { TerrainSceneService } from "./terrain-scene.service";
 import { TerrainTilesService } from "./terrain-tiles.service";
 import type { PlacedObjectRecord } from "./terrain-tiles.service";
@@ -235,7 +236,7 @@ export class TerrainObjectsService {
             );
             if (animGltf.animations.length > 0) {
               placed.mixer = new THREE.AnimationMixer(model);
-              placed.clips = animGltf.animations.map((c) => this.stripRootMotion(c, animGltf.scene));
+              placed.clips = animGltf.animations.map((c) => retargetClip(model, c));
               if (placed.animationClip) {
                 const clip = placed.clips.find((a) => a.name === placed.animationClip);
                 if (clip) placed.mixer.clipAction(clip).reset().setLoop(THREE.LoopRepeat, Infinity).play();
@@ -682,7 +683,7 @@ export class TerrainObjectsService {
           if (gltf.animations.length > 0) {
             const target = sel.modelGroup ?? sel.root;
             sel.mixer = new THREE.AnimationMixer(target);
-            sel.clips = gltf.animations.map((c) => this.stripRootMotion(c, gltf.scene));
+            sel.clips = gltf.animations.map((c) => retargetClip(target, c));
           }
         } catch (err) {
           console.warn("[Editor] Failed to load animation pack", entry.url, err);
@@ -691,26 +692,6 @@ export class TerrainObjectsService {
     }
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
-  }
-
-  /** Strip only the translation track of the skeleton root bone so the character stays
-   * at its placed position. The root's rotation (axis-system correction) and scale are
-   * kept so the rig renders correctly. All other bone tracks are left intact. */
-  private stripRootMotion(clip: THREE.AnimationClip, animScene: THREE.Group): THREE.AnimationClip {
-    const rootBoneNames = new Set<string>();
-    animScene.traverse((obj) => {
-      if ((obj as THREE.Bone).isBone && !((obj.parent as THREE.Bone | null)?.isBone)) {
-        rootBoneNames.add(obj.name);
-      }
-    });
-    const tracks = clip.tracks.filter((t) => {
-      const lastDot = t.name.lastIndexOf('.');
-      const nodeName = t.name.slice(0, lastDot);
-      const property = t.name.slice(lastDot + 1);
-      // Strip only position (root motion translation) from skeleton root bones
-      return !(rootBoneNames.has(nodeName) && property === 'position');
-    });
-    return new THREE.AnimationClip(clip.name, clip.duration, tracks);
   }
 
   updateSelectedShadowBaked(baked: boolean): void {

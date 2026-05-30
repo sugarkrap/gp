@@ -2,6 +2,7 @@ import { Injectable, inject, signal, computed } from "@angular/core";
 import * as THREE from "three";
 import { TerrainSceneService } from "./terrain-scene.service";
 import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
+import type { GameTexture } from "../../../../../common/models/texture.model";
 import type { TerrainTile } from "../terrain.types";
 import type { BrushMode } from "../terrain.types";
 
@@ -126,7 +127,7 @@ export class TerrainTilesService {
     mesh.receiveShadow = true;
     mesh.castShadow = true;
 
-    const defTex = this.registry.textures().find((t) => t.id === "tex-ground034");
+    const defTex = this.defaultGroundTexture();
     if (defTex?.url) {
       mat.map = this.getTexture(defTex.url);
       if (defTex.normalUrl) {
@@ -135,6 +136,7 @@ export class TerrainTilesService {
       }
       if (defTex.roughnessUrl) mat.roughnessMap = this.getTexture(defTex.roughnessUrl, true);
       mat.needsUpdate = true;
+      mesh.userData["textureId"] = defTex.id;
     }
 
     scene.add(mesh);
@@ -145,6 +147,15 @@ export class TerrainTilesService {
     scene.add(grid);
 
     return { col, row, mesh, grid };
+  }
+
+  /** The texture used as the default ground map — Ground034 if present, else the first image texture. */
+  private defaultGroundTexture(): GameTexture | undefined {
+    const textures = this.registry.textures();
+    return (
+      textures.find((t) => t.id.startsWith("tex-ground034")) ??
+      textures.find((t) => !!t.url)
+    );
   }
 
   disposeTile(tile: TerrainTile): void {
@@ -592,6 +603,7 @@ export class TerrainTilesService {
 
       // Copy vertex colors from original geometry (downsampled if segment count differs)
       const srcColors = tile.mesh.geometry.attributes["color"] as THREE.BufferAttribute;
+      const hasColors = !!srcColors;
       if (srcColors) {
         const colors = seg === this.currentSegments
           ? new Float32Array(srcColors.array)
@@ -599,7 +611,20 @@ export class TerrainTilesService {
         geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       }
 
-      const mat = tile.mesh.material.clone();
+      // Explicitly carry over the source material's texture maps so the preview
+      // looks identical to the tile (clone alone can drop maps / mismatch flags).
+      const srcMat = tile.mesh.material;
+      const mat = new THREE.MeshStandardMaterial({
+        color: srcMat.color.clone(),
+        roughness: srcMat.roughness,
+        metalness: srcMat.metalness,
+        map: srcMat.map,
+        normalMap: srcMat.normalMap,
+        roughnessMap: srcMat.roughnessMap,
+        vertexColors: hasColors,
+        wireframe: srcMat.wireframe,
+      });
+      if (srcMat.normalMap) mat.normalScale.copy(srcMat.normalScale);
       const preview = new THREE.Mesh(geo, mat);
       preview.position.copy(tile.mesh.position);
       preview.receiveShadow = true;
