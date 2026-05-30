@@ -13,18 +13,22 @@
     }
     <button class="ctrl-btn" title="New clip" (click)="newClip()">+</button>
     <button class="ctrl-btn" title="Delete clip" [disabled]="!activeAnim()" (click)="deleteClip()">🗑</button>
+    <button
+      class="ctrl-btn"
+      [class.active]="mirrorEnabled()"
+      [disabled]="!activeAnim()"
+      title="Mirror edits to the opposite side"
+      (click)="toggleMirror()"
+    >⇋ Mirror</button>
     <div class="ctrl-divider"></div>
     <button class="ctrl-btn" title="Rewind" (click)="stop()">⏮</button>
     <button class="ctrl-btn play-btn" (click)="togglePlay()">{{ isPlaying() ? '⏸' : '▶' }}</button>
     <span class="time-display">{{ formatTime(currentTime()) }}</span>
     <div class="spacer"></div>
-    <label class="zoom-label">Zoom</label>
-    <input
-      class="zoom-slider"
-      type="range"
-      min="30" max="400" step="5"
-      [value]="pxPerSec()"
-      (input)="pxPerSec.set(+$any($event.target).value)"
+    <app-value-slider
+      label="Zoom"
+      [value]="pxPerSec()" [min]="30" [max]="400" [step]="5" [decimals]="0"
+      (valueChange)="pxPerSec.set($event)"
     />
     @if (saveStatus()) {
       <span class="save-status">{{ saveStatus() }}</span>
@@ -44,32 +48,35 @@
       <!-- Left: bone labels + ruler gap -->
       <div class="timeline-labels">
         <div class="ruler-gap"></div>
-        @for (name of boneNames(); track name) {
-          <div
-            class="bone-label"
-            [class.has-kf]="hasBoneKeyframes(name)"
-            [title]="name"
-          >{{ shortBoneName(name) }}</div>
-        }
+        <div class="bone-labels" #labelsScroll>
+          @for (name of boneNames(); track name) {
+            <div
+              class="bone-label"
+              [class.has-kf]="hasBoneKeyframes(name)"
+              [class.hovered]="name === hoveredBoneName()"
+              [class.selected]="name === selectedBoneName()"
+              [title]="name"
+              (mouseenter)="hoverBone(name)"
+              (mouseleave)="hoverBone(null)"
+              (click)="selectBone(name)"
+            >{{ shortBoneName(name) }}</div>
+          }
+        </div>
       </div>
 
-      <!-- Right: scrollable ruler + tracks -->
-      <div class="tracks-wrap" #tracksWrap>
+      <!-- Right: scrollable ruler + tracks (vertical scroll mirrored to labels) -->
+      <div class="tracks-wrap" #tracksWrap (scroll)="labelsScroll.scrollTop = tracksWrap.scrollTop">
 
         <!-- Ruler -->
         <div
           class="ruler"
           [style.width.px]="rulerWidth()"
-          (mousedown)="$event.button === 0 && onRulerClick($event, tracksWrap)"
+          (mousedown)="$event.button === 0 && onRulerMouseDown($event, tracksWrap)"
         >
           @for (m of rulerMarks(); track m.x) {
             <span class="ruler-mark" [style.left.px]="m.x">{{ m.label }}</span>
           }
-          <div
-            class="playhead"
-            [style.left.px]="playheadX()"
-            (mousedown)="$event.button === 0 && onPlayheadMouseDown($event, tracksWrap)"
-          ></div>
+          <div class="playhead" [style.left.px]="playheadX()"></div>
         </div>
 
         <!-- Bone tracks -->
@@ -86,6 +93,7 @@
                   [style.left.px]="timeToX(kf.time)"
                   (mousedown)="onKfMouseDown($event, name, kf.idx)"
                   (click)="selectKf(name, kf.idx, $event)"
+                  (contextmenu)="onKfContextMenu($event, name, kf.idx)"
                 ></div>
               }
             </div>
@@ -119,6 +127,16 @@
       <span class="dur-unit">s</span>
     </div>
 
+  }
+
+  @if (kfMenuVisible()) {
+    <app-context-menu
+      [x]="kfMenuX()"
+      [y]="kfMenuY()"
+      [items]="kfMenuItems"
+      (select)="onKfMenuSelect($event)"
+      (close)="kfMenuVisible.set(false)"
+    />
   }
 
 </div>

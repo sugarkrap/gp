@@ -274,9 +274,12 @@ export class TerrainSpawnersService {
     this.refreshSpawnerList();
   }
 
-  private buildRimLight(color: string, intensity: number): THREE.PointLight {
-    const light = new THREE.PointLight(new THREE.Color(color), intensity, 8, 2);
-    light.position.set(0, 1.2, 0);
+  private buildRimLight(color: string, intensity: number): THREE.DirectionalLight {
+    const light = new THREE.DirectionalLight(new THREE.Color(color), intensity);
+    // Sit at the model's middle-bottom (local origin) and aim straight up into it.
+    light.position.set(0, 0, 0);
+    light.target.position.set(0, 1, 0);
+    light.add(light.target);
     return light;
   }
 }

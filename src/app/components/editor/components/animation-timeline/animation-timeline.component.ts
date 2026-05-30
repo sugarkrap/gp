@@ -9,12 +9,17 @@ import {
 } from "@angular/core";
 import * as THREE from "three";
 import { PropAnimationService } from "../terrain-editor/services/prop-animation.service";
+import type { PropEditingHandle } from "../terrain-editor/services/prop-animation.service";
 import type { PlacedObject } from "../terrain-editor/terrain.types";
-import type { PropAnimation, BoneTrack } from "../../../../common/models/prop-animation.model";
+import type { PropAnimation, BoneTrack, BoneKeyframe } from "../../../../common/models/prop-animation.model";
+import { ValueSliderComponent } from "../value-slider/value-slider.component";
+import { ContextMenuComponent } from "../../../shared/context-menu/context-menu.component";
+import type { ContextMenuItem } from "../../../shared/context-menu/context-menu.component";
 
 @Component({
   selector: "app-animation-timeline",
   standalone: true,
+  imports: [ValueSliderComponent, ContextMenuComponent],
   templateUrl: "./animation-timeline.component.html",
   styleUrl: "./animation-timeline.component.css",
 })
@@ -66,7 +71,18 @@ export class AnimationTimelineComponent implements OnDestroy {
     if (!p?.modelGroup) return [] as THREE.Bone[];
     return this.svc.collectBones(p.modelGroup);
   });
-  readonly boneNames = computed(() => this.bones().map((b) => b.name));
+  readonly boneNames = computed(() => {
+    const names = this.bones().map((b) => b.name);
+    const anim = this.activeAnim();
+    if (!anim) return names;
+    const keyed = new Set(anim.tracks.filter((t) => t.keyframes.length).map((t) => t.bone));
+    // Stable sort: bones with keyframes float to the top, original order kept.
+    return [...names].sort((a, b) => (keyed.has(b) ? 1 : 0) - (keyed.has(a) ? 1 : 0));
+  });
+  /** Shared hovered-bone state (mirrors highlight between timeline and 3D view). */
+  readonly hoveredBoneName = this.svc.hoveredBoneName;
+  /** Name of the currently selected bone (for label highlight). */
+  readonly selectedBoneName = computed(() => this.svc.selectedBone()?.name ?? null);
 
   // ── Keyframe selection ───────────────────────────────────────────────────────
 
@@ -74,9 +90,12 @@ export class AnimationTimelineComponent implements OnDestroy {
 
   // ── Drag state ───────────────────────────────────────────────────────────────
 
+  private editingHandle: PropEditingHandle | null = null;
   private draggingKf: { bone: string; idx: number; startX: number; startTime: number } | null = null;
-  private draggingPlayhead = false;
-  private tracksWrapEl: HTMLElement | null = null;
+  // Scrub state: clicking/dragging anywhere on the ruler moves the playhead.
+  private scrubbing = false;
+  private scrubRulerEl: HTMLElement | null = null;
+  private scrubTracksWrapEl: HTMLElement | null = null;
 
   private readonly boundMouseMove = this.onGlobalMouseMove.bind(this);
   private readonly boundMouseUp = this.onGlobalMouseUp.bind(this);
@@ -92,7 +111,10 @@ export class AnimationTimelineComponent implements OnDestroy {
       this.selectedIndex.set(0);
       if (p?.id && p.modelGroup) {
         this.svc.savePose(p.id, p.modelGroup);
-        void this.loadAnimations(p.id);
+        // Clips are keyed by the stable model definition id (defId), not the
+        // volatile instance id, so they reload after refresh and are shared
+        // across instances of the same model.
+        void this.loadAnimations(p.defId);
       }
     });
 
@@ -108,12 +130,24 @@ export class AnimationTimelineComponent implements OnDestroy {
 
     window.addEventListener("mousemove", this.boundMouseMove);
     window.addEventListener("mouseup", this.boundMouseUp);
+
+    // Expose a keyframe-editing handle so the 3D bone gizmo can write into the
+    // active clip at the current playhead. Cleared on destroy.
+    this.editingHandle = {
+      hasClip: () => this.activeAnim() !== null,
+      commitBoneKeyframe: (boneName: string) => this.addKeyframe(boneName),
+      save: () => void this.saveCurrentAnim(),
+    };
+    this.svc.editing = this.editingHandle;
   }
 
   ngOnDestroy(): void {
     this.stop();
     window.removeEventListener("mousemove", this.boundMouseMove);
     window.removeEventListener("mouseup", this.boundMouseUp);
+    // Only clear if it's still ours — a newer timeline may have replaced it.
+    if (this.svc.editing === this.editingHandle) this.svc.editing = null;
+    this.svc.selectedBone.set(null);
     // Restore original pose when leaving animate mode.
     const p = this.placed();
     if (p?.id && p.modelGroup) this.svc.restorePose(p.id, p.modelGroup);
@@ -133,7 +167,8 @@ export class AnimationTimelineComponent implements OnDestroy {
     const anim: PropAnimation = {
       id: crypto.randomUUID(),
       name: `Clip ${this.animations().length + 1}`,
-      objectId: p.id,
+      // Keyed by model definition id so the clip is reusable and survives refresh.
+      objectId: p.defId,
       duration: 3,
       createdAt: new Date().toISOString(),
       tracks: [],
@@ -141,14 +176,19 @@ export class AnimationTimelineComponent implements OnDestroy {
     await this.svc.saveAnimation(anim);
     this.animations.update((list) => [...list, anim]);
     this.selectedIndex.set(this.animations().length - 1);
+    this.svc.clipsVersion.update((v) => v + 1); // propagate to the Scene tab
   }
 
   async deleteClip(): Promise<void> {
     const anim = this.activeAnim();
+    const p = this.placed();
     if (!anim) return;
     await this.svc.deleteAnimation(anim.id);
     this.animations.update((list) => list.filter((a) => a.id !== anim.id));
     this.selectedIndex.set(Math.max(0, this.selectedIndex() - 1));
+    this.svc.clipsVersion.update((v) => v + 1); // propagate to the Scene tab
+    // Return the model to its original pose now the clip is gone.
+    if (p?.id && p.modelGroup) this.svc.applyRestPose(p.id, p.modelGroup);
   }
 
   selectClip(index: number): void {
@@ -180,16 +220,42 @@ export class AnimationTimelineComponent implements OnDestroy {
 
     const time = parseFloat(this.currentTime().toFixed(4));
     const updated = structuredClone(anim) as PropAnimation;
-    let track = updated.tracks.find((t) => t.bone === boneName);
+    this.upsertKeyframe(updated, boneName, pose, time);
+
+    // Mirror: write the opposite-side bone with mirrored coordinates and reflect
+    // it on the live model so both sides update together.
+    if (this.svc.mirrorEnabled()) {
+      const partner = this.svc.mirrorBoneName(boneName);
+      if (partner && poseMap.has(partner)) {
+        const mirrored = this.svc.mirrorPose(pose);
+        this.upsertKeyframe(updated, partner, mirrored, time);
+        this.svc.setBonePose(p.modelGroup, partner, mirrored);
+      }
+    }
+    this.updateAnim(updated);
+  }
+
+  /** Insert/replace a keyframe for one bone at a time (mutates `anim`). */
+  private upsertKeyframe(
+    anim: PropAnimation,
+    boneName: string,
+    pose: Omit<BoneKeyframe, "time">,
+    time: number,
+  ): void {
+    let track = anim.tracks.find((t) => t.bone === boneName);
     if (!track) {
       track = { bone: boneName, keyframes: [] };
-      updated.tracks.push(track);
+      anim.tracks.push(track);
     }
-    // Remove any existing keyframe at the same time.
     track.keyframes = track.keyframes.filter((k) => Math.abs(k.time - time) > 0.001);
     track.keyframes.push({ time, ...pose });
     track.keyframes.sort((a, b) => a.time - b.time);
-    this.updateAnim(updated);
+  }
+
+  /** Mirror toggle state (shared so 3D edits respect it). */
+  readonly mirrorEnabled = this.svc.mirrorEnabled;
+  toggleMirror(): void {
+    this.svc.mirrorEnabled.set(!this.svc.mirrorEnabled());
   }
 
   /** Add keyframes for ALL bones at the current playhead time. */
@@ -219,11 +285,32 @@ export class AnimationTimelineComponent implements OnDestroy {
     const updated = structuredClone(anim) as PropAnimation;
     const track = updated.tracks.find((t) => t.bone === sel.bone);
     if (!track) return;
+    const time = track.keyframes[sel.idx]?.time;
     track.keyframes.splice(sel.idx, 1);
+
+    // Mirror: drop the matching keyframe on the opposite side too.
+    if (this.svc.mirrorEnabled() && time != null) {
+      const partner = this.svc.mirrorBoneName(sel.bone);
+      const pTrack = partner ? updated.tracks.find((t) => t.bone === partner) : null;
+      if (pTrack) pTrack.keyframes = pTrack.keyframes.filter((k) => Math.abs(k.time - time) > 0.001);
+    }
+
     // Remove empty tracks.
     updated.tracks = updated.tracks.filter((t: BoneTrack) => t.keyframes.length > 0);
     this.selectedKf.set(null);
     this.updateAnim(updated);
+  }
+
+  /** Hover a bone label → highlight that joint in the 3D prop view. */
+  hoverBone(name: string | null): void {
+    this.svc.hoveredBoneName.set(name);
+  }
+
+  /** Click a bone label → select it so the rotate gizmo appears in 3D. */
+  selectBone(name: string): void {
+    if (!this.activeAnim()) return; // a clip must exist before posing
+    const bone = this.bones().find((b) => b.name === name) ?? null;
+    this.svc.selectedBone.set(bone);
   }
 
   getTrackKeyframes(boneName: string): Array<{ time: number; idx: number }> {
@@ -244,6 +331,27 @@ export class AnimationTimelineComponent implements OnDestroy {
   selectKf(bone: string, idx: number, e: MouseEvent): void {
     e.stopPropagation();
     this.selectedKf.set({ bone, idx });
+  }
+
+  // ── Keyframe right-click menu ──────────────────────────────────────────────
+  readonly kfMenuVisible = signal(false);
+  readonly kfMenuX = signal(0);
+  readonly kfMenuY = signal(0);
+  readonly kfMenuItems: ContextMenuItem[] = [
+    { label: "Delete keyframe", value: "delete", danger: true },
+  ];
+
+  onKfContextMenu(e: MouseEvent, bone: string, idx: number): void {
+    e.preventDefault();
+    e.stopPropagation();
+    this.selectedKf.set({ bone, idx });
+    this.kfMenuX.set(e.clientX);
+    this.kfMenuY.set(e.clientY);
+    this.kfMenuVisible.set(true);
+  }
+
+  onKfMenuSelect(value: string): void {
+    if (value === "delete") this.deleteSelectedKeyframe();
   }
 
   onTrackClick(e: MouseEvent, boneName: string, tracksWrap: HTMLElement): void {
@@ -267,20 +375,27 @@ export class AnimationTimelineComponent implements OnDestroy {
 
   // ── Drag: playhead ───────────────────────────────────────────────────────────
 
-  onPlayheadMouseDown(e: MouseEvent, tracksWrap: HTMLElement): void {
-    e.preventDefault();
-    this.draggingPlayhead = true;
-    this.tracksWrapEl = tracksWrap;
+  /** Mousedown anywhere on the ruler begins a scrub (click + drag to seek). */
+  onRulerMouseDown(e: MouseEvent, tracksWrap: HTMLElement): void {
+    this.scrubbing = true;
+    this.scrubRulerEl = e.currentTarget as HTMLElement;
+    this.scrubTracksWrapEl = tracksWrap;
     if (this.isPlaying()) this.pause();
+    this.scrubTo(e);
   }
 
-  onRulerClick(e: MouseEvent, tracksWrap: HTMLElement): void {
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const x = e.clientX - rect.left + tracksWrap.scrollLeft;
+  private scrubTo(e: MouseEvent): void {
+    if (!this.scrubRulerEl || !this.scrubTracksWrapEl) return;
+    const rect = this.scrubRulerEl.getBoundingClientRect();
+    const x = e.clientX - rect.left + this.scrubTracksWrapEl.scrollLeft;
     this.currentTime.set(Math.max(0, Math.min(x / this.pxPerSec(), this.duration())));
   }
 
   private onGlobalMouseMove(e: MouseEvent): void {
+    if (this.scrubbing) {
+      this.scrubTo(e);
+      return;
+    }
     if (this.draggingKf) {
       const anim = this.activeAnim();
       if (!anim) return;
@@ -290,18 +405,25 @@ export class AnimationTimelineComponent implements OnDestroy {
       const track = updated.tracks.find((t) => t.bone === this.draggingKf!.bone);
       if (track) {
         const kf = track.keyframes[this.draggingKf.idx];
+        const oldTime = kf.time;
         kf.time = parseFloat(newTime.toFixed(4));
         track.keyframes.sort((a, b) => a.time - b.time);
         // Track new index of this keyframe after re-sort.
         this.draggingKf.idx = track.keyframes.indexOf(kf);
+
+        // Mirror: drag the matching keyframe on the opposite side in lock-step.
+        if (this.svc.mirrorEnabled()) {
+          const partner = this.svc.mirrorBoneName(this.draggingKf.bone);
+          const pTrack = partner ? updated.tracks.find((t) => t.bone === partner) : null;
+          const pkf = pTrack?.keyframes.find((k) => Math.abs(k.time - oldTime) < 0.001);
+          if (pTrack && pkf) {
+            pkf.time = kf.time;
+            pTrack.keyframes.sort((a, b) => a.time - b.time);
+          }
+        }
         this.animations.update((list) => list.map((a) => (a.id === updated.id ? updated : a)));
       }
       return;
-    }
-    if (this.draggingPlayhead && this.tracksWrapEl) {
-      const rect = this.tracksWrapEl.getBoundingClientRect();
-      const x = e.clientX - rect.left - LABEL_WIDTH + this.tracksWrapEl.scrollLeft;
-      this.currentTime.set(Math.max(0, Math.min(x / this.pxPerSec(), this.duration())));
     }
   }
 
@@ -310,8 +432,9 @@ export class AnimationTimelineComponent implements OnDestroy {
       void this.saveCurrentAnim();
       this.draggingKf = null;
     }
-    this.draggingPlayhead = false;
-    this.tracksWrapEl = null;
+    this.scrubbing = false;
+    this.scrubRulerEl = null;
+    this.scrubTracksWrapEl = null;
   }
 
   // ── Playback ─────────────────────────────────────────────────────────────────
@@ -383,6 +506,3 @@ export class AnimationTimelineComponent implements OnDestroy {
     }
   }
 }
-
-// Width reserved for bone name labels (must match CSS).
-const LABEL_WIDTH = 100;

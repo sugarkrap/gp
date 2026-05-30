@@ -1,9 +1,11 @@
-import { Component, computed, inject, input, output, signal } from "@angular/core";
+import { Component, computed, effect, inject, input, output, signal } from "@angular/core";
 import { AssetRegistryService } from "../../../../common/services/asset-registry.service";
 import { PlacedObjectInfo } from "../../../../common/models/game-object.model";
 import type { SpawnerInfo } from "../../../../common/models/spawner.model";
 import { ENTITY_TYPES } from "../../../../common/models/spawner.model";
 import { ValueSliderComponent } from "../value-slider/value-slider.component";
+import { PropAnimationService } from "../terrain-editor/services/prop-animation.service";
+import type { PropAnimation } from "../../../../common/models/prop-animation.model";
 
 export type AxisVec = { axis: "x" | "y" | "z"; value: number };
 export type GizmoMode = "translate" | "rotate" | "scale";
@@ -17,6 +19,24 @@ export type GizmoMode = "translate" | "rotate" | "scale";
 })
 export class ScenePanelComponent {
   registry = inject(AssetRegistryService);
+  private readonly propSvc = inject(PropAnimationService);
+
+  /** Prop-tool clips saved for the selected model (by its defId). */
+  readonly propClips = signal<PropAnimation[]>([]);
+
+  constructor() {
+    // Load prop-tool clips for the selected model so they appear in the Set list.
+    // Re-runs when clips are created/deleted in the Prop tab (clipsVersion).
+    effect(() => {
+      this.propSvc.clipsVersion(); // dependency: refresh on create/delete
+      const obj = this.selectedObject();
+      if (obj?.kind === "mesh" && obj.defId) {
+        void this.propSvc.listAnimations(obj.defId).then((list) => this.propClips.set(list));
+      } else {
+        this.propClips.set([]);
+      }
+    });
+  }
 
   placed = input<PlacedObjectInfo[]>([]);
   spawners = input<SpawnerInfo[]>([]);
@@ -28,6 +48,7 @@ export class ScenePanelComponent {
   // Object outputs
   selectObjectId = output<string | null>();
   toggleObjectId = output<string>();
+  objectContextMenu = output<{ id: string; x: number; y: number; ctrl: boolean }>();
   positionChange = output<AxisVec>();
   rotationChange = output<AxisVec>();
   scaleChange = output<AxisVec>();
@@ -35,6 +56,7 @@ export class ScenePanelComponent {
   textureChange = output<string | null>();
   nameChange = output<string>();
   intensityChange = output<number>();
+  lightRangeChange = output<number>();
   rimLightChange = output<boolean>();
   rimColorChange = output<string>();
   rimIntensityChange = output<number>();
@@ -50,6 +72,7 @@ export class ScenePanelComponent {
   shadowLightIdChange = output<string | null>();
   animationIdChange = output<string | null>();
   animationClipChange = output<string | null>();
+  propAnimationChange = output<string | null>();
   deleteObject = output<void>();
 
   // Spawner outputs
@@ -107,6 +130,13 @@ export class ScenePanelComponent {
   });
 
   readonly placedLights = computed(() => this.placed().filter((p) => p.kind === "light"));
+
+  /** Route the unified Set dropdown to a registry pack, a prop clip, or none. */
+  onAnimationSetChange(value: string): void {
+    if (value.startsWith("prop:")) this.propAnimationChange.emit(value.slice(5));
+    else if (value.startsWith("pack:")) this.animationIdChange.emit(value.slice(5));
+    else this.animationIdChange.emit(null); // "none" clears both pack + prop
+  }
 
   categoryIcon(cat: string): string {
     switch (cat) {
@@ -172,5 +202,10 @@ export class ScenePanelComponent {
     } else {
       this.selectObjectId.emit(id);
     }
+  }
+
+  onObjectContextMenu(ev: MouseEvent, id: string): void {
+    ev.preventDefault();
+    this.objectContextMenu.emit({ id, x: ev.clientX, y: ev.clientY, ctrl: ev.ctrlKey });
   }
 }

@@ -110,6 +110,7 @@ export class MapLoaderService {
       color: (o["color"] as string) ?? "#ffffff",
       textureId: (o["textureId"] as string | null) ?? null,
       intensity: (o["intensity"] as number | undefined) ?? 1.5,
+      lightRange: (o["lightRange"] as number | undefined) ?? 12,
       rimLight: (o["rimLight"] as boolean | undefined) ?? false,
       rimColor: (o["rimColor"] as string | undefined) ?? "#ffffff",
       rimIntensity: (o["rimIntensity"] as number | undefined) ?? 0.8,
@@ -122,6 +123,7 @@ export class MapLoaderService {
       shadowBlur: (o["shadowBlur"] as number | undefined) ?? 0,
       animationId: (o["animationId"] as string | undefined) ?? undefined,
       animationClip: (o["animationClip"] as string | undefined) ?? undefined,
+      propAnimationId: (o["propAnimationId"] as string | undefined) ?? undefined,
       scale: (o["scale"] as { x: number; y: number; z: number } | undefined) ?? { x: 1, y: 1, z: 1 },
     }));
 

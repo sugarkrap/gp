@@ -14,6 +14,7 @@ export interface PlacedObjectRecord {
   sx: number; sy: number; sz: number;
   color: string; textureId: string | null;
   intensity: number;
+  lightRange?: number;
   rimLight: boolean; rimColor: string; rimIntensity: number;
   shadow: boolean; shadowColor: string; shadowDirection: number;
   shadowOpacity: number; shadowDistance: number; shadowBaked: boolean;
@@ -22,6 +23,7 @@ export interface PlacedObjectRecord {
   shadowLightId?: string | null;
   animationId?: string;
   animationClip?: string;
+  propAnimationId?: string;
 }
 
 export interface PlacedSpawnerRecord {

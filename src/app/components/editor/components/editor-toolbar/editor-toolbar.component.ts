@@ -12,7 +12,9 @@ import { AssetRegistryService } from "../../../../common/services/asset-registry
 import { ModelPreviewService } from "../../../../three/model-preview.service";
 import { DragSpawnService } from "../../../../common/services/drag-spawn.service";
 import { BrushControlsComponent } from "../brush-controls/brush-controls.component";
+import { GizmoSelectorComponent } from "../gizmo-selector/gizmo-selector.component";
 import { TooltipDirective } from "../../../../common/directives/tooltip.directive";
+import { PropAnimationService } from "../terrain-editor/services/prop-animation.service";
 import { EditorTool } from "../../editor.types";
 import { BrushMode } from "../terrain-editor/terrain.types";
 import {
@@ -23,7 +25,7 @@ import {
 @Component({
   selector: "app-editor-toolbar",
   standalone: true,
-  imports: [RouterLink, BrushControlsComponent, TooltipDirective],
+  imports: [RouterLink, BrushControlsComponent, GizmoSelectorComponent, TooltipDirective],
   templateUrl: "./editor-toolbar.component.html",
   styleUrl: "./editor-toolbar.component.css",
 })
@@ -31,6 +33,7 @@ export class EditorToolbarComponent {
   registry = inject(AssetRegistryService);
   previewSvc = inject(ModelPreviewService);
   dragSpawn = inject(DragSpawnService);
+  propSvc = inject(PropAnimationService);
 
   /** Color-only textures paint as localized per-vertex decals. */
   readonly colorTextures = computed(() => this.registry.textures().filter((t) => !t.url));

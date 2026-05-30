@@ -95,9 +95,10 @@ export class TerrainSaveService {
       if (obj.kind === "light") {
         const lightColor = new THREE.Color(obj.color);
         const savedIntensity = obj.intensity ?? 1.5;
+        const savedRange = obj.lightRange ?? 12;
         let light: THREE.Light;
         if (obj.type === "light-point") {
-          light = new THREE.PointLight(lightColor, savedIntensity, 12, 1.4);
+          light = new THREE.PointLight(lightColor, savedIntensity, savedRange, 1.4);
           (light as THREE.Object3D).position.y = 1.2;
         } else {
           const dl = new THREE.DirectionalLight(lightColor, savedIntensity);
@@ -136,6 +137,7 @@ export class TerrainSaveService {
           color: obj.color,
           textureId: obj.textureId,
           intensity: savedIntensity,
+          lightRange: savedRange,
           rimLight: obj.rimLight ?? false,
           rimColor: obj.rimColor ?? "#ffffff",
           rimIntensity: obj.rimIntensity ?? 0.8,
@@ -149,6 +151,7 @@ export class TerrainSaveService {
           shadowBlur: obj.shadowBlur ?? 0,
           animationId: obj.animationId,
           animationClip: obj.animationClip,
+          propAnimationId: obj.propAnimationId,
         });
       } else if (obj.kind === "mesh" && obj.type === "model") {
         const modelUrl = obj.modelUrl ?? def.modelUrl;
@@ -195,6 +198,7 @@ export class TerrainSaveService {
           shadowBlur: obj.shadowBlur ?? 0,
           animationId: obj.animationId,
           animationClip: obj.animationClip,
+          propAnimationId: obj.propAnimationId,
         };
         this.objectsService.placed.push(placed);
         modelLoadPromises.push(this.objectsService.loadGltfIntoPlaced(placed, modelUrl));
@@ -397,6 +401,7 @@ export class TerrainSaveService {
         color: info.color,
         textureId: info.textureId,
         intensity: parseFloat(info.intensity.toFixed(3)),
+        lightRange: parseFloat((info.lightRange ?? 12).toFixed(3)),
         rimLight: info.rimLight,
         rimColor: info.rimColor,
         rimIntensity: parseFloat(info.rimIntensity.toFixed(3)),
@@ -408,6 +413,7 @@ export class TerrainSaveService {
         shadowBaked: info.shadowBaked,
         ...(info.animationId ? { animationId: info.animationId } : {}),
         ...(info.animationClip ? { animationClip: info.animationClip } : {}),
+        ...(info.propAnimationId ? { propAnimationId: info.propAnimationId } : {}),
         ...(wasBaked
           ? { modelUrl: `models/${p.id}.glb` }
           : def?.modelUrl
@@ -496,6 +502,7 @@ export class TerrainSaveService {
         color: info.color,
         textureId: info.textureId,
         intensity: parseFloat(info.intensity.toFixed(3)),
+        lightRange: parseFloat((info.lightRange ?? 12).toFixed(3)),
         rimLight: info.rimLight,
         rimColor: info.rimColor,
         rimIntensity: parseFloat(info.rimIntensity.toFixed(3)),
@@ -507,6 +514,7 @@ export class TerrainSaveService {
         shadowBaked: info.shadowBaked,
         ...(info.animationId ? { animationId: info.animationId } : {}),
         ...(info.animationClip ? { animationClip: info.animationClip } : {}),
+        ...(info.propAnimationId ? { propAnimationId: info.propAnimationId } : {}),
         ...(def?.modelUrl ? { modelUrl: def.modelUrl } : {}),
       };
     });
@@ -622,9 +630,12 @@ export class TerrainSaveService {
     }
   }
 
-  private buildRimLight(color: string, intensity: number): THREE.PointLight {
-    const light = new THREE.PointLight(new THREE.Color(color), intensity, 8, 2);
-    light.position.set(0, 1.2, 0);
+  private buildRimLight(color: string, intensity: number): THREE.DirectionalLight {
+    const light = new THREE.DirectionalLight(new THREE.Color(color), intensity);
+    // Sit at the model's middle-bottom (local origin) and aim straight up into it.
+    light.position.set(0, 0, 0);
+    light.target.position.set(0, 1, 0);
+    light.add(light.target);
     return light;
   }
 }

@@ -129,7 +129,7 @@ if __name__ == "__main__":
         if separator_idx + 1 >= len(sys.argv):
             print("Usage: blender --background file.blend --python script.py -- output.png")
             sys.exit(1)
-        
+
         output_path = sys.argv[separator_idx + 1]
         success = setup_preview_render(output_path)
         sys.exit(0 if success else 1)

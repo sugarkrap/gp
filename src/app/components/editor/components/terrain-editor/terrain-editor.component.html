@@ -120,8 +120,8 @@
       <app-context-menu
         [x]="contextMenuX()"
         [y]="contextMenuY()"
-        (edit)="onContextMenuEdit()"
-        (delete)="onContextMenuDelete()"
+        [items]="objectMenuItems"
+        (select)="onContextMenuSelect($event)"
         (close)="contextMenuVisible.set(false)"
       />
     }

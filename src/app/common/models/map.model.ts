@@ -27,6 +27,8 @@ export interface ParsedMapObject {
   textureId: string | null;
   /** Applies to light-kind objects. */
   intensity?: number;
+  /** Point-light range / "size of action" (THREE.PointLight.distance). 0 = infinite. */
+  lightRange?: number;
   rimLight?: boolean;
   rimColor?: string;
   rimIntensity?: number;
@@ -41,6 +43,8 @@ export interface ParsedMapObject {
   shadowLightId?: string | null;
   animationId?: string;
   animationClip?: string;
+  /** Id of a prop-tool animation (BoneTrack keyframes) to play on this object. */
+  propAnimationId?: string;
   scale?: { x: number; y: number; z: number };
   /** URL to a baked GLB inside the ZIP (runtime only). */
   bakedModelUrl?: string;

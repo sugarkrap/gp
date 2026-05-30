@@ -40,6 +40,8 @@ export interface PlacedObjectInfo {
   color: string; // hex
   textureId: string | null;
   intensity: number;
+  /** Point-light range / "size of action" (THREE.PointLight.distance). 0 = infinite. */
+  lightRange?: number;
   rimLight: boolean;
   rimColor: string;
   rimIntensity: number;
@@ -56,6 +58,8 @@ export interface PlacedObjectInfo {
   animationId?: string;
   /** Currently-playing animation clip name. */
   animationClip?: string;
+  /** Id of a prop-tool animation to play (alternative to a registry pack). */
+  propAnimationId?: string;
   /** Available animation clips on this placed model. */
   modelAnimations?: string[];
   /** Whether the loaded model contains bones / a rig. */

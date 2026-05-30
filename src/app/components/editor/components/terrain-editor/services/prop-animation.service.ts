@@ -1,9 +1,36 @@
-import { Injectable } from "@angular/core";
+import { Injectable, signal } from "@angular/core";
 import * as THREE from "three";
 import type { PropAnimation, BoneKeyframe } from "../../../../../common/models/prop-animation.model";
+import type { GizmoMode } from "../terrain.types";
+import { propAnimationToClip } from "../../../../../three/prop-clip";
+
+/**
+ * Bridge the timeline component exposes so the 3D bone gizmo (in the terrain
+ * editor) can drive keyframe edits against the same animation/playhead state
+ * the timeline owns, without duplicating that state.
+ */
+export interface PropEditingHandle {
+  /** True when a clip is active and ready to receive keyframes. */
+  hasClip(): boolean;
+  /** Upsert a keyframe for the bone at the current playhead, then persist. */
+  commitBoneKeyframe(boneName: string): void;
+  /** Force-save the active clip (Ctrl+S). */
+  save(): void;
+}
 
 @Injectable({ providedIn: "root" })
 export class PropAnimationService {
+  /** Bone currently selected for posing (shared by overlay + gizmo). */
+  readonly selectedBone = signal<THREE.Bone | null>(null);
+  /** Bone name currently hovered (from the 3D overlay OR a timeline label). */
+  readonly hoveredBoneName = signal<string | null>(null);
+  /** Transform mode for the bone gizmo (driven by the selector + Tab cycle). */
+  readonly boneGizmoMode = signal<GizmoMode>("rotate");
+
+  /** Registered by the active timeline component; null when not animating. */
+  editing: PropEditingHandle | null = null;
+  /** Bumped on clip create/delete so the Scene tab's clip list stays in sync. */
+  readonly clipsVersion = signal(0);
   // ── HTTP ────────────────────────────────────────────────────────────────────
 
   async listAnimations(objectId: string): Promise<PropAnimation[]> {
@@ -25,6 +52,23 @@ export class PropAnimationService {
 
   async deleteAnimation(id: string): Promise<void> {
     await fetch(`/api/prop-animations/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  /** Fetch a single saved prop animation by id (null if missing). */
+  async getAnimation(id: string): Promise<PropAnimation | null> {
+    const r = await fetch(`/api/prop-animations/${encodeURIComponent(id)}`);
+    if (!r.ok) return null;
+    return (await r.json()) as PropAnimation;
+  }
+
+  // ── Clip conversion ──────────────────────────────────────────────────────────
+
+  /**
+   * Convert a keyframe-based PropAnimation into a native THREE.AnimationClip so
+   * it can play through the standard AnimationMixer (editor preview + in-game).
+   */
+  toAnimationClip(anim: PropAnimation): THREE.AnimationClip {
+    return propAnimationToClip(anim);
   }
 
   // ── Bone helpers ─────────────────────────────────────────────────────────────
@@ -50,6 +94,52 @@ export class PropAnimationService {
       }
     });
     return map;
+  }
+
+  // ── Mirror (left/right symmetry) ─────────────────────────────────────────────
+
+  /** When on, editing one side's keyframe mirrors it to the opposite side. */
+  readonly mirrorEnabled = signal(false);
+
+  /** Left/right token swaps, most-specific first. */
+  private static readonly MIRROR_RULES: ReadonlyArray<readonly [string, string]> = [
+    ["_L_", "_R_"],
+    ["_Left_", "_Right_"],
+    [".L", ".R"],
+    ["Left", "Right"],
+  ];
+
+  /** Name of the opposite-side bone, or null for centre/unsided bones. */
+  mirrorBoneName(name: string): string | null {
+    for (const [l, r] of PropAnimationService.MIRROR_RULES) {
+      if (name.includes(l)) return name.split(l).join(r);
+      if (name.includes(r)) return name.split(r).join(l);
+    }
+    return null;
+  }
+
+  /**
+   * Mirror a pose across the model's X=0 (sagittal) plane: negate position X and
+   * the quaternion's Y/Z components. This is the standard left/right mirror for
+   * symmetric rest poses; the exact components may need adjusting per rig.
+   */
+  mirrorPose(pose: Omit<BoneKeyframe, "time">): Omit<BoneKeyframe, "time"> {
+    const [px, py, pz] = pose.position;
+    const [qx, qy, qz, qw] = pose.quaternion;
+    return {
+      position: [-px, py, pz],
+      quaternion: [qx, -qy, -qz, qw],
+      scale: [...pose.scale] as [number, number, number],
+    };
+  }
+
+  /** Apply a pose to a named bone in the live model (for instant 3D feedback). */
+  setBonePose(modelGroup: THREE.Group, name: string, pose: Omit<BoneKeyframe, "time">): void {
+    modelGroup.traverse((node: THREE.Object3D) => {
+      if ((node as THREE.Bone).isBone && node.name === name) {
+        this.applyKeyframe(node as THREE.Bone, { time: 0, ...pose });
+      }
+    });
   }
 
   // ── Tween ───────────────────────────────────────────────────────────────────
@@ -116,7 +206,8 @@ export class PropAnimationService {
     this.savedPoses.set(objectId, map);
   }
 
-  restorePose(objectId: string, modelGroup: THREE.Group): void {
+  /** Re-apply the saved original pose to the model (does NOT clear it). */
+  applyRestPose(objectId: string, modelGroup: THREE.Group): void {
     const map = this.savedPoses.get(objectId);
     if (!map) return;
     modelGroup.traverse((node: THREE.Object3D) => {
@@ -126,6 +217,10 @@ export class PropAnimationService {
         if (s) { b.position.copy(s.pos); b.quaternion.copy(s.quat); b.scale.copy(s.scale); }
       }
     });
+  }
+
+  restorePose(objectId: string, modelGroup: THREE.Group): void {
+    this.applyRestPose(objectId, modelGroup);
     this.savedPoses.delete(objectId);
   }
 }

@@ -179,6 +179,15 @@
       @if (!selectedHasRig()) {
         <p class="hint">Select a rigged model to enable animation.</p>
       }
+      @if (propActiveTool() === 'animate' && selectedHasRig()) {
+        <p class="section-label">Bone Gizmo</p>
+        <div class="section">
+          <app-gizmo-selector
+            [mode]="propSvc.boneGizmoMode()"
+            (modeChange)="propSvc.boneGizmoMode.set($event)"
+          />
+        </div>
+      }
     }
   }
 

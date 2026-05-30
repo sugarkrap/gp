@@ -2,6 +2,7 @@ import { Injectable, inject } from "@angular/core";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { retargetClip } from "./animation-retarget";
+import { propAnimationToClip, fetchPropAnimation } from "./prop-clip";
 import { GameSceneService } from "./game-scene.service";
 import { AssetRegistryService } from "../common/services/asset-registry.service";
 import type { ParsedMapObject, ParsedMapSpawner } from "../common/models/map.model";
@@ -100,8 +101,18 @@ export class GameEntitiesService {
                   root.scale.set(sc.x, sc.y, sc.z);
                 }
 
-                // Play selected animation clip if one is specified
-                if (!useBaked && obj.animationClip && gltf.animations && gltf.animations.length > 0) {
+                // A saved prop-tool clip takes precedence over an embedded clip.
+                if (!useBaked && obj.propAnimationId) {
+                  void fetchPropAnimation(obj.propAnimationId).then((anim) => {
+                    if (!anim) return;
+                    const mixer = new THREE.AnimationMixer(gltf.scene);
+                    mixer
+                      .clipAction(propAnimationToClip(anim))
+                      .setLoop(THREE.LoopRepeat, Infinity)
+                      .play();
+                    root.userData["mixer"] = mixer;
+                  });
+                } else if (!useBaked && obj.animationClip && gltf.animations && gltf.animations.length > 0) {
                   const clip = gltf.animations.find((a) => a.name === obj.animationClip);
                   if (clip) {
                     const mixer = new THREE.AnimationMixer(gltf.scene);
@@ -163,7 +174,7 @@ export class GameEntitiesService {
       } else if (obj.kind === "light") {
         const lightColor = new THREE.Color(obj.color);
         if (obj.type === "light-point") {
-          const light = new THREE.PointLight(lightColor, obj.intensity ?? 1.5, 12, 1.4);
+          const light = new THREE.PointLight(lightColor, obj.intensity ?? 1.5, obj.lightRange ?? 12, 1.4);
           light.position.y = 1.2;
           root.add(light);
         } else {
@@ -198,12 +209,14 @@ export class GameEntitiesService {
       root.traverse((child: THREE.Object3D) => { child.userData["spawnId"] = obj.id; });
 
       if (obj.rimLight) {
-        const rimLight = new THREE.PointLight(
+        const rimLight = new THREE.DirectionalLight(
           new THREE.Color(obj.rimColor ?? "#ffffff"),
           obj.rimIntensity ?? 0.8,
-          8, 2,
         );
-        rimLight.position.set(0, 1.2, 0);
+        // Middle-bottom of the model, aimed straight up into it.
+        rimLight.position.set(0, 0, 0);
+        rimLight.target.position.set(0, 1, 0);
+        rimLight.add(rimLight.target);
         root.add(rimLight);
       }
 
@@ -234,12 +247,14 @@ export class GameEntitiesService {
       entity.group.traverse((child: THREE.Object3D) => { child.userData["entityId"] = sp.id; });
 
       if (sp.rimLight) {
-        const rimLight = new THREE.PointLight(
+        const rimLight = new THREE.DirectionalLight(
           new THREE.Color(sp.rimColor ?? "#ffffff"),
           sp.rimIntensity ?? 0.8,
-          8, 2,
         );
-        rimLight.position.set(0, 1.2, 0);
+        // Middle-bottom of the model, aimed straight up into it.
+        rimLight.position.set(0, 0, 0);
+        rimLight.target.position.set(0, 1, 0);
+        rimLight.add(rimLight.target);
         entity.group.add(rimLight);
       }
 
@@ -384,9 +399,17 @@ export class GameEntitiesService {
   }
 
   /**
-   * Safety-net for glTF models that were exported without alphaMode.
-   * If a material has a texture but no alpha handling, enable alphaTest
-   * so transparent pixels in the texture are discarded.
+   * Safety-net for textured glTF materials that FBX→glTF converters mis-flag.
+   *
+   * Two failure modes, both fixed by turning the material into an opaque
+   * alpha-cutout (depthWrite on, hard alphaTest):
+   *   • alphaMode omitted  → opaque material whose texture has alpha holes
+   *     that never get discarded.
+   *   • alphaMode "BLEND"  → material.transparent=true (so depthWrite=false),
+   *     which on a solid mesh causes back/overlapping faces to blend in
+   *     arbitrary draw order — the dark "Z-fighting" triangles on characters.
+   *
+   * Genuinely translucent materials (opacity < 1) are left untouched.
    */
   private fixMaterialTransparency(model: THREE.Group): void {
     model.traverse((node) => {
@@ -395,7 +418,9 @@ export class GameEntitiesService {
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         for (const mat of mats) {
           const std = mat as THREE.MeshStandardMaterial;
-          if (std.isMeshStandardMaterial && std.map && !std.transparent && std.alphaTest === 0) {
+          if (std.isMeshStandardMaterial && std.map && std.alphaTest === 0 && std.opacity >= 1) {
+            std.transparent = false;
+            std.depthWrite = true;
             std.alphaTest = 0.5;
             std.needsUpdate = true;
           }

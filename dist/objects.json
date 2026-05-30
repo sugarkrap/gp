@@ -1413,5 +1413,16 @@
     "defaultColor": "#ffffff",
     "modelUrl": "/models/trees/tree36.gltf",
     "previewUrl": "/models/trees/tree36_preview.png"
+  },
+  {
+    "id": "obj-model-props-Rose FBX",
+    "name": "Rose FBX",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/Rose FBX.gltf",
+    "previewUrl": "/models/props/Rose FBX_preview.png"
   }
 ]

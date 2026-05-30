@@ -1,0 +1,12 @@
+<div class="backdrop" (mousedown)="close.emit()"></div>
+<div class="menu" [style.left.px]="x()" [style.top.px]="y()">
+  @for (item of items(); track item.value) {
+    <button
+      class="menu-item"
+      [class.delete]="item.danger"
+      (click)="select.emit(item.value); close.emit()"
+    >
+      <span>{{ item.label }}</span>
+    </button>
+  }
+</div>

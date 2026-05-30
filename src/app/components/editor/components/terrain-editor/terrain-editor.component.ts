@@ -15,7 +15,8 @@ import {
 import * as THREE from "three";
 import { LoadingOverlayComponent } from "../../../shared/loading-overlay/loading-overlay.component";
 import { PreviewDialogComponent } from "../preview-dialog/preview-dialog.component";
-import { ContextMenuComponent } from "../context-menu/context-menu.component";
+import { ContextMenuComponent } from "../../../shared/context-menu/context-menu.component";
+import type { ContextMenuItem } from "../../../shared/context-menu/context-menu.component";
 import { EditorTool } from "../../editor.types";
 import type { BrushMode, GizmoMode } from "./terrain.types";
 import type { GameObject } from "../../../../common/models/game-object.model";
@@ -27,6 +28,8 @@ import { TerrainSaveService } from "./services/terrain-save.service";
 import { StyleShaderService } from "../../../../three/style-shader.service";
 import { DragSpawnService } from "../../../../common/services/drag-spawn.service";
 import { AnimationTimelineComponent } from "../animation-timeline/animation-timeline.component";
+import { PropAnimationService } from "./services/prop-animation.service";
+import { SkeletonOverlay } from "./skeleton-overlay";
 
 @Component({
   selector: "app-terrain-editor",
@@ -52,6 +55,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly saveSvc = inject(TerrainSaveService);
   readonly styleSvc = inject(StyleShaderService);
   readonly dragSpawnSvc = inject(DragSpawnService);
+  readonly propSvc = inject(PropAnimationService);
 
   // inputs from parent
   activeTool = input<EditorTool>("sculpt");
@@ -130,6 +134,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   // View tabs: scene / prop
   readonly activeViewTab = signal<"scene" | "prop">("scene");
   readonly hasSelection = computed(() => this.selectedId() !== null || this.selectedSpawnerId() !== null);
+  /** Set once the WebGPU scene has finished init (prop-scene effect guards on it). */
+  private readonly sceneReady = signal(false);
 
   constructor() {
     // Auto-switch back to Scene tab when selection is lost while on Prop tab.
@@ -143,10 +149,119 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       this.viewTabChange.emit(this.activeViewTab());
     });
+
+    // Enter/exit the isolated prop scene as the tab and selection change.
+    // Only models (with a loaded modelGroup) are isolated; the terrain scene
+    // stays alive in the background either way.
+    effect(() => {
+      if (!this.sceneReady()) return;
+      const onProp = this.activeViewTab() === "prop";
+      const model = this.selectedPlacedObject()?.modelGroup;
+      if (onProp && model) this.enterProp(model);
+      else this.exitProp();
+    });
+
+    // Reflect the shared hovered-bone (set by 3D hover OR a timeline label) onto
+    // the overlay, so hovering a bone name in the timeline highlights it in 3D.
+    effect(() => {
+      const name = this.propSvc.hoveredBoneName();
+      this.propOverlay?.setHoverByName(name);
+    });
+
+    // Attach/detach the gizmo as the selected bone changes — driven by a
+    // 3D joint click OR a timeline label click (single source of truth).
+    effect(() => {
+      const bone = this.propSvc.selectedBone();
+      this.propOverlay?.setSelected(bone);
+      const tc = this.sceneSvc.propTransform;
+      if (!tc) return;
+      if (bone) {
+        tc.attach(bone);
+        tc.getHelper().visible = true;
+      } else {
+        tc.detach();
+        tc.getHelper().visible = false;
+      }
+    });
+
+    // Apply the bone-gizmo mode (selector / Tab cycle) to the prop gizmo.
+    effect(() => {
+      const mode = this.propSvc.boneGizmoMode();
+      if (this.sceneSvc.propActive) this.sceneSvc.propTransform?.setMode(mode);
+    });
+  }
+
+  // ── Prop scene: skeleton overlay + bone gizmo ────────────────────────────────
+
+  private propOverlay: SkeletonOverlay | null = null;
+  private propModelRef: THREE.Group | null = null;
+  private readonly onPropGizmoDrag = (e: { value: boolean }): void => {
+    // On drag end, write the bone's new pose as a keyframe at the playhead.
+    if (e.value) return;
+    const bone = this.propSvc.selectedBone();
+    if (bone && this.propSvc.editing?.hasClip()) {
+      this.propSvc.editing.commitBoneKeyframe(bone.name);
+    }
+  };
+
+  private enterProp(model: THREE.Group): void {
+    if (this.propModelRef === model) return; // already isolating this model
+    this.exitProp(); // switch models cleanly if a different one was active
+    this.propModelRef = model;
+    this.sceneSvc.enterPropScene(model);
+
+    const bones = this.propSvc.collectBones(model);
+    const size = new THREE.Vector3();
+    new THREE.Box3().setFromObject(model).getSize(size);
+    const radius = Math.max(Math.max(size.x, size.y, size.z) * 0.012, 0.01);
+    this.propOverlay = new SkeletonOverlay(bones, radius);
+    this.sceneSvc.propScene!.add(this.propOverlay.group);
+    this.propTick = () => this.propOverlay?.update(this.sceneSvc.propCamera ?? undefined);
+    this.sceneSvc.propTransform?.setMode(this.propSvc.boneGizmoMode());
+    this.sceneSvc.propTransform?.addEventListener("dragging-changed", this.onPropGizmoDrag);
+  }
+
+  private exitProp(): void {
+    if (!this.propModelRef && !this.sceneSvc.propActive) return;
+    this.sceneSvc.propTransform?.removeEventListener("dragging-changed", this.onPropGizmoDrag);
+    this.propOverlay?.dispose();
+    this.propOverlay = null;
+    this.propTick = null;
+    this.propModelRef = null;
+    this.propSvc.selectedBone.set(null);
+    this.propSvc.hoveredBoneName.set(null);
+    this.sceneSvc.exitPropScene();
+    // Restore terrain orbit state (prop entry forced it off).
+    this.sceneSvc.controls.enabled = this.navMode();
+  }
+
+  /** Prop scene: hover-highlight the joint under the cursor. */
+  private onPropMouseMove(e: MouseEvent): void {
+    if (!this.propOverlay || !this.sceneSvc.propCamera) return;
+    this.sceneSvc.setMouse(e);
+    this.sceneSvc.raycaster.setFromCamera(this.sceneSvc.mouse, this.sceneSvc.propCamera);
+    const bone = this.propOverlay.pick(this.sceneSvc.raycaster);
+    this.propSvc.hoveredBoneName.set(bone?.name ?? null);
+    this.canvasRef.nativeElement.style.cursor = bone ? "pointer" : "";
+  }
+
+  /** Prop scene: select the joint under the cursor (gizmo attaches reactively). */
+  private onPropMouseDown(e: MouseEvent): void {
+    if (e.button !== 0) return;
+    if (!this.propOverlay || !this.sceneSvc.propCamera) return;
+    // Per design: a clip must exist before posing.
+    if (!this.propSvc.editing?.hasClip()) return;
+    this.sceneSvc.setMouse(e);
+    this.sceneSvc.raycaster.setFromCamera(this.sceneSvc.mouse, this.sceneSvc.propCamera);
+    const bone = this.propOverlay.pick(this.sceneSvc.raycaster);
+    if (!bone) return;
+    this.propSvc.selectedBone.set(bone);
   }
 
   private animId = 0;
   private _lastAnimTime: number | undefined;
+  /** Per-frame hook used by the prop scene (e.g. skeleton overlay refresh). */
+  private propTick: (() => void) | null = null;
   private isPainting = false;
   private isRightDragging = false;
   private _ghostShownForId: string | null = null;
@@ -226,6 +341,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
           this.canvasRef.nativeElement.parentElement!,
         );
         this.objectsSvc.spawnDefaultLight();
+        this.sceneReady.set(true);
         this.animate();
       });
     });
@@ -395,9 +511,29 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.objectsSvc.toggleSelectObject(id);
   }
 
+  readonly objectMenuItems: ContextMenuItem[] = [
+    { label: "Edit", value: "edit" },
+    { label: "Duplicate", value: "duplicate" },
+    { label: "Delete", value: "delete", danger: true },
+  ];
+
+  onContextMenuSelect(value: string): void {
+    if (value === "edit") this.onContextMenuEdit();
+    else if (value === "duplicate") this.onContextMenuDuplicate();
+    else if (value === "delete") this.onContextMenuDelete();
+  }
+
   onContextMenuEdit(): void {
     const id = this.contextMenuTargetId();
-    if (id) this.selectObject(id);
+    if (!id) return;
+    // "Edit" opens the object in the Prop tab as the active target.
+    this.selectObject(id);
+    this.activeViewTab.set("prop");
+  }
+
+  onContextMenuDuplicate(): void {
+    const id = this.contextMenuTargetId();
+    if (id) this.duplicateObject(id);
   }
 
   onContextMenuDelete(): void {
@@ -406,6 +542,20 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.objectsSvc.deleteObject(id);
       this.tilesSvc.pushSnapshot();
     }
+  }
+
+  /** Duplicate an object (offset + "(n)" name) and snapshot for undo. */
+  duplicateObject(id: string): void {
+    const newId = this.objectsSvc.duplicateObject(id);
+    if (newId) this.tilesSvc.pushSnapshot();
+  }
+
+  /** Open the object context menu at a screen position (used by the sidebar). */
+  showContextMenuForObject(id: string, x: number, y: number): void {
+    this.contextMenuTargetId.set(id);
+    this.contextMenuX.set(x);
+    this.contextMenuY.set(y);
+    this.contextMenuVisible.set(true);
   }
 
   updateSelectedPosition(axis: "x" | "y" | "z", value: number): void {
@@ -440,6 +590,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   updateSelectedIntensity(value: number): void {
     this.objectsSvc.updateSelectedIntensity(value);
+    this.tilesSvc.pushSnapshot();
+  }
+
+  updateSelectedLightRange(value: number): void {
+    this.objectsSvc.updateSelectedLightRange(value);
     this.tilesSvc.pushSnapshot();
   }
 
@@ -515,6 +670,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   updateSelectedAnimationClip(clipName: string | null): void {
     this.objectsSvc.updateSelectedAnimationClip(clipName);
+    this.tilesSvc.pushSnapshot();
+  }
+
+  updateSelectedPropAnimation(id: string | null): void {
+    void this.objectsSvc.updateSelectedPropAnimation(id);
     this.tilesSvc.pushSnapshot();
   }
 
@@ -606,12 +766,21 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   // ─── Mouse ───────────────────────────────────────────────────────────────────
 
   onMouseDown(e: MouseEvent): void {
+    if (this.sceneSvc.propActive) {
+      this.onPropMouseDown(e);
+      return;
+    }
     if (e.button === 2) {
       // In select mode, right-click on an object shows context menu instead of starting drag
       if (this.activeTool() === "select") {
         const picked = this.objectsSvc.pickPlacedAt(e);
         if (picked) {
           e.preventDefault();
+          // Ctrl+right-click is a shortcut to duplicate (skips the menu).
+          if (e.ctrlKey) {
+            this.duplicateObject(picked.id);
+            return;
+          }
           this.contextMenuX.set(e.clientX);
           this.contextMenuY.set(e.clientY);
           this.contextMenuTargetId.set(picked.id);
@@ -692,6 +861,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   onMouseMove(e: MouseEvent): void {
+    if (this.sceneSvc.propActive) {
+      this.onPropMouseMove(e);
+      return;
+    }
     if (this.isRightDragging) this.fpsRotate(e);
     this.updateBrushCursor(e);
     this.updateArrowTooltip(e);
@@ -732,6 +905,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   onMouseUp(e?: MouseEvent): void {
+    if (this.sceneSvc.propActive) return;
     if (e?.button === 2) {
       this.isRightDragging = false;
       return;
@@ -813,9 +987,18 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       e.preventDefault();
       this.tilesSvc.redo();
     }
-    // Tool shortcuts (V/S/O/P/E) — skip when typing in inputs or while flying
-    // the camera (right-drag / nav mode), where WASD drives movement.
-    if (!e.ctrlKey && !e.altKey && !e.metaKey &&
+    // Ctrl+S in the Prop tab force-saves the active clip.
+    if (e.ctrlKey && e.key === "s") {
+      if (this.activeViewTab() === "prop") {
+        e.preventDefault();
+        this.propSvc.editing?.save();
+      }
+      return;
+    }
+    // Scene tool shortcuts (V/S/O/P/E) — disabled in the Prop tab, while typing
+    // in inputs, or while flying the camera (right-drag / nav mode → WASD).
+    if (this.activeViewTab() !== "prop" &&
+        !e.ctrlKey && !e.altKey && !e.metaKey &&
         !this.isRightDragging && !this.navMode() &&
         !(e.target instanceof HTMLInputElement) &&
         !(e.target instanceof HTMLTextAreaElement) &&
@@ -833,7 +1016,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
     if (e.key === "Tab") {
       e.preventDefault();
-      if (this.activeTool() === "sculpt" && this.objectsSvc.selectedIds().size === 0 && !this.spawnersSvc.selectedSpawnerId()) {
+      if (this.sceneSvc.propActive) {
+        // In the prop scene, Tab cycles the bone gizmo mode.
+        const cur = this.propSvc.boneGizmoMode();
+        const next = this.gizmoModes[(this.gizmoModes.indexOf(cur) + 1) % this.gizmoModes.length];
+        this.propSvc.boneGizmoMode.set(next);
+      } else if (this.activeTool() === "sculpt" && this.objectsSvc.selectedIds().size === 0 && !this.spawnersSvc.selectedSpawnerId()) {
         const modes: BrushMode[] = ["raise", "lower", "smooth"];
         const current = this.tilesSvc.brushMode();
         const next = modes[(modes.indexOf(current) + 1) % modes.length];
@@ -847,7 +1035,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         this.setGizmoMode(next);
       }
     }
-    if (e.key === "Delete") {
+    if (e.key === "Delete" && this.activeViewTab() !== "prop") {
       if (this.objectsSvc.selectedIds().size > 0) {
         this.deleteSelected();
       } else if (this.spawnersSvc.selectedSpawnerId()) {
@@ -875,6 +1063,19 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   private animate(): void {
     this.animId = requestAnimationFrame(this.animate.bind(this));
+
+    // Prop scene owns the canvas: drive its orbit camera, still tick mixers so
+    // animation previews play, then render the isolated scene.
+    if (this.sceneSvc.propActive) {
+      this.sceneSvc.propControls?.update();
+      const tNow = performance.now();
+      const tDelta = Math.min((tNow - (this._lastAnimTime ?? tNow)) / 1000, 0.1);
+      this._lastAnimTime = tNow;
+      this.objectsSvc.updateAnimations(tDelta);
+      this.propTick?.();
+      this.sceneSvc.render();
+      return;
+    }
 
     if ((this.navMode() || this.isRightDragging) && this.keys.size > 0) {
       const sprint = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
@@ -953,6 +1154,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     document.body.style.cursor = "";
     cancelAnimationFrame(this.animId);
+    this.exitProp();
     this.objectsSvc.clearGhost();
     this.dragSpawnSvc.endDrag();
     this.objectsSvc.disposeAllPlaced();

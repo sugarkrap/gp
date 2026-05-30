@@ -20,6 +20,7 @@
               class="tree-item"
               [class.selected]="selectedIds()?.has(obj.id) ?? false"
               (click)="onObjectClick(obj.id, $event)"
+              (contextmenu)="onObjectContextMenu($event, obj.id)"
             >
               <span class="item-icon">{{ categoryIcon(obj.category) }}</span>
               <span class="item-name">{{ obj.name }}</span>
@@ -132,6 +133,15 @@
               (valueChange)="intensityChange.emit($event)"
             />
           </div>
+          @if (obj.type === 'light-point') {
+            <div class="row">
+              <span class="row-label">Range</span>
+              <app-value-slider
+                [value]="obj.lightRange ?? 12" [min]="0" [max]="50" [step]="0.5" [decimals]="1"
+                (valueChange)="lightRangeChange.emit($event)"
+              />
+            </div>
+          }
         }
 
         @if (hasAnimations()) {
@@ -139,11 +149,22 @@
           <div class="row">
             <span class="row-label">Set</span>
             <select class="light-type-select"
-              (change)="animationIdChange.emit($any($event.target).value || null)"
+              (change)="onAnimationSetChange($any($event.target).value)"
             >
-              <option value="" [selected]="!obj.animationId">— None —</option>
-              @for (anim of registry.animations(); track anim.id) {
-                <option [value]="anim.id" [selected]="obj.animationId === anim.id">{{ anim.name }}</option>
+              <option value="" [selected]="!obj.animationId && !obj.propAnimationId">— None —</option>
+              @if (propClips().length) {
+                <optgroup label="Prop clips">
+                  @for (clip of propClips(); track clip.id) {
+                    <option [value]="'prop:' + clip.id" [selected]="obj.propAnimationId === clip.id">{{ clip.name }}</option>
+                  }
+                </optgroup>
+              }
+              @if (registry.animations().length) {
+                <optgroup label="Packs">
+                  @for (anim of registry.animations(); track anim.id) {
+                    <option [value]="'pack:' + anim.id" [selected]="obj.animationId === anim.id">{{ anim.name }}</option>
+                  }
+                </optgroup>
               }
             </select>
           </div>

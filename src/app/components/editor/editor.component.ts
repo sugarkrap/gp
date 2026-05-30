@@ -152,6 +152,11 @@ export class EditorComponent implements HasUnsavedChanges {
   onTogglePlaced(id: string): void {
     this.terrain?.toggleSelectObject(id);
   }
+  onObjectContextMenu(e: { id: string; x: number; y: number; ctrl: boolean }): void {
+    // Ctrl+right-click duplicates directly; otherwise open the context menu.
+    if (e.ctrl) this.terrain?.duplicateObject(e.id);
+    else this.terrain?.showContextMenuForObject(e.id, e.x, e.y);
+  }
   onPosChange(e: AxisVec): void {
     this.terrain?.updateSelectedPosition(e.axis, e.value);
   }
@@ -172,6 +177,9 @@ export class EditorComponent implements HasUnsavedChanges {
   }
   onIntensityChange(v: number): void {
     this.terrain?.updateSelectedIntensity(v);
+  }
+  onLightRangeChange(v: number): void {
+    this.terrain?.updateSelectedLightRange(v);
   }
   onRimLightChange(enabled: boolean): void {
     this.terrain?.updateSelectedRimLight(enabled);
@@ -217,6 +225,9 @@ export class EditorComponent implements HasUnsavedChanges {
   }
   onAnimationClipChange(clip: string | null): void {
     this.terrain?.updateSelectedAnimationClip(clip);
+  }
+  onPropAnimationChange(id: string | null): void {
+    this.terrain?.updateSelectedPropAnimation(id);
   }
   onDeleteSelected(): void {
     this.terrain?.deleteSelected();

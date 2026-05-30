@@ -59,10 +59,19 @@ function buildBlenderScript(fbxPath, texPath, outPath) {
   return `
 import bpy
 import os
+import addon_utils
 
 fbx_path = ${JSON.stringify(fbxPath)}
-tex_path = ${JSON.stringify(texPath)}
+tex_path = ${texPath ? JSON.stringify(texPath) : "None"}
 out_path = ${JSON.stringify(outPath)}
+
+# Work around a Blender 5.x bug: the bundled FBX importer crashes reading lights
+# (\`CyclesLightSettings\` lost \`cast_shadow\`), guarded only by hasattr(lamp,'cycles').
+# Disabling the Cycles add-on removes that property so the buggy line is skipped.
+try:
+    addon_utils.disable("cycles")
+except Exception:
+    pass
 
 os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
@@ -70,29 +79,31 @@ os.makedirs(os.path.dirname(out_path), exist_ok=True)
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
 
-# Import FBX
-bpy.ops.import_scene.fbx(filepath=fbx_path)
+# Import FBX (use_image_search loads textures embedded in / shipped beside the FBX)
+bpy.ops.import_scene.fbx(filepath=fbx_path, use_image_search=True)
 
-# Attach texture to the first mesh material
-for obj in bpy.context.selected_objects:
-    if obj.type == 'MESH' and obj.data.materials:
-        mat = obj.data.materials[0]
-        if mat and mat.use_nodes:
-            nodes = mat.node_tree.nodes
-            links = mat.node_tree.links
-            bsdf = nodes.get('Principled BSDF')
-            if bsdf:
-                tex_node = nodes.new('ShaderNodeTexImage')
-                tex_node.location = (bsdf.location.x - 300, bsdf.location.y + 150)
-                img = bpy.data.images.load(tex_path)
-                tex_node.image = img
-                links.new(tex_node.outputs['Color'], bsdf.inputs['Base Color'])
-                # Enable alpha cutout so transparent areas in the PNG render correctly
-                links.new(tex_node.outputs['Alpha'], bsdf.inputs['Alpha'])
-                mat.blend_method = 'CLIP'
-                mat.alpha_threshold = 0.5
+# Attach an external texture only when one was supplied. Otherwise keep the
+# materials Blender built from the FBX itself, which may include embedded textures.
+if tex_path:
+    for obj in bpy.context.selected_objects:
+        if obj.type == 'MESH' and obj.data.materials:
+            mat = obj.data.materials[0]
+            if mat and mat.use_nodes:
+                nodes = mat.node_tree.nodes
+                links = mat.node_tree.links
+                bsdf = nodes.get('Principled BSDF')
+                if bsdf:
+                    tex_node = nodes.new('ShaderNodeTexImage')
+                    tex_node.location = (bsdf.location.x - 300, bsdf.location.y + 150)
+                    img = bpy.data.images.load(tex_path)
+                    tex_node.image = img
+                    links.new(tex_node.outputs['Color'], bsdf.inputs['Base Color'])
+                    # Enable alpha cutout so transparent areas in the PNG render correctly
+                    links.new(tex_node.outputs['Alpha'], bsdf.inputs['Alpha'])
+                    mat.blend_method = 'CLIP'
+                    mat.alpha_threshold = 0.5
 
-# Export glTF
+# Export glTF (GLTF_SEPARATE writes any embedded textures next to the .gltf)
 bpy.ops.export_scene.gltf(
     filepath=out_path,
     check_existing=False,
@@ -107,10 +118,11 @@ print(f"✓ Exported: {out_path}")
 async function processFbx(fbxFile) {
   const baseName = path.basename(fbxFile, ".fbx");
   const texPath = path.join(IMPORT_TEXTURES_DIR, `${baseName}.png`);
+  const hasTexture = fs.existsSync(texPath);
 
-  if (!fs.existsSync(texPath)) {
-    console.warn(`  ⚠ No texture found for ${baseName}, skipping`);
-    return null;
+  if (!hasTexture) {
+    // No matching PNG — still import; the FBX may carry its own embedded textures.
+    console.log(`  ℹ No external texture for ${baseName}; using the FBX's embedded textures`);
   }
 
   const category = getCategory(baseName);
@@ -119,7 +131,7 @@ async function processFbx(fbxFile) {
 
   fs.mkdirSync(outDir, { recursive: true });
 
-  const script = buildBlenderScript(fbxFile, texPath, outPath);
+  const script = buildBlenderScript(fbxFile, hasTexture ? texPath : null, outPath);
   const scriptPath = path.join(ROOT, "uploads", "temp", `blender-${baseName}.py`);
   fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
   fs.writeFileSync(scriptPath, script);
@@ -128,6 +140,7 @@ async function processFbx(fbxFile) {
 
   const result = spawnSync("blender", [
     "--background",
+    "--python-exit-code", "1", // make an unhandled script error a non-zero exit
     "--python", scriptPath,
   ], { stdio: "pipe" });
 
@@ -140,22 +153,23 @@ async function processFbx(fbxFile) {
     return null;
   }
 
+  // Blender can exit 0 without producing output (e.g. a cancelled importer);
+  // never register a catalog entry for a glTF that wasn't actually written.
+  if (!fs.existsSync(outPath)) {
+    console.error(`  ✗ ${baseName}: Blender reported success but no glTF was written`);
+    if (result.stderr) console.error(result.stderr.toString());
+    return null;
+  }
+
   // Generate collision bounds
   if (fs.existsSync(outPath)) {
     const bounds = await analyzeCollisionBounds(outPath);
     if (bounds) saveCollisionMetadata(outPath, bounds);
   }
 
-  // Generate preview
-  if (fs.existsSync(outPath) && isBlenderAvailable()) {
-    const previewScript = path.join(ROOT, "tools", "render_preview.py");
-    const previewPath = outPath.replace(/\.gltf$/, "_preview.png");
-    spawnSync("blender", [
-      "--background", outPath,
-      "--python", previewScript,
-      "--", previewPath,
-    ], { stdio: "pipe" });
-  }
+  // Preview thumbnails for imported models are rendered client-side by
+  // ModelPreviewService (from the model URL), so no server-side _preview.png
+  // is generated here.
 
   const relPath = path.relative(ASSETS_MODELS_DIR, outPath).split(path.sep).join("/");
   return {

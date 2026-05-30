@@ -6,6 +6,7 @@ import { TerrainSceneService } from "./terrain-scene.service";
 import { TerrainTilesService } from "./terrain-tiles.service";
 import type { PlacedObjectRecord } from "./terrain-tiles.service";
 import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
+import { PropAnimationService } from "./prop-animation.service";
 import {
   GameObjectType,
   GameObjectCategory,
@@ -21,6 +22,7 @@ export class TerrainObjectsService {
   private readonly sceneService = inject(TerrainSceneService);
   private readonly tilesService = inject(TerrainTilesService);
   readonly registry = inject(AssetRegistryService);
+  private readonly propSvc = inject(PropAnimationService);
 
   placed: PlacedObject[] = [];
   _nextSpawnId: string | null = null;
@@ -36,7 +38,16 @@ export class TerrainObjectsService {
     return this.placedList().find((p) => p.id === id) ?? null;
   });
   readonly selectedCount = computed(() => this.selectedIds().size);
+  /**
+   * Bumped whenever rig detection completes for a model. `hasRig` is set on a
+   * plain `placed` record after the glTF loads asynchronously, so mutating it
+   * cannot invalidate `selectedHasRig` on its own — this signal provides that
+   * reactive trigger. Without it the gate stays stale at the value captured
+   * when the object was first selected (false, since load hadn't finished).
+   */
+  private readonly rigDetectionVersion = signal(0);
   readonly selectedHasRig = computed<boolean>(() => {
+    this.rigDetectionVersion();
     const id = this.selectedId();
     if (!id) return false;
     return this.placed.find((p) => p.id === id)?.hasRig ?? false;
@@ -158,7 +169,7 @@ export class TerrainObjectsService {
       picker.position.copy((light as THREE.Object3D).position);
       picker.layers.enable(1);
       root.add(picker);
-      placed = { id, defId: def.id, type: def.type, category: def.category, kind: def.kind, name: def.name, root, picker, light, color, textureId: null, intensity: defaultIntensity, rimLight: false, rimColor: "#ffffff", rimIntensity: 0.8, shadow: false, shadowColor: "#000000", shadowDirection: 0, shadowOpacity: 0.5, shadowDistance: 1.5, shadowBaked: false, shadowBlur: 0, shadowAutoDirection: false, shadowLightId: null };
+      placed = { id, defId: def.id, type: def.type, category: def.category, kind: def.kind, name: def.name, root, picker, light, color, textureId: null, intensity: defaultIntensity, lightRange: 12, rimLight: false, rimColor: "#ffffff", rimIntensity: 0.8, shadow: false, shadowColor: "#000000", shadowDirection: 0, shadowOpacity: 0.5, shadowDistance: 1.5, shadowBaked: false, shadowBlur: 0, shadowAutoDirection: false, shadowLightId: null };
 
     } else {
       // particle
@@ -235,14 +246,18 @@ export class TerrainObjectsService {
         if ((node as THREE.Bone).isBone || (node as THREE.SkinnedMesh).isSkinnedMesh) hasBones = true;
       });
       placed.hasRig = hasBones;
+      // Invalidate the selectedHasRig computed now that detection is done.
+      this.rigDetectionVersion.update((v) => v + 1);
 
       // Extract embedded animations
       if (gltf.animations && gltf.animations.length > 0) {
         placed.modelAnimations = gltf.animations.map((a) => a.name || "unnamed");
       }
 
-      // If an external animation pack is set, load it; otherwise fall back to embedded
-      if (placed.animationId) {
+      // A prop-tool clip takes precedence, then an external pack, then embedded.
+      if (placed.propAnimationId) {
+        await this.playPropAnimation(placed, model);
+      } else if (placed.animationId) {
         const entry = this.registry.animations().find((a) => a.id === placed.animationId);
         if (entry) {
           try {
@@ -287,24 +302,23 @@ export class TerrainObjectsService {
   }
 
   spawnDefaultLight(): void {
-    const def = this.registry.objects().find((o) => o.type === "light-directional");
+    const def = this.registry.objects().find((o) => o.type === "light-point");
     if (!def) return;
     const color = def.defaultColor ?? "#ffffff";
     const root = new THREE.Group();
     root.position.set(0, 0, 0);
-    const dl = new THREE.DirectionalLight(new THREE.Color(color), 1.0);
-    dl.position.set(0, 3, 0);
-    dl.target.position.set(0, 0, 0);
-    root.add(dl.target);
-    root.add(dl);
+    // Omni (point) light with infinite distance — distance 0 means no falloff cutoff.
+    const light = new THREE.PointLight(new THREE.Color(color), 1.0, 0, 1.4);
+    light.position.set(0, 3, 0);
+    root.add(light);
     const picker = new THREE.Mesh(
       new THREE.SphereGeometry(0.25, 12, 8),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(color), wireframe: true, transparent: true, opacity: 0.9 }),
     );
-    picker.position.copy(dl.position);
+    picker.position.copy(light.position);
     root.add(picker);
     const placed: PlacedObject = {
-      id: "placed-default-dir-light",
+      id: "placed-default-light",
       defId: def.id,
       type: def.type,
       category: def.category,
@@ -312,10 +326,11 @@ export class TerrainObjectsService {
       name: "Default Light",
       root,
       picker,
-      light: dl,
+      light,
       color,
       textureId: null,
       intensity: 1.0,
+      lightRange: 0,
       rimLight: false,
       rimColor: "#ffffff",
       rimIntensity: 0.8,
@@ -522,6 +537,16 @@ export class TerrainObjectsService {
     this.sceneService.hasChanges.set(true);
   }
 
+  /** Set the point-light range ("size of action"). No-op for non-point lights. */
+  updateSelectedLightRange(value: number): void {
+    const sel = this.findSelected();
+    if (!sel || !sel.light || !(sel.light as THREE.PointLight).isPointLight) return;
+    (sel.light as THREE.PointLight).distance = value;
+    sel.lightRange = value;
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
   updateSelectedLightType(type: "light-point" | "light-directional"): void {
     const sel = this.findSelected();
     if (!sel || sel.kind !== "light" || sel.type === type) return;
@@ -539,7 +564,7 @@ export class TerrainObjectsService {
     const lightColor = new THREE.Color(sel.color);
     let newLight: THREE.Light;
     if (type === "light-point") {
-      newLight = new THREE.PointLight(lightColor, sel.intensity, 12, 1.4);
+      newLight = new THREE.PointLight(lightColor, sel.intensity, sel.lightRange ?? 12, 1.4);
       newLight.position.y = 1.2;
     } else {
       const dl = new THREE.DirectionalLight(lightColor, sel.intensity);
@@ -678,11 +703,42 @@ export class TerrainObjectsService {
     this.sceneService.hasChanges.set(true);
   }
 
+  /** Build + play a saved prop-tool clip on a model via the standard mixer. */
+  private async playPropAnimation(placed: PlacedObject, model: THREE.Group): Promise<void> {
+    if (!placed.propAnimationId) return;
+    const anim = await this.propSvc.getAnimation(placed.propAnimationId);
+    if (!anim) return;
+    const clip = this.propSvc.toAnimationClip(anim);
+    placed.mixer = new THREE.AnimationMixer(model);
+    placed.clips = [clip];
+    placed.mixer.clipAction(clip).reset().setLoop(THREE.LoopRepeat, Infinity).play();
+  }
+
+  /** Select a saved prop-tool animation as the object's playing animation. */
+  async updateSelectedPropAnimation(propAnimationId: string | null): Promise<void> {
+    const sel = this.findSelected();
+    if (!sel) return;
+    sel.propAnimationId = propAnimationId ?? undefined;
+    // A prop clip is mutually exclusive with a registry pack.
+    sel.animationId = undefined;
+    sel.animationClip = undefined;
+    if (sel.mixer) {
+      sel.mixer.stopAllAction();
+      sel.mixer = undefined;
+      sel.clips = undefined;
+    }
+    const target = sel.modelGroup;
+    if (propAnimationId && target) await this.playPropAnimation(sel, target);
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
   async updateSelectedAnimationId(animationId: string | null): Promise<void> {
     const sel = this.findSelected();
     if (!sel) return;
     sel.animationId = animationId ?? undefined;
     sel.animationClip = undefined;
+    sel.propAnimationId = undefined;
     if (sel.mixer) {
       sel.mixer.stopAllAction();
       sel.mixer = undefined;
@@ -828,6 +884,7 @@ export class TerrainObjectsService {
       color: p.color,
       textureId: p.textureId,
       intensity: p.light ? p.light.intensity : p.intensity,
+      lightRange: (p.light as THREE.PointLight)?.isPointLight ? (p.light as THREE.PointLight).distance : p.lightRange,
       rimLight: p.rimLight,
       rimColor: p.rimColor,
       rimIntensity: p.rimIntensity,
@@ -842,14 +899,18 @@ export class TerrainObjectsService {
       shadowLightId: p.shadowLightId,
       animationId: p.animationId,
       animationClip: p.animationClip,
+      propAnimationId: p.propAnimationId,
       modelAnimations: p.modelAnimations,
       scale: { x: p.root.scale.x, y: p.root.scale.y, z: p.root.scale.z },
     };
   }
 
-  buildRimLight(color: string, intensity: number): THREE.PointLight {
-    const light = new THREE.PointLight(new THREE.Color(color), intensity, 8, 2);
-    light.position.set(0, 1.2, 0);
+  buildRimLight(color: string, intensity: number): THREE.DirectionalLight {
+    const light = new THREE.DirectionalLight(new THREE.Color(color), intensity);
+    // Sit at the model's middle-bottom (local origin) and aim straight up into it.
+    light.position.set(0, 0, 0);
+    light.target.position.set(0, 1, 0);
+    light.add(light.target);
     light.layers.set(1); // only affects objects on rim-light layer
     return light;
   }
@@ -964,7 +1025,12 @@ export class TerrainObjectsService {
   // ─── History ─────────────────────────────────────────────────────────────────
 
   captureSnapshot(): PlacedObjectRecord[] {
-    return this.placed.map((p) => ({
+    return this.placed.map((p) => this.captureRecord(p));
+  }
+
+  /** Serialize a single placed object to a record (transforms + all properties). */
+  captureRecord(p: PlacedObject): PlacedObjectRecord {
+    return {
       id: p.id, defId: p.defId, name: p.name,
       type: p.type, category: p.category, kind: p.kind,
       px: p.root.position.x, py: p.root.position.y, pz: p.root.position.z,
@@ -972,6 +1038,7 @@ export class TerrainObjectsService {
       sx: p.root.scale.x, sy: p.root.scale.y, sz: p.root.scale.z,
       color: p.color, textureId: p.textureId,
       intensity: p.intensity,
+      lightRange: p.lightRange,
       rimLight: p.rimLight, rimColor: p.rimColor, rimIntensity: p.rimIntensity,
       shadow: p.shadow, shadowColor: p.shadowColor, shadowDirection: p.shadowDirection,
       shadowOpacity: p.shadowOpacity, shadowDistance: p.shadowDistance, shadowBaked: p.shadowBaked,
@@ -980,7 +1047,89 @@ export class TerrainObjectsService {
       shadowLightId: p.shadowLightId,
       animationId: p.animationId,
       animationClip: p.animationClip,
-    }));
+      propAnimationId: p.propAnimationId,
+    };
+  }
+
+  /**
+   * Reconstruct a placed object from a record (spawns + restores transforms,
+   * lights, shadows, animation). Used by undo-respawn and duplicate.
+   */
+  spawnFromRecord(r: PlacedObjectRecord): PlacedObject | null {
+    const def = this.registry.objects().find((o) => o.id === r.defId);
+    if (!def) return null;
+    const point = new THREE.Vector3(r.px, r.py, r.pz);
+    // Temporarily override id generation so the new object keeps the record id.
+    this._nextSpawnId = r.id;
+    this.doSpawn(def, point);
+    this._nextSpawnId = null;
+    const spawned = this.placed.find((p) => p.id === r.id);
+    if (!spawned) return null;
+
+    spawned.name = r.name;
+    spawned.root.rotation.set(r.rx, r.ry, r.rz);
+    spawned.root.scale.set(r.sx, r.sy, r.sz);
+    spawned.color = r.color;
+    spawned.textureId = r.textureId;
+    spawned.shadow = r.shadow;
+    spawned.shadowColor = r.shadowColor;
+    spawned.shadowDirection = r.shadowDirection;
+    spawned.shadowOpacity = r.shadowOpacity;
+    spawned.shadowDistance = r.shadowDistance;
+    spawned.shadowBaked = r.shadowBaked;
+    spawned.shadowBlur = r.shadowBlur;
+    spawned.shadowAutoDirection = r.shadowAutoDirection;
+    spawned.shadowLightId = r.shadowLightId;
+    spawned.animationId = r.animationId;
+    spawned.animationClip = r.animationClip;
+    spawned.propAnimationId = r.propAnimationId;
+    spawned.intensity = r.intensity;
+    if (spawned.light) spawned.light.intensity = r.intensity;
+    spawned.lightRange = r.lightRange;
+    if ((spawned.light as THREE.PointLight)?.isPointLight && r.lightRange != null) {
+      (spawned.light as THREE.PointLight).distance = r.lightRange;
+    }
+    if (spawned.shadow && !spawned.shadowBaked) {
+      spawned.shadowMesh = this.buildShadowMesh(spawned);
+      this.sceneService.scene.add(spawned.shadowMesh);
+      this.updateShadowTransform(spawned);
+    }
+    spawned.rimLight = r.rimLight;
+    spawned.rimColor = r.rimColor;
+    spawned.rimIntensity = r.rimIntensity;
+    if (spawned.rimLight) {
+      spawned.rimLightObj = this.buildRimLight(spawned.rimColor, spawned.rimIntensity);
+      spawned.root.add(spawned.rimLightObj);
+    }
+    return spawned;
+  }
+
+  /** Duplicate a placed object, offset slightly, with a "(n)" name suffix. */
+  duplicateObject(id: string): string | null {
+    const src = this.placed.find((p) => p.id === id);
+    if (!src) return null;
+    const rec = this.captureRecord(src);
+    const dup: PlacedObjectRecord = {
+      ...rec,
+      id: "placed-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+      name: this.uniqueName(rec.name),
+      // Keep the original's exact position/rotation/scale (no offset).
+    };
+    const spawned = this.spawnFromRecord(dup);
+    if (!spawned) return null;
+    this.updateSelectionHelper();
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+    return spawned.id;
+  }
+
+  /** Next free "Base (n)" name, stripping any existing "(n)" suffix first. */
+  private uniqueName(name: string): string {
+    const base = name.replace(/ \(\d+\)$/, "");
+    const taken = new Set(this.placed.map((p) => p.name));
+    let n = 1;
+    while (taken.has(`${base} (${n})`)) n++;
+    return `${base} (${n})`;
   }
 
   applyHistorySnapshot(records: PlacedObjectRecord[]): void {
@@ -1002,6 +1151,11 @@ export class TerrainObjectsService {
       p.color = r.color;
       p.textureId = r.textureId;
       p.intensity = r.intensity;
+      if (p.light) p.light.intensity = r.intensity;
+      p.lightRange = r.lightRange;
+      if ((p.light as THREE.PointLight)?.isPointLight && r.lightRange != null) {
+        (p.light as THREE.PointLight).distance = r.lightRange;
+      }
       p.rimLight = r.rimLight; p.rimColor = r.rimColor; p.rimIntensity = r.rimIntensity;
       p.shadow = r.shadow; p.shadowColor = r.shadowColor; p.shadowDirection = r.shadowDirection;
       p.shadowOpacity = r.shadowOpacity; p.shadowDistance = r.shadowDistance; p.shadowBaked = r.shadowBaked;
@@ -1010,6 +1164,7 @@ export class TerrainObjectsService {
       p.shadowLightId = r.shadowLightId;
       p.animationId = r.animationId;
       p.animationClip = r.animationClip;
+      p.propAnimationId = r.propAnimationId;
       // Rebuild shadow mesh state
       if (p.shadow && !p.shadowBaked) {
         if (p.shadowMesh) { this.sceneService.scene.remove(p.shadowMesh); p.shadowMesh = undefined; }
@@ -1025,44 +1180,7 @@ export class TerrainObjectsService {
     // Re-spawn objects that existed in snapshot but not current scene.
     for (const r of records) {
       if (currentMap.has(r.id)) continue;
-      const def = this.registry.objects().find((o) => o.id === r.defId);
-      if (!def) continue;
-      const point = new THREE.Vector3(r.px, r.py, r.pz);
-      // Temporarily override id generation so we restore the original id.
-      this._nextSpawnId = r.id;
-      this.doSpawn(def, point);
-      this._nextSpawnId = null;
-      // Restore exact rotation and scale (doSpawn sets position, rotation defaults to 0).
-      const spawned = this.placed.find((p) => p.id === r.id);
-      if (spawned) {
-        spawned.root.rotation.set(r.rx, r.ry, r.rz);
-        spawned.root.scale.set(r.sx, r.sy, r.sz);
-        // Restore shadow state
-        spawned.shadow = r.shadow;
-        spawned.shadowColor = r.shadowColor;
-        spawned.shadowDirection = r.shadowDirection;
-        spawned.shadowOpacity = r.shadowOpacity;
-        spawned.shadowDistance = r.shadowDistance;
-        spawned.shadowBaked = r.shadowBaked;
-        spawned.shadowBlur = r.shadowBlur;
-        spawned.shadowAutoDirection = r.shadowAutoDirection;
-        spawned.shadowLightId = r.shadowLightId;
-        spawned.animationId = r.animationId;
-        spawned.animationClip = r.animationClip;
-        if (spawned.shadow && !spawned.shadowBaked) {
-          spawned.shadowMesh = this.buildShadowMesh(spawned);
-          this.sceneService.scene.add(spawned.shadowMesh);
-          this.updateShadowTransform(spawned);
-        }
-        // Restore rim light state
-        spawned.rimLight = r.rimLight;
-        spawned.rimColor = r.rimColor;
-        spawned.rimIntensity = r.rimIntensity;
-        if (spawned.rimLight) {
-          spawned.rimLightObj = this.buildRimLight(spawned.rimColor, spawned.rimIntensity);
-          spawned.root.add(spawned.rimLightObj);
-        }
-      }
+      this.spawnFromRecord(r);
     }
 
     this.updateSelectionHelper();
@@ -1173,6 +1291,19 @@ export class TerrainObjectsService {
    * If a material has a texture but no alpha handling, enable alphaTest
    * so transparent pixels in the texture are discarded.
    */
+  /**
+   * Safety-net for textured glTF materials that FBX→glTF converters mis-flag.
+   *
+   * Two failure modes, both fixed by turning the material into an opaque
+   * alpha-cutout (depthWrite on, hard alphaTest):
+   *   • alphaMode omitted  → opaque material whose texture has alpha holes
+   *     that never get discarded.
+   *   • alphaMode "BLEND"  → material.transparent=true (so depthWrite=false),
+   *     which on a solid mesh causes back/overlapping faces to blend in
+   *     arbitrary draw order — the dark "Z-fighting" triangles on characters.
+   *
+   * Genuinely translucent materials (opacity < 1) are left untouched.
+   */
   private fixMaterialTransparency(model: THREE.Group): void {
     model.traverse((node) => {
       const mesh = node as THREE.Mesh;
@@ -1180,7 +1311,9 @@ export class TerrainObjectsService {
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         for (const mat of mats) {
           const std = mat as THREE.MeshStandardMaterial;
-          if (std.isMeshStandardMaterial && std.map && !std.transparent && std.alphaTest === 0) {
+          if (std.isMeshStandardMaterial && std.map && std.alphaTest === 0 && std.opacity >= 1) {
+            std.transparent = false;
+            std.depthWrite = true;
             std.alphaTest = 0.5;
             std.needsUpdate = true;
           }

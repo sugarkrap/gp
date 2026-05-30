@@ -1,0 +1,33 @@
+{
+  "id": "4aa8961f-e64f-41c0-a030-a04137df1f50",
+  "name": "Clip 1",
+  "objectId": "placed-1780160652995-byjsn",
+  "duration": 3,
+  "createdAt": "2026-05-30T17:04:22.355Z",
+  "tracks": [
+    {
+      "bone": "mixamorigHips",
+      "keyframes": [
+        {
+          "time": 0.35,
+          "position": [
+            -4.29103946685791,
+            0,
+            -269.73602294921875
+          ],
+          "quaternion": [
+            -0.7071067690849304,
+            0,
+            0,
+            0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

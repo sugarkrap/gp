@@ -30,10 +30,12 @@ export interface PlacedObject {
   color: string;
   textureId: string | null;
   intensity: number;
+  /** Point-light range / "size of action" (THREE.PointLight.distance). 0 = infinite. */
+  lightRange?: number;
   rimLight: boolean;
   rimColor: string;
   rimIntensity: number;
-  rimLightObj?: THREE.PointLight;
+  rimLightObj?: THREE.DirectionalLight;
   shadow: boolean;
   shadowColor: string;
   shadowDirection: number;
@@ -48,6 +50,8 @@ export interface PlacedObject {
   animationId?: string;
   /** Animation clip currently playing. */
   animationClip?: string;
+  /** Id of a prop-tool animation to play (alternative to a registry pack). */
+  propAnimationId?: string;
   /** Names of animation clips found in the loaded glTF. */
   modelAnimations?: string[];
   /** Three.js animation mixer for this placed object. */
@@ -73,5 +77,5 @@ export interface PlacedSpawner {
   rimLight: boolean;
   rimColor: string;
   rimIntensity: number;
-  rimLightObj?: THREE.PointLight;
+  rimLightObj?: THREE.DirectionalLight;
 }
