@@ -2,7 +2,8 @@ import { Injectable, signal } from "@angular/core";
 import * as THREE from "three";
 import type { PropAnimation, BoneKeyframe } from "../../../../../common/models/prop-animation.model";
 import type { GizmoMode } from "../terrain.types";
-import { propAnimationToClip } from "../../../../../three/prop-clip";
+import { propAnimationToClip, ease } from "../../../../../three/prop-clip";
+import { canonicalBone } from "../../../../../three/fbx-anim";
 
 /**
  * Bridge the timeline component exposes so the 3D bone gizmo (in the terrain
@@ -31,6 +32,16 @@ export class PropAnimationService {
   editing: PropEditingHandle | null = null;
   /** Bumped on clip create/delete so the Scene tab's clip list stays in sync. */
   readonly clipsVersion = signal(0);
+  /** Set to a clip id the timeline should reload and select (e.g. after import). */
+  readonly focusClipId = signal<string | null>(null);
+  // ── Remembered root-yaw per model (so re-imports default to the right facing) ─
+  loadRootYaw(defId: string): number {
+    try { return Number(localStorage.getItem(`propRootYaw:${defId}`)) || 0; } catch { return 0; }
+  }
+  saveRootYaw(defId: string, yaw: number): void {
+    try { localStorage.setItem(`propRootYaw:${defId}`, String(yaw)); } catch { /* ignore */ }
+  }
+
   // ── HTTP ────────────────────────────────────────────────────────────────────
 
   async listAnimations(objectId: string): Promise<PropAnimation[]> {
@@ -46,6 +57,10 @@ export class PropAnimationService {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(anim),
     });
+    if (!r.ok) {
+      // e.g. 413 — surface a clean error instead of choking on non-JSON HTML.
+      throw new Error(`Failed to save clip (HTTP ${r.status})`);
+    }
     const data = await r.json() as { ok: boolean; id: string };
     return data.id;
   }
@@ -165,7 +180,7 @@ export class PropAnimationService {
       for (let i = 0; i < kfs.length - 1; i++) {
         if (kfs[i].time <= time && kfs[i + 1].time >= time) { lo = kfs[i]; hi = kfs[i + 1]; break; }
       }
-      const t = (time - lo.time) / (hi.time - lo.time);
+      const t = ease(anim.easing, (time - lo.time) / (hi.time - lo.time));
       bone.position.set(
         lo.position[0] + (hi.position[0] - lo.position[0]) * t,
         lo.position[1] + (hi.position[1] - lo.position[1]) * t,
@@ -180,6 +195,21 @@ export class PropAnimationService {
         lo.scale[2] + (hi.scale[2] - lo.scale[2]) * t,
       );
     }
+
+    this.applyRootYaw(boneMap, anim);
+  }
+
+  /** Reorient the whole body by rotating the root/hips bone around vertical. */
+  private applyRootYaw(boneMap: Map<string, THREE.Bone>, anim: PropAnimation): void {
+    if (!anim.rootYaw) return;
+    const hipsName = anim.tracks.find((t) => canonicalBone(t.bone) === "hips")?.bone;
+    const hips = hipsName ? boneMap.get(hipsName) : undefined;
+    if (!hips) return;
+    const yaw = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      (anim.rootYaw * Math.PI) / 180,
+    );
+    hips.quaternion.premultiply(yaw);
   }
 
   private applyKeyframe(bone: THREE.Bone, kf: BoneKeyframe): void {

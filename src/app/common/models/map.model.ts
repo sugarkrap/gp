@@ -45,6 +45,8 @@ export interface ParsedMapObject {
   animationClip?: string;
   /** Id of a prop-tool animation (BoneTrack keyframes) to play on this object. */
   propAnimationId?: string;
+  /** Ids of prop clips played together (layered) — "fused" animation. */
+  fusedAnimationIds?: string[];
   scale?: { x: number; y: number; z: number };
   /** URL to a baked GLB inside the ZIP (runtime only). */
   bakedModelUrl?: string;

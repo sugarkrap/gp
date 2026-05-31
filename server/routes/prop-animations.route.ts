@@ -17,7 +17,9 @@ function isValidId(id: string): boolean {
 
 export const propAnimationsRouter = Router();
 
-propAnimationsRouter.use(express.json());
+// Sampled FBX-imported clips can be a few MB of keyframes — well over the
+// 100 kb express.json default, which otherwise 413s the save.
+propAnimationsRouter.use(express.json({ limit: "32mb" }));
 
 /** GET /api/prop-animations?objectId=xxx */
 propAnimationsRouter.get("/", async (req: Request, res: Response) => {

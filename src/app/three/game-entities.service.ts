@@ -101,8 +101,18 @@ export class GameEntitiesService {
                   root.scale.set(sc.x, sc.y, sc.z);
                 }
 
-                // A saved prop-tool clip takes precedence over an embedded clip.
-                if (!useBaked && obj.propAnimationId) {
+                // Fused clips (layered) take precedence, then a single prop clip,
+                // then an embedded clip.
+                if (!useBaked && obj.fusedAnimationIds?.length) {
+                  const mixer = new THREE.AnimationMixer(gltf.scene);
+                  root.userData["mixer"] = mixer;
+                  void Promise.all(obj.fusedAnimationIds.map((id) => fetchPropAnimation(id))).then((anims) => {
+                    for (const anim of anims) {
+                      if (!anim) continue;
+                      mixer.clipAction(propAnimationToClip(anim)).setLoop(THREE.LoopRepeat, Infinity).play();
+                    }
+                  });
+                } else if (!useBaked && obj.propAnimationId) {
                   void fetchPropAnimation(obj.propAnimationId).then((anim) => {
                     if (!anim) return;
                     const mixer = new THREE.AnimationMixer(gltf.scene);

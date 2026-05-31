@@ -14,6 +14,7 @@
     (toolChangeRequest)="onToolChange($event)"
     (fileDrop)="onFileDrop($event)"
     (viewTabChange)="onViewTabChange($event)"
+    (requestPropTool)="onPropToolChange($event)"
   />
   <app-editor-toolbar
     [activeTool]="activeTool()"

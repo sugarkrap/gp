@@ -6,5 +6,29 @@
     "url": "/textures/Ground034_1K-JPG/Ground034_1K-JPG_Color.jpg",
     "normalUrl": "/textures/Ground034_1K-JPG/Ground034_1K-JPG_NormalGL.jpg",
     "roughnessUrl": "/textures/Ground034_1K-JPG/Ground034_1K-JPG_Roughness.jpg"
+  },
+  {
+    "id": "tex-grass002-1k-jpg",
+    "name": "Grass002 1K",
+    "color": "#888888",
+    "url": "/textures/Grass002_1K-JPG/Grass002_1K-JPG_Color.jpg",
+    "normalUrl": "/textures/Grass002_1K-JPG/Grass002_1K-JPG_NormalGL.jpg",
+    "roughnessUrl": "/textures/Grass002_1K-JPG/Grass002_1K-JPG_Roughness.jpg"
+  },
+  {
+    "id": "tex-grass003-1k-jpg",
+    "name": "Grass003 1K",
+    "color": "#888888",
+    "url": "/textures/Grass003_1K-JPG/Grass003_1K-JPG_Color.jpg",
+    "normalUrl": "/textures/Grass003_1K-JPG/Grass003_1K-JPG_NormalGL.jpg",
+    "roughnessUrl": "/textures/Grass003_1K-JPG/Grass003_1K-JPG_Roughness.jpg"
+  },
+  {
+    "id": "tex-ground053-1k-jpg",
+    "name": "Ground053 1K",
+    "color": "#888888",
+    "url": "/textures/Ground053_1K-JPG/Ground053_1K-JPG_Color.jpg",
+    "normalUrl": "/textures/Ground053_1K-JPG/Ground053_1K-JPG_NormalGL.jpg",
+    "roughnessUrl": "/textures/Ground053_1K-JPG/Ground053_1K-JPG_Roughness.jpg"
   }
 ]

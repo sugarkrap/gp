@@ -2,16 +2,16 @@
 
   <!-- ── Controls bar ── -->
   <div class="timeline-controls">
-    @if (animations().length) {
-      <select class="clip-select" (change)="selectClip(+$any($event.target).value)">
-        @for (a of animations(); track a.id; let i = $index) {
-          <option [value]="i" [selected]="i === selectedIndex()">{{ a.name }}</option>
-        }
-      </select>
-    } @else {
-      <span class="no-clip">No clips</span>
-    }
-    <button class="ctrl-btn" title="New clip" (click)="newClip()">+</button>
+    <app-select
+      [options]="clipOptions()"
+      [value]="selectedClipValue()"
+      placeholder="— No clip —"
+      [editable]="true"
+      createLabel="＋ Create one"
+      (valueChange)="onClipPick($event)"
+      (create)="newClip()"
+      (rename)="renameClip($event)"
+    />
     <button class="ctrl-btn" title="Delete clip" [disabled]="!activeAnim()" (click)="deleteClip()">🗑</button>
     <button
       class="ctrl-btn"
@@ -114,6 +114,20 @@
         title="Delete selected keyframe"
         (click)="deleteSelectedKeyframe()"
       >🗑 KF</button>
+      @if (activeAnim()) {
+        <label class="dur-label">Tween</label>
+        <app-select
+          [options]="easingOptions"
+          [value]="selectedEasing()"
+          (valueChange)="setEasing($event)"
+        />
+        <label class="dur-label">Facing</label>
+        <app-select
+          [options]="facingOptions"
+          [value]="selectedFacing()"
+          (valueChange)="setFacing($event)"
+        />
+      }
       <div class="spacer"></div>
       <label class="dur-label">Duration</label>
       <input

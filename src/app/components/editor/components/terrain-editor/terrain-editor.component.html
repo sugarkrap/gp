@@ -142,4 +142,15 @@
       }
     </div>
   }
+
+  @if (boneMatchOpen()) {
+    <app-bone-match-dialog
+      [rigBones]="boneMatchRigBones()"
+      [clipBones]="boneMatchClipBones()"
+      [initialMap]="boneMatchInitial()"
+      [clipName]="boneMatchClipName()"
+      (confirmed)="onBoneMatchConfirm($event)"
+      (cancelled)="onBoneMatchCancel()"
+    />
+  }
 </div>

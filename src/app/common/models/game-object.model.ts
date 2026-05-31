@@ -60,6 +60,8 @@ export interface PlacedObjectInfo {
   animationClip?: string;
   /** Id of a prop-tool animation to play (alternative to a registry pack). */
   propAnimationId?: string;
+  /** Ids of prop clips played together (layered) — "fused" animation. */
+  fusedAnimationIds?: string[];
   /** Available animation clips on this placed model. */
   modelAnimations?: string[];
   /** Whether the loaded model contains bones / a rig. */

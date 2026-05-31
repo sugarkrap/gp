@@ -10,6 +10,9 @@ export interface BoneTrack {
   keyframes: BoneKeyframe[];
 }
 
+/** Interpolation curve applied between a clip's keyframes. */
+export type EasingType = "linear" | "easeIn" | "easeOut" | "bezier";
+
 export interface PropAnimation {
   id: string;
   name: string;
@@ -17,4 +20,9 @@ export interface PropAnimation {
   duration: number;
   createdAt: string;
   tracks: BoneTrack[];
+  /** Tween curve for the whole clip (defaults to linear). */
+  easing?: EasingType;
+  /** Yaw (degrees, around vertical) applied to the root/hips — fixes the facing
+   *  mismatch when a clip is retargeted from a differently-oriented rig. */
+  rootYaw?: number;
 }

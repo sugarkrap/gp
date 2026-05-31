@@ -52,5 +52,15 @@
     ],
     "sourceRig": "ue-mannequin",
     "retargeted": true
+  },
+  {
+    "id": "anim-walking",
+    "name": "Walking",
+    "url": "/animations/Walking.gltf",
+    "clips": [
+      "Layer0"
+    ],
+    "sourceRig": "mixamo",
+    "retargeted": false
   }
 ]

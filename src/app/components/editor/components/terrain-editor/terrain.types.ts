@@ -52,6 +52,8 @@ export interface PlacedObject {
   animationClip?: string;
   /** Id of a prop-tool animation to play (alternative to a registry pack). */
   propAnimationId?: string;
+  /** Ids of prop clips played together (layered) — "fused" animation. */
+  fusedAnimationIds?: string[];
   /** Names of animation clips found in the loaded glTF. */
   modelAnimations?: string[];
   /** Three.js animation mixer for this placed object. */

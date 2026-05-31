@@ -24,6 +24,7 @@ export interface PlacedObjectRecord {
   animationId?: string;
   animationClip?: string;
   propAnimationId?: string;
+  fusedAnimationIds?: string[];
 }
 
 export interface PlacedSpawnerRecord {

@@ -152,6 +152,7 @@ export class TerrainSaveService {
           animationId: obj.animationId,
           animationClip: obj.animationClip,
           propAnimationId: obj.propAnimationId,
+          fusedAnimationIds: obj.fusedAnimationIds,
         });
       } else if (obj.kind === "mesh" && obj.type === "model") {
         const modelUrl = obj.modelUrl ?? def.modelUrl;
@@ -199,6 +200,7 @@ export class TerrainSaveService {
           animationId: obj.animationId,
           animationClip: obj.animationClip,
           propAnimationId: obj.propAnimationId,
+          fusedAnimationIds: obj.fusedAnimationIds,
         };
         this.objectsService.placed.push(placed);
         modelLoadPromises.push(this.objectsService.loadGltfIntoPlaced(placed, modelUrl));
@@ -414,6 +416,7 @@ export class TerrainSaveService {
         ...(info.animationId ? { animationId: info.animationId } : {}),
         ...(info.animationClip ? { animationClip: info.animationClip } : {}),
         ...(info.propAnimationId ? { propAnimationId: info.propAnimationId } : {}),
+        ...(info.fusedAnimationIds?.length ? { fusedAnimationIds: info.fusedAnimationIds } : {}),
         ...(wasBaked
           ? { modelUrl: `models/${p.id}.glb` }
           : def?.modelUrl
@@ -515,6 +518,7 @@ export class TerrainSaveService {
         ...(info.animationId ? { animationId: info.animationId } : {}),
         ...(info.animationClip ? { animationClip: info.animationClip } : {}),
         ...(info.propAnimationId ? { propAnimationId: info.propAnimationId } : {}),
+        ...(info.fusedAnimationIds?.length ? { fusedAnimationIds: info.fusedAnimationIds } : {}),
         ...(def?.modelUrl ? { modelUrl: def.modelUrl } : {}),
       };
     });

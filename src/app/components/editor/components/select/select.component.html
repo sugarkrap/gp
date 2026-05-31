@@ -1,0 +1,47 @@
+@if (editing()) {
+  <input
+    class="select-edit"
+    [value]="draft()"
+    (input)="draft.set($any($event.target).value)"
+    (keydown.enter)="commitEdit()"
+    (keydown.escape)="cancelEdit()"
+    (blur)="commitEdit()"
+    autofocus
+  />
+} @else {
+  <button
+    type="button"
+    class="select-trigger"
+    [class.open]="open()"
+    (click)="toggle()"
+    (dblclick)="beginEdit()"
+  >
+    <span class="select-value" [class.placeholder]="selectedLabel() === null">
+      {{ selectedLabel() ?? placeholder() }}
+    </span>
+    <span class="select-caret">▾</span>
+  </button>
+}
+
+@if (open()) {
+  <div class="select-backdrop" (mousedown)="open.set(false)"></div>
+  <div
+    class="select-list"
+    [style.left.px]="pos()?.left"
+    [style.min-width.px]="pos()?.width"
+    [style.top.px]="pos()?.top"
+    [style.bottom.px]="pos()?.bottom"
+  >
+    @for (opt of options(); track opt.value) {
+      <button
+        type="button"
+        class="select-item"
+        [class.active]="opt.value === value()"
+        (click)="pick(opt.value)"
+      >{{ opt.label }}</button>
+    }
+    @if (createLabel(); as cl) {
+      <button type="button" class="select-item create" (click)="onCreate()">{{ cl }}</button>
+    }
+  </div>
+}

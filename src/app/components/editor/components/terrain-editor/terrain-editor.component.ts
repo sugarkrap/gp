@@ -30,11 +30,14 @@ import { DragSpawnService } from "../../../../common/services/drag-spawn.service
 import { AnimationTimelineComponent } from "../animation-timeline/animation-timeline.component";
 import { PropAnimationService } from "./services/prop-animation.service";
 import { SkeletonOverlay } from "./skeleton-overlay";
+import { BoneMatchDialogComponent } from "../bone-match-dialog/bone-match-dialog.component";
+import { loadFbxClip, autoMatchBones, buildPropAnimationFromFbx, normalizeBone, canonicalBone } from "../../../../three/fbx-anim";
+import type { FbxAnimData } from "../../../../three/fbx-anim";
 
 @Component({
   selector: "app-terrain-editor",
   standalone: true,
-  imports: [LoadingOverlayComponent, PreviewDialogComponent, ContextMenuComponent, AnimationTimelineComponent],
+  imports: [LoadingOverlayComponent, PreviewDialogComponent, ContextMenuComponent, AnimationTimelineComponent, BoneMatchDialogComponent],
   templateUrl: "./terrain-editor.component.html",
   styleUrl: "./terrain-editor.component.css",
   providers: [
@@ -73,6 +76,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   fileDrop = output<File>();
   toolChangeRequest = output<EditorTool>();
   viewTabChange = output<"scene" | "prop">();
+  /** Ask the parent to set the active prop tool (e.g. 'animate' after an FBX-anim drop). */
+  requestPropTool = output<string | null>();
 
   fileMenuOpen = signal(false);
   sceneMenuOpen = signal(false);
@@ -233,6 +238,100 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.sceneSvc.exitPropScene();
     // Restore terrain orbit state (prop entry forced it off).
     this.sceneSvc.controls.enabled = this.navMode();
+  }
+
+  // ── FBX animation import ─────────────────────────────────────────────────────
+  readonly boneMatchOpen = signal(false);
+  readonly boneMatchRigBones = signal<string[]>([]);
+  readonly boneMatchClipBones = signal<string[]>([]);
+  readonly boneMatchInitial = signal<Record<string, string>>({});
+  readonly boneMatchClipName = signal("");
+  private pendingFbx: { data: FbxAnimData; defId: string; model: THREE.Group } | null = null;
+
+  /** Drop an FBX (Maximo etc.) on a rigged model in the Prop tab → import its clip. */
+  private async importFbxAnimation(file: File): Promise<void> {
+    const sel = this.selectedPlacedObject();
+    if (!sel?.modelGroup) return;
+    // Ensure the Animate tool is active so the new clip is visible in the timeline.
+    this.requestPropTool.emit("animate");
+
+    const data = await loadFbxClip(file);
+    if (!data) { this.showSaveStatus("No animation in FBX"); return; }
+
+    const rigBones = this.propSvc.collectBones(sel.modelGroup).map((b) => b.name);
+    this.pendingFbx = { data, defId: sel.defId, model: sel.modelGroup };
+
+    // 1) A remembered mapping for this model wins outright.
+    const remembered = this.loadBoneMap(sel.defId);
+    if (remembered) { this.finishFbxImport(remembered); return; }
+
+    // 2) Auto-match (exact names + canonical humanoid mapping across conventions).
+    const auto = autoMatchBones(rigBones, data.boneNames);
+    // Skip the dialog only when the clip's bones line up by NAME (same-rig clip).
+    const rigNorm = new Set(rigBones.map(normalizeBone));
+    const sameRig =
+      auto.size > 0 &&
+      data.boneNames.every((b) => rigNorm.has(normalizeBone(b)) || canonicalBone(b) === null);
+    if (sameRig) {
+      void this.finishFbxImport(Object.fromEntries(auto));
+      return;
+    }
+
+    // 3) Cross-rig: open the dialog PRE-FILLED with the canonical auto-match.
+    this.boneMatchRigBones.set(rigBones);
+    this.boneMatchClipBones.set(data.boneNames);
+    this.boneMatchInitial.set(Object.fromEntries(auto));
+    this.boneMatchClipName.set(data.name);
+    this.boneMatchOpen.set(true);
+  }
+
+  onBoneMatchConfirm(map: Record<string, string>): void {
+    this.boneMatchOpen.set(false);
+    if (this.pendingFbx) this.saveBoneMap(this.pendingFbx.defId, map);
+    void this.finishFbxImport(map);
+  }
+
+  onBoneMatchCancel(): void {
+    this.boneMatchOpen.set(false);
+    this.pendingFbx = null;
+  }
+
+  private async finishFbxImport(rigToFbx: Record<string, string>): Promise<void> {
+    const ctx = this.pendingFbx;
+    this.pendingFbx = null;
+    if (!ctx) return;
+    const anim = buildPropAnimationFromFbx(
+      ctx.data,
+      new Map(Object.entries(rigToFbx)),
+      ctx.model,
+      ctx.defId,
+      ctx.data.name,
+      30,
+      this.propSvc.loadRootYaw(ctx.defId), // default facing remembered for this model
+    );
+    try {
+      await this.propSvc.saveAnimation(anim);
+    } catch (err) {
+      this.showSaveStatus(`Import failed: ${(err as Error).message}`);
+      return;
+    }
+    // Tell the timeline to reload and select the imported clip.
+    this.propSvc.focusClipId.set(anim.id);
+    this.propSvc.clipsVersion.update((v) => v + 1);
+    this.showSaveStatus(`Imported "${anim.name}"`);
+  }
+
+  private boneMapKey(defId: string): string {
+    return `propBoneMap:${defId}`;
+  }
+  private loadBoneMap(defId: string): Record<string, string> | null {
+    try {
+      const raw = localStorage.getItem(this.boneMapKey(defId));
+      return raw ? (JSON.parse(raw) as Record<string, string>) : null;
+    } catch { return null; }
+  }
+  private saveBoneMap(defId: string, map: Record<string, string>): void {
+    try { localStorage.setItem(this.boneMapKey(defId), JSON.stringify(map)); } catch { /* ignore */ }
   }
 
   /** Prop scene: hover-highlight the joint under the cursor. */
@@ -969,10 +1068,16 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     const modelFiles = Array.from(files).filter((f) =>
       supportedExts.includes(f.name.slice(f.name.lastIndexOf(".")).toLowerCase()),
     );
+    if (modelFiles.length === 0) return;
 
-    if (modelFiles.length > 0) {
-      this.fileDrop.emit(modelFiles[0]);
+    const first = modelFiles[0];
+    const isFbx = first.name.toLowerCase().endsWith(".fbx");
+    // On the Prop tab, dropping an FBX onto a rigged model imports its animation.
+    if (isFbx && this.activeViewTab() === "prop" && this.selectedPlacedObject()?.modelGroup) {
+      void this.importFbxAnimation(first);
+      return;
     }
+    this.fileDrop.emit(first);
   }
 
   private readonly gizmoModes: GizmoMode[] = ["translate", "rotate", "scale"];

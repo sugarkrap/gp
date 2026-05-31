@@ -254,8 +254,11 @@ export class TerrainObjectsService {
         placed.modelAnimations = gltf.animations.map((a) => a.name || "unnamed");
       }
 
-      // A prop-tool clip takes precedence, then an external pack, then embedded.
-      if (placed.propAnimationId) {
+      // Fused clips (layered) take precedence, then a single prop clip, then an
+      // external pack, then embedded.
+      if (placed.fusedAnimationIds?.length) {
+        await this.playFusedAnimations(placed, model);
+      } else if (placed.propAnimationId) {
         await this.playPropAnimation(placed, model);
       } else if (placed.animationId) {
         const entry = this.registry.animations().find((a) => a.id === placed.animationId);
@@ -714,6 +717,24 @@ export class TerrainObjectsService {
     placed.mixer.clipAction(clip).reset().setLoop(THREE.LoopRepeat, Infinity).play();
   }
 
+  /**
+   * Play several prop clips at once ("fused"). Each clip only carries tracks for
+   * its own bones, so layering them on one mixer composes (e.g. walk + point).
+   */
+  private async playFusedAnimations(placed: PlacedObject, model: THREE.Group): Promise<void> {
+    const ids = placed.fusedAnimationIds ?? [];
+    if (!ids.length) return;
+    const anims = await Promise.all(ids.map((id) => this.propSvc.getAnimation(id)));
+    const clips = anims.filter((a): a is NonNullable<typeof a> => !!a).map((a) => this.propSvc.toAnimationClip(a));
+    if (!clips.length) return;
+    const mixer = new THREE.AnimationMixer(model);
+    for (const clip of clips) {
+      mixer.clipAction(clip).reset().setLoop(THREE.LoopRepeat, Infinity).play();
+    }
+    placed.mixer = mixer;
+    placed.clips = clips;
+  }
+
   /** Select a saved prop-tool animation as the object's playing animation. */
   async updateSelectedPropAnimation(propAnimationId: string | null): Promise<void> {
     const sel = this.findSelected();
@@ -900,6 +921,7 @@ export class TerrainObjectsService {
       animationId: p.animationId,
       animationClip: p.animationClip,
       propAnimationId: p.propAnimationId,
+      fusedAnimationIds: p.fusedAnimationIds ? [...p.fusedAnimationIds] : undefined,
       modelAnimations: p.modelAnimations,
       scale: { x: p.root.scale.x, y: p.root.scale.y, z: p.root.scale.z },
     };
@@ -1048,6 +1070,7 @@ export class TerrainObjectsService {
       animationId: p.animationId,
       animationClip: p.animationClip,
       propAnimationId: p.propAnimationId,
+      fusedAnimationIds: p.fusedAnimationIds ? [...p.fusedAnimationIds] : undefined,
     };
   }
 
@@ -1083,6 +1106,7 @@ export class TerrainObjectsService {
     spawned.animationId = r.animationId;
     spawned.animationClip = r.animationClip;
     spawned.propAnimationId = r.propAnimationId;
+    spawned.fusedAnimationIds = r.fusedAnimationIds ? [...r.fusedAnimationIds] : undefined;
     spawned.intensity = r.intensity;
     if (spawned.light) spawned.light.intensity = r.intensity;
     spawned.lightRange = r.lightRange;
@@ -1165,6 +1189,7 @@ export class TerrainObjectsService {
       p.animationId = r.animationId;
       p.animationClip = r.animationClip;
       p.propAnimationId = r.propAnimationId;
+      p.fusedAnimationIds = r.fusedAnimationIds ? [...r.fusedAnimationIds] : undefined;
       // Rebuild shadow mesh state
       if (p.shadow && !p.shadowBaked) {
         if (p.shadowMesh) { this.sceneService.scene.remove(p.shadowMesh); p.shadowMesh = undefined; }
