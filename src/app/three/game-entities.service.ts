@@ -8,7 +8,7 @@ import { AssetRegistryService } from "../common/services/asset-registry.service"
 import type { ParsedMapObject, ParsedMapSpawner } from "../common/models/map.model";
 import { IntelligentCubeEntity } from "./entities/intelligent-cube.entity";
 import { StaticEntity } from "./entities/static-entity";
-import { WorldOBB, worldObbsFromCollision } from "./static-bounds";
+import { worldObbsFromCollision, type WorldShape } from "./static-bounds";
 import type { CollisionFile } from "../common/models/bounding-box.model";
 
 /** Minimal contract shared by all entity types. */
@@ -49,16 +49,16 @@ export class GameEntitiesService {
   private _entities: GameEntity[] = [];
   private _entityEntries: EntityEntry[] = [];
   /**
-   * World-space oriented bounding boxes for every spawned static obstacle.
+   * World-space collision shapes for every spawned static obstacle.
    * Built from each model's `.collision.json` — preferring user-edited
    * `boxes[]` when present, otherwise the auto-generated AABB fallback.
    */
-  private _staticBounds: WorldOBB[] = [];
+  private _staticBounds: WorldShape[] = [];
 
   get spawnEntries(): readonly SpawnEntry[] { return this._spawnEntries; }
   get entityEntries(): readonly EntityEntry[] { return this._entityEntries; }
   get entities(): readonly GameEntity[] { return this._entities; }
-  get staticBounds(): readonly WorldOBB[] { return this._staticBounds; }
+  get staticBounds(): readonly WorldShape[] { return this._staticBounds; }
 
   async spawnObjects(objects: ParsedMapObject[]): Promise<void> {
     const texLoader = new THREE.TextureLoader();
@@ -140,14 +140,14 @@ export class GameEntitiesService {
                   }
                 }
 
-                // Load collision bounds → one or more world-space OBBs.
+                // Load collision bounds → world-space shapes.
                 const collisionUrl = encodedUrl.replace(/\.gltf$/, ".collision.json");
                 fetch(collisionUrl)
                   .then((r) => r.ok ? r.json() as Promise<CollisionFile> : null)
                   .then((data) => {
                     root.updateWorldMatrix(true, false);
-                    for (const obb of worldObbsFromCollision(data, root.matrixWorld)) {
-                      this._staticBounds.push(obb);
+                    for (const shape of worldObbsFromCollision(data, root.matrixWorld)) {
+                      this._staticBounds.push(shape);
                     }
                   })
                   .catch(() => { /* no collision file — skip */ });

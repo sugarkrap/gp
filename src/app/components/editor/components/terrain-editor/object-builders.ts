@@ -60,18 +60,26 @@ export function buildShadowMesh(p: PlacedObject): THREE.Mesh {
   return mesh;
 }
 
-/** Position/scale a world-space blob shadow under its source object. */
-export function updateShadowTransform(p: PlacedObject): void {
+/** Position/scale a world-space blob shadow under its source object.
+ *  `getTerrainHeight` is optional; when provided the shadow is lifted to sit
+ *  on the terrain surface rather than clipping beneath it.
+ */
+export function updateShadowTransform(
+  p: PlacedObject,
+  getTerrainHeight?: (x: number, z: number) => number,
+): void {
   if (!p.shadowMesh) return;
   const dist = p.shadowDistance;
   const rad = (p.shadowDirection * Math.PI) / 180;
   const worldPos = new THREE.Vector3();
   p.root.getWorldPosition(worldPos);
-  p.shadowMesh.position.set(
-    worldPos.x - Math.sin(rad) * dist * 0.3,
-    worldPos.y + 0.02,
-    worldPos.z - Math.cos(rad) * dist * 0.3,
-  );
+
+  const shadowX = worldPos.x - Math.sin(rad) * dist * 0.3;
+  const shadowZ = worldPos.z - Math.cos(rad) * dist * 0.3;
+  const terrainY = getTerrainHeight ? getTerrainHeight(shadowX, shadowZ) : worldPos.y;
+  // Keep shadow slightly above terrain so it never z-fights or clips below.
+  p.shadowMesh.position.set(shadowX, Math.max(worldPos.y + 0.02, terrainY + 0.02), shadowZ);
+
   const baseSize = p.modelSize ? Math.max(p.modelSize.x, p.modelSize.z) : 1;
   const scaleX = p.modelSize ? baseSize * dist * 0.5 : dist * 0.8;
   const scaleY = p.modelSize ? baseSize * dist * 0.75 : dist * 1.2;

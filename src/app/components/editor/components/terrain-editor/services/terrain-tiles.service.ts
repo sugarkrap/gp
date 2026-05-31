@@ -95,6 +95,44 @@ export class TerrainTilesService {
     );
   }
 
+  /**
+   * Sample terrain height at an arbitrary world (x, z).
+   * Returns 0 when outside the loaded tile grid.
+   */
+  getTerrainHeight(x: number, z: number): number {
+    const half = this.SIZE / 2;
+    const col = Math.floor((x + half) / this.SIZE);
+    const row = Math.floor((z + half) / this.SIZE);
+    const tile = this.tiles.get(this.tileKey(col, row));
+    if (!tile) return 0;
+
+    const pos = tile.mesh.geometry.attributes["position"] as THREE.BufferAttribute;
+    const segs = this.currentSegments;
+    const step = this.SIZE / segs;
+
+    // Local coords within the tile (plane is centred at origin).
+    const lx = x - col * this.SIZE;
+    const lz = z - row * this.SIZE;
+
+    // Grid coordinate in [0, segs].
+    const gx = (lx + half) / step;
+    const gz = (lz + half) / step;
+
+    const ix = Math.max(0, Math.min(segs - 1, Math.floor(gx)));
+    const iz = Math.max(0, Math.min(segs - 1, Math.floor(gz)));
+    const fx = Math.max(0, Math.min(1, gx - ix));
+    const fz = Math.max(0, Math.min(1, gz - iz));
+
+    const stride = segs + 1;
+    const h00 = pos.getY(iz * stride + ix);
+    const h10 = pos.getY(iz * stride + ix + 1);
+    const h01 = pos.getY((iz + 1) * stride + ix);
+    const h11 = pos.getY((iz + 1) * stride + ix + 1);
+
+    return (h00 * (1 - fx) + h10 * fx) * (1 - fz) +
+           (h01 * (1 - fx) + h11 * fx) * fz;
+  }
+
   buildTileGrid(minCol: number, maxCol: number, minRow: number, maxRow: number): void {
     this.disposeEdgeArrows();
     for (const tile of this.allTiles()) this.disposeTile(tile);

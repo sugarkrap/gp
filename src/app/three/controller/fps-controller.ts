@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { WorldOBB } from "../static-bounds";
+import type { WorldShape } from "../static-bounds";
 
 export interface FpsOptions {
   /** Walk speed in m/s. Default: 5 */
@@ -135,7 +135,7 @@ export class FpsController {
   update(
     delta: number,
     getFloorHeight: (x: number, z: number) => number,
-    obstacles: readonly WorldOBB[] = [],
+    obstacles: readonly WorldShape[] = [],
   ): void {
     // ── Mouse look ──────────────────────────────────────────────────────────
     if (this._locked && !this.frozen) {
@@ -228,15 +228,19 @@ export class FpsController {
   private static readonly _tmpHead = new THREE.Vector3();
   private static readonly _tmpPush = new THREE.Vector3();
   private static readonly _tmpPushDir = new THREE.Vector3();
+  private static readonly _tmpP0 = new THREE.Vector3();
+  private static readonly _tmpP1 = new THREE.Vector3();
+  private static readonly _tmpClosest = new THREE.Vector3();
+  private static readonly _tmpAB = new THREE.Vector3();
 
   /**
-   * Resolve the player against each OBB by projecting into OBB-local space:
-   * a Minkowski-expanded box test on the OBB's local XZ plane, plus a
-   * vertical-overlap test along the OBB's local +Y axis (so upright boxes —
-   * the common case — behave exactly like the previous AABB code path). The
-   * push-out is computed in local space and rotated back to world.
+   * Resolve the player against each shape (OBB or capsule).
+   *
+   * OBBs: project into OBB-local space, Minkowski-expanded box test on local XZ,
+   * vertical-overlap on local +Y. Capsules: closest-point-on-segment test in
+   * world space with conservative vertical overlap.
    */
-  private resolveObstacles(obstacles: readonly WorldOBB[]): void {
+  private resolveObstacles(obstacles: readonly WorldShape[]): void {
     const r = 0.3; // player horizontal radius
     const feetY = this.position.y - this._currentEyeHeight;
     const headY = this.position.y + 0.2;
@@ -248,15 +252,20 @@ export class FpsController {
     const pushLocal = FpsController._tmpPush;
     const pushDir = FpsController._tmpPushDir;
 
-    for (const obb of obstacles) {
+    for (const obs of obstacles) {
+      if (obs.kind === "capsule") {
+        this.resolveCapsule(obs, r, feetY, headY);
+        continue;
+      }
+
+      // ── OBB path ───────────────────────────────────────────────────────────
+      const obb = obs;
       const hx = obb.halfExtents.x;
       const hy = obb.halfExtents.y;
       const hz = obb.halfExtents.z;
 
-      // Local-Y span the player's feet/head project onto. For an upright box,
-      // localUp = world +Y and this reduces to (feetY-cy, headY-cy)/hy.
       const e = obb.basis.elements;
-      localUp.set(e[3], e[4], e[5]); // column 1 = local +Y in world coords
+      localUp.set(e[3], e[4], e[5]);
       feet.set(this.position.x, feetY, this.position.z).sub(obb.center);
       head.set(this.position.x, headY, this.position.z).sub(obb.center);
       const lFeetY = feet.dot(localUp);
@@ -265,7 +274,6 @@ export class FpsController {
       const lMaxY = Math.max(lFeetY, lHeadY);
       if (lMaxY <= -hy || lMinY >= hy) continue;
 
-      // Project the player centre into OBB-local space and test on local XZ.
       obb.worldToLocal(this.position, local);
 
       const exMinX = -hx - r;
@@ -288,18 +296,68 @@ export class FpsController {
       else if (minD === dBack)  pushLocal.z = -dBack;
       else                       pushLocal.z =  dFront;
 
-      // Local push direction → world; nudge position out, zero velocity along it.
       obb.localDirToWorld(pushLocal, pushDir);
       this.position.add(pushDir);
 
       const lenSq = pushDir.lengthSq();
       if (lenSq > 1e-8) {
         const inv = 1 / Math.sqrt(lenSq);
-        pushDir.multiplyScalar(inv); // now a unit world-space normal
+        pushDir.multiplyScalar(inv);
         const vAlong = this.velocity.dot(pushDir);
         if (vAlong < 0) this.velocity.addScaledVector(pushDir, -vAlong);
       }
     }
+  }
+
+  private resolveCapsule(
+    cap: import("../static-bounds").WorldCapsule,
+    r: number,
+    feetY: number,
+    headY: number,
+  ): void {
+    const p0 = FpsController._tmpP0.copy(cap.p0);
+    const p1 = FpsController._tmpP1.copy(cap.p1);
+    const closest = FpsController._tmpClosest;
+    const ab = FpsController._tmpAB.subVectors(p1, p0);
+
+    // Conservative vertical-overlap test.
+    const capMinY = Math.min(p0.y, p1.y) - cap.radius;
+    const capMaxY = Math.max(p0.y, p1.y) + cap.radius;
+    if (headY <= capMinY || feetY >= capMaxY) return;
+
+    // Closest point on segment to player centre.
+    const pos = this.position;
+    const abLenSq = ab.lengthSq();
+    let t = 0;
+    if (abLenSq > 1e-12) {
+      const ap = FpsController._tmpLocal.subVectors(pos, p0);
+      t = Math.max(0, Math.min(1, ap.dot(ab) / abLenSq));
+    }
+    closest.copy(p0).addScaledVector(ab, t);
+
+    const dx = pos.x - closest.x;
+    const dy = pos.y - closest.y;
+    const dz = pos.z - closest.z;
+    const minDist = cap.radius + r;
+
+    // Full 3D distance check (capsule is a true 3D shape).
+    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (dist >= minDist) return;
+
+    const pushDir = FpsController._tmpPushDir;
+    if (dist < 1e-8) {
+      // Player is exactly on the capsule axis — push out sideways.
+      pushDir.set(ab.y, -ab.x, 0).normalize();
+    } else {
+      pushDir.set(dx / dist, dy / dist, dz / dist);
+    }
+
+    const penetration = minDist - dist;
+    this.position.addScaledVector(pushDir, penetration);
+
+    // Zero velocity along push direction.
+    const vAlong = this.velocity.dot(pushDir);
+    if (vAlong < 0) this.velocity.addScaledVector(pushDir, -vAlong);
   }
 
   /** Remove all event listeners and release pointer lock. */

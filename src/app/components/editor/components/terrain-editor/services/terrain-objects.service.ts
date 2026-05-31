@@ -16,7 +16,9 @@ import {
 } from "../../../../../common/models/game-object.model";
 import type { PlacedObject } from "../terrain.types";
 import type { GizmoMode } from "../terrain.types";
-import { buildRimLight, buildShadowMesh, updateShadowTransform } from "../object-builders";
+import { buildRimLight, buildShadowMesh, updateShadowTransform as applyShadowTransform } from "../object-builders";
+import type { BoundingShape, CollisionFile } from "../../../../../common/models/bounding-box.model";
+import { isCapsule } from "../../../../../common/models/bounding-box.model";
 
 @Injectable()
 export class TerrainObjectsService {
@@ -92,7 +94,7 @@ export class TerrainObjectsService {
           if (p.shadowAutoDirection && p.shadowLightId) {
             this.recalcShadowDirectionFromLight(p);
           }
-          updateShadowTransform(p);
+          this.updateShadowTransform(p);
         }
       }
       // If a light moved, recalc shadows of objects that use it
@@ -100,12 +102,71 @@ export class TerrainObjectsService {
         for (const p of this.placed) {
           if (p.shadowAutoDirection && p.shadowLightId === sel.id && p.shadowMesh) {
             this.recalcShadowDirectionFromLight(p);
-            updateShadowTransform(p);
+            this.updateShadowTransform(p);
           }
         }
       }
       this.refreshPlacedList();
     });
+  }
+
+  /** Wrapper that feeds terrain height so shadows don't clip below ground. */
+  private updateShadowTransform(p: import("../terrain.types").PlacedObject): void {
+    applyShadowTransform(p, (x, z) => this.tilesService.getTerrainHeight(x, z));
+  }
+
+  /** Build local-space collision-shape meshes from authored data and attach them to the object's root. */
+  private buildCollisionShapeMeshes(shapes: BoundingShape[], parent: THREE.Group): THREE.Mesh[] {
+    const unitCube = new THREE.BoxGeometry(1, 1, 1);
+    const unitCapsule = new THREE.CapsuleGeometry(1, 1, 4, 8);
+    const out: THREE.Mesh[] = [];
+
+    for (const s of shapes) {
+      const geo = isCapsule(s) ? unitCapsule : unitCube;
+      // Fill is transparent (opacity 0) so it’s pickable but invisible.
+      const fillMat = new THREE.MeshBasicMaterial({
+        color: 0x4aa3ff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(geo, fillMat);
+      mesh.renderOrder = 998;
+      mesh.position.set(s.center[0], s.center[1], s.center[2]);
+      mesh.quaternion.set(s.quaternion[0], s.quaternion[1], s.quaternion[2], s.quaternion[3]);
+
+      if (isCapsule(s)) {
+        const r = Math.max(0.001, s.radius);
+        const h = Math.max(0, s.height);
+        mesh.scale.set(r, (h + 2 * r) / 3, r);
+      } else {
+        mesh.scale.set(
+          Math.max(0.001, s.halfExtents[0] * 2),
+          Math.max(0.001, s.halfExtents[1] * 2),
+          Math.max(0.001, s.halfExtents[2] * 2),
+        );
+      }
+
+      // Wireframe edges — hidden by default, shown when the object is selected.
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geo),
+        new THREE.LineBasicMaterial({
+          color: 0x4aa3ff,
+          transparent: true,
+          opacity: 0.6,
+          depthTest: false,
+          visible: false,
+        }),
+      );
+      edges.renderOrder = 999;
+      edges.name = "collision-edges";
+      mesh.add(edges);
+
+      parent.add(mesh);
+      out.push(mesh);
+    }
+    return out;
   }
 
   // ─── Spawning ─────────────────────────────────────────────────────────────────
@@ -296,8 +357,19 @@ export class TerrainObjectsService {
         this.sceneService.scene.remove(placed.shadowMesh);
         placed.shadowMesh = buildShadowMesh(placed);
         this.sceneService.scene.add(placed.shadowMesh);
-        updateShadowTransform(placed);
+        this.updateShadowTransform(placed);
       }
+
+      // Load custom collision shapes (boxes/capsules) if the model has a `.collision.json`.
+      const collisionUrl = encodedUrl.replace(/\.gltf$/, ".collision.json");
+      fetch(collisionUrl)
+        .then((r) => (r.ok ? (r.json() as Promise<CollisionFile>) : null))
+        .then((data) => {
+          if (data?.boxes?.length) {
+            placed.collisionShapes = this.buildCollisionShapeMeshes(data.boxes, placed.root);
+          }
+        })
+        .catch(() => { /* no collision file — ignore */ });
 
       this.refreshPlacedList();
     } catch (err) {
@@ -365,10 +437,13 @@ export class TerrainObjectsService {
   tryPickPlaced(e: MouseEvent): boolean {
     this.sceneService.setMouse(e);
     this.sceneService.raycaster.setFromCamera(this.sceneService.mouse, this.sceneService.camera);
-    const pickers = this.placed.map((p) => p.picker);
-    const hits = this.sceneService.raycaster.intersectObjects(pickers, false);
+    const targets = this.placed.flatMap((p) => p.collisionShapes?.length ? p.collisionShapes : [p.picker]);
+    const hits = this.sceneService.raycaster.intersectObjects(targets, false);
     if (!hits.length) return false;
-    const found = this.placed.find((p) => p.picker === hits[0].object);
+    const found = this.placed.find((p) => {
+      if (p.collisionShapes?.length) return p.collisionShapes.includes(hits[0].object as THREE.Mesh);
+      return p.picker === hits[0].object;
+    });
     if (found) { this.selectObject(found.id); return true; }
     return false;
   }
@@ -376,10 +451,13 @@ export class TerrainObjectsService {
   tryTogglePickPlaced(e: MouseEvent): boolean {
     this.sceneService.setMouse(e);
     this.sceneService.raycaster.setFromCamera(this.sceneService.mouse, this.sceneService.camera);
-    const pickers = this.placed.map((p) => p.picker);
-    const hits = this.sceneService.raycaster.intersectObjects(pickers, false);
+    const targets = this.placed.flatMap((p) => p.collisionShapes?.length ? p.collisionShapes : [p.picker]);
+    const hits = this.sceneService.raycaster.intersectObjects(targets, false);
     if (!hits.length) return false;
-    const found = this.placed.find((p) => p.picker === hits[0].object);
+    const found = this.placed.find((p) => {
+      if (p.collisionShapes?.length) return p.collisionShapes.includes(hits[0].object as THREE.Mesh);
+      return p.picker === hits[0].object;
+    });
     if (found) { this.toggleSelectObject(found.id); return true; }
     return false;
   }
@@ -388,9 +466,13 @@ export class TerrainObjectsService {
   pickPlacedAt(e: MouseEvent): { id: string; name: string } | null {
     this.sceneService.setMouse(e);
     this.sceneService.raycaster.setFromCamera(this.sceneService.mouse, this.sceneService.camera);
-    const hits = this.sceneService.raycaster.intersectObjects(this.placed.map((p) => p.picker), false);
+    const targets = this.placed.flatMap((p) => p.collisionShapes?.length ? p.collisionShapes : [p.picker]);
+    const hits = this.sceneService.raycaster.intersectObjects(targets, false);
     if (!hits.length) return null;
-    const found = this.placed.find((p) => p.picker === hits[0].object);
+    const found = this.placed.find((p) => {
+      if (p.collisionShapes?.length) return p.collisionShapes.includes(hits[0].object as THREE.Mesh);
+      return p.picker === hits[0].object;
+    });
     return found ? { id: found.id, name: found.name } : null;
   }
 
@@ -453,7 +535,21 @@ export class TerrainObjectsService {
       h.geometry.dispose();
     }
     this.selectionHelpers = [];
-    for (const id of this.selectedIds()) {
+
+    // Show/hide collision-shape wireframes based on selection.
+    const selectedSet = this.selectedIds();
+    for (const p of this.placed) {
+      if (!p.collisionShapes) continue;
+      const isSelected = selectedSet.has(p.id);
+      for (const mesh of p.collisionShapes) {
+        const edges = mesh.getObjectByName("collision-edges") as THREE.LineSegments | undefined;
+        if (edges) {
+          (edges.material as THREE.LineBasicMaterial).visible = isSelected;
+        }
+      }
+    }
+
+    for (const id of selectedSet) {
       const sel = this.placed.find((p) => p.id === id);
       if (!sel) continue;
       const helper = new THREE.BoxHelper(sel.root, 0x63b3ed);
@@ -470,7 +566,7 @@ export class TerrainObjectsService {
     if (!sel) return;
     sel.root.position[axis] = value;
     for (const h of this.selectionHelpers) h.update();
-    if (sel.shadowMesh) updateShadowTransform(sel);
+    if (sel.shadowMesh) this.updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -488,7 +584,7 @@ export class TerrainObjectsService {
     const sel = this.findSelected();
     if (!sel) return;
     sel.root.scale[axis] = value;
-    if (sel.shadowMesh) updateShadowTransform(sel);
+    if (sel.shadowMesh) this.updateShadowTransform(sel);
     for (const h of this.selectionHelpers) h.update();
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
@@ -628,7 +724,7 @@ export class TerrainObjectsService {
     if (enabled && !sel.shadowBaked) {
       if (!sel.shadowMesh) sel.shadowMesh = buildShadowMesh(sel);
       this.sceneService.scene.add(sel.shadowMesh);
-      updateShadowTransform(sel);
+      this.updateShadowTransform(sel);
     } else if (!enabled && sel.shadowMesh) {
       this.sceneService.scene.remove(sel.shadowMesh);
     }
@@ -651,7 +747,7 @@ export class TerrainObjectsService {
     const sel = this.findSelected();
     if (!sel) return;
     sel.shadowDirection = deg;
-    if (sel.shadowMesh) updateShadowTransform(sel);
+    if (sel.shadowMesh) this.updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -671,7 +767,7 @@ export class TerrainObjectsService {
     const sel = this.findSelected();
     if (!sel) return;
     sel.shadowDistance = value;
-    if (sel.shadowMesh) updateShadowTransform(sel);
+    if (sel.shadowMesh) this.updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -684,7 +780,7 @@ export class TerrainObjectsService {
       this.sceneService.scene.remove(sel.shadowMesh);
       sel.shadowMesh = buildShadowMesh(sel);
       this.sceneService.scene.add(sel.shadowMesh);
-      updateShadowTransform(sel);
+      this.updateShadowTransform(sel);
     }
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
@@ -798,7 +894,7 @@ export class TerrainObjectsService {
     } else if (!baked && sel.shadow && !sel.shadowMesh) {
       sel.shadowMesh = buildShadowMesh(sel);
       this.sceneService.scene.add(sel.shadowMesh);
-      updateShadowTransform(sel);
+      this.updateShadowTransform(sel);
     }
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
@@ -811,7 +907,7 @@ export class TerrainObjectsService {
     if (enabled && sel.shadowLightId) {
       this.recalcShadowDirectionFromLight(sel);
     }
-    if (sel.shadowMesh) updateShadowTransform(sel);
+    if (sel.shadowMesh) this.updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -823,7 +919,7 @@ export class TerrainObjectsService {
     if (sel.shadowAutoDirection && id) {
       this.recalcShadowDirectionFromLight(sel);
     }
-    if (sel.shadowMesh) updateShadowTransform(sel);
+    if (sel.shadowMesh) this.updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -941,6 +1037,20 @@ export class TerrainObjectsService {
       (p.shadowMesh.material as THREE.Material).dispose();
       p.shadowMesh = undefined;
     }
+    // Dispose collision-shape meshes explicitly so their edge geometries
+    // (which are children) get cleaned up before the root traverse.
+    if (p.collisionShapes) {
+      for (const mesh of p.collisionShapes) {
+        (mesh.material as THREE.Material).dispose();
+        for (const child of mesh.children) {
+          if ((child as THREE.LineSegments).isLine) {
+            (child as THREE.LineSegments).geometry.dispose();
+            ((child as THREE.LineSegments).material as THREE.Material).dispose();
+          }
+        }
+      }
+      p.collisionShapes = undefined;
+    }
     p.root.traverse((obj) => {
       if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
       const mat = (obj as THREE.Mesh).material;
@@ -1043,7 +1153,7 @@ export class TerrainObjectsService {
     if (spawned.shadow && !spawned.shadowBaked) {
       spawned.shadowMesh = buildShadowMesh(spawned);
       this.sceneService.scene.add(spawned.shadowMesh);
-      updateShadowTransform(spawned);
+      this.updateShadowTransform(spawned);
     }
     spawned.rimLight = r.rimLight;
     spawned.rimColor = r.rimColor;
@@ -1122,7 +1232,7 @@ export class TerrainObjectsService {
         if (p.shadowMesh) { this.sceneService.scene.remove(p.shadowMesh); p.shadowMesh = undefined; }
         p.shadowMesh = buildShadowMesh(p);
         this.sceneService.scene.add(p.shadowMesh);
-        updateShadowTransform(p);
+        this.updateShadowTransform(p);
       } else if (p.shadowMesh) {
         this.sceneService.scene.remove(p.shadowMesh);
         p.shadowMesh = undefined;
@@ -1162,7 +1272,7 @@ export class TerrainObjectsService {
     // Safety-net: keep world-space shadows synced to their source objects
     for (const p of this.placed) {
       if (p.shadowMesh) {
-        updateShadowTransform(p);
+        this.updateShadowTransform(p);
       }
     }
   }

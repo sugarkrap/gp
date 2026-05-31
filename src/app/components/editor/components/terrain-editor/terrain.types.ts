@@ -66,6 +66,8 @@ export interface PlacedObject {
   hasRig?: boolean;
   /** The actual glTF scene group loaded from the model file. */
   modelGroup?: THREE.Group;
+  /** Custom collision-shape meshes (visible + pickable) when the model has a `.collision.json` with user-edited `boxes`. */
+  collisionShapes?: THREE.Mesh[];
 }
 
 export interface PlacedSpawner {

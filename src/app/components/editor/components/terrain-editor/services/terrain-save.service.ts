@@ -12,6 +12,7 @@ import { TerrainTilesService } from "./terrain-tiles.service";
 import { TerrainObjectsService } from "./terrain-objects.service";
 import { TerrainSpawnersService } from "./terrain-spawners.service";
 import { WaterService } from "../../../../../three/world/water.service";
+import { buildShadowMesh, updateShadowTransform } from "../object-builders";
 import type { PlacedObject } from "../terrain.types";
 
 @Injectable()
@@ -264,9 +265,9 @@ export class TerrainSaveService {
       }
       if (p.shadow && !p.shadowBaked && p.kind === "mesh") {
         if (p.shadowMesh) { p.root.remove(p.shadowMesh); }
-        p.shadowMesh = this.objectsService.buildShadowMesh(p);
+        p.shadowMesh = buildShadowMesh(p);
         p.root.add(p.shadowMesh);
-        this.objectsService.updateShadowTransform(p);
+        updateShadowTransform(p, (x, z) => this.tilesService.getTerrainHeight(x, z));
       }
     }
 

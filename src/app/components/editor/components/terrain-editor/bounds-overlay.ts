@@ -1,14 +1,14 @@
 import * as THREE from "three";
-import type { BoundingBoxData } from "../../../../common/models/bounding-box.model";
+import type { BoundingShape } from "../../../../common/models/bounding-box.model";
+import { isBox, isCapsule } from "../../../../common/models/bounding-box.model";
 
 /**
- * Pickable wireframe-box overlay for the prop scene's Bounding tool.
+ * Pickable wireframe overlay for the prop scene's Bounding tool.
  *
- * Each authored OBB gets one Three.js Mesh (a unit cube scaled to the box's
- * half-extents) so the same mesh is both the visual + the raycast target.
- * Geometry is shared; only material/transform vary per box. Selection and
- * hover are recolours; the actual transform gizmo is attached by the editor
- * to a separate holder Object3D the editor places at the selected box.
+ * Each authored shape gets one Three.js Mesh so the same mesh is both the
+ * visual + the raycast target. Geometry is shared per shape type; only
+ * material/transform vary. Selection and hover are recolours; the actual
+ * transform gizmo is attached by the editor to a separate holder Object3D.
  */
 export class BoundsOverlay {
   readonly group = new THREE.Group();
@@ -16,6 +16,8 @@ export class BoundsOverlay {
   private readonly meshes = new Map<string, THREE.Mesh>();
   /** Shared unit-cube geometry; per-box scale = halfExtents × 2. */
   private static readonly UNIT_CUBE = new THREE.BoxGeometry(1, 1, 1);
+  /** Shared capsule geometry (radius=1, length=1); scale adapts per shape. */
+  private static readonly UNIT_CAPSULE = new THREE.CapsuleGeometry(1, 1, 4, 8);
 
   /** Tunable: tag of edge thickness as a fraction of camera distance. */
   private static readonly LINE_OPACITY = 0.85;
@@ -32,21 +34,29 @@ export class BoundsOverlay {
     this.group.renderOrder = 998;
   }
 
-  /** Sync the overlay's meshes to the supplied list of boxes (creates/removes). */
-  setBoxes(boxes: ReadonlyArray<BoundingBoxData>): void {
+  /** Sync the overlay's meshes to the supplied list of shapes (creates/removes). */
+  setShapes(shapes: ReadonlyArray<BoundingShape>): void {
     const seen = new Set<string>();
-    for (const b of boxes) {
-      seen.add(b.id);
-      let mesh = this.meshes.get(b.id);
+    for (const s of shapes) {
+      seen.add(s.id);
+      let mesh = this.meshes.get(s.id);
+      const kind = isCapsule(s) ? "capsule" : "box";
+      const currentKind = mesh?.userData["kind"] as string | undefined;
+      // If the shape changed type, rebuild the mesh.
+      if (mesh && currentKind !== kind) {
+        this.disposeMesh(mesh);
+        this.group.remove(mesh);
+        mesh = undefined;
+      }
       if (!mesh) {
-        mesh = this.createMesh(b.id);
-        this.meshes.set(b.id, mesh);
+        mesh = this.createMesh(s.id, kind);
+        this.meshes.set(s.id, mesh);
         this.group.add(mesh);
       }
-      this.applyTransform(mesh, b);
-      this.recolor(mesh, b.id);
+      this.applyTransform(mesh, s);
+      this.recolor(mesh, s.id);
     }
-    // Remove meshes whose boxes have been deleted.
+    // Remove meshes whose shapes have been deleted.
     for (const [id, mesh] of [...this.meshes]) {
       if (seen.has(id)) continue;
       this.disposeMesh(mesh);
@@ -54,7 +64,7 @@ export class BoundsOverlay {
     }
   }
 
-  /** Return the box id under the cursor (raycast hit on any box mesh), or null. */
+  /** Return the shape id under the cursor (raycast hit on any mesh), or null. */
   pick(raycaster: THREE.Raycaster): string | null {
     const meshes = [...this.meshes.values()];
     const hit = raycaster.intersectObjects(meshes, false)[0];
@@ -77,10 +87,16 @@ export class BoundsOverlay {
     if (id) this.recolorById(id);
   }
 
-  /** Hide the box for `id` (used while a gizmo holder is owning its transform). */
+  /** Hide the mesh for `id` (used while a gizmo holder is owning its transform). */
   setVisible(id: string, visible: boolean): void {
     const mesh = this.meshes.get(id);
     if (mesh) mesh.visible = visible;
+  }
+
+  /** Update a single shape's mesh transform without rebuilding the whole set. */
+  updateShapeMesh(id: string, shape: BoundingShape): void {
+    const mesh = this.meshes.get(id);
+    if (mesh) this.applyTransform(mesh, shape);
   }
 
   dispose(): void {
@@ -91,8 +107,9 @@ export class BoundsOverlay {
 
   // ── Internals ──────────────────────────────────────────────────────────────
 
-  private createMesh(id: string): THREE.Mesh {
-    // Translucent fill so the box is visible from inside the model too.
+  private createMesh(id: string, kind: "box" | "capsule"): THREE.Mesh {
+    const geo = kind === "capsule" ? BoundsOverlay.UNIT_CAPSULE : BoundsOverlay.UNIT_CUBE;
+    // Translucent fill so the shape is visible from inside the model too.
     const fillMat = new THREE.MeshBasicMaterial({
       color: BoundsOverlay.COLOR_BASE,
       transparent: true,
@@ -100,13 +117,14 @@ export class BoundsOverlay {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const mesh = new THREE.Mesh(BoundsOverlay.UNIT_CUBE, fillMat);
+    const mesh = new THREE.Mesh(geo, fillMat);
     mesh.renderOrder = 999;
     mesh.userData["boxId"] = id;
+    mesh.userData["kind"] = kind;
 
     // Wireframe edges as a child so picking still hits the fill mesh.
     const edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(BoundsOverlay.UNIT_CUBE),
+      new THREE.EdgesGeometry(geo),
       new THREE.LineBasicMaterial({
         color: BoundsOverlay.COLOR_BASE,
         transparent: true,
@@ -132,15 +150,61 @@ export class BoundsOverlay {
     }
   }
 
-  private applyTransform(mesh: THREE.Mesh, b: BoundingBoxData): void {
-    mesh.position.set(b.center[0], b.center[1], b.center[2]);
-    mesh.quaternion.set(b.quaternion[0], b.quaternion[1], b.quaternion[2], b.quaternion[3]);
-    // Unit cube → scale to full extents (halfExtents × 2 on each axis).
-    mesh.scale.set(
-      Math.max(0.001, b.halfExtents[0] * 2),
-      Math.max(0.001, b.halfExtents[1] * 2),
-      Math.max(0.001, b.halfExtents[2] * 2),
-    );
+  private applyTransform(mesh: THREE.Mesh, s: BoundingShape): void {
+    mesh.position.set(s.center[0], s.center[1], s.center[2]);
+    mesh.quaternion.set(s.quaternion[0], s.quaternion[1], s.quaternion[2], s.quaternion[3]);
+    if (isCapsule(s)) {
+      // CapsuleGeometry: radius, length. The geometry's axis is Y.
+      // We want the total tip-to-tip length = height + 2*radius.
+      // CapsuleGeometry(radius, length) where length is the cylindrical part.
+      // So length = height, and we scale by radius on X/Z and height on Y.
+      // Actually, CapsuleGeometry takes (radius, length) where length is the
+      // distance between the cap centers (cylinder length). So:
+      //   scale.x = radius, scale.y = height/2 + radius, scale.z = radius
+      // Wait no. The default CapsuleGeometry has radius 1 and length 1.
+      // The total height of the default geometry is length + 2*radius = 3.
+      // If we set scale.x = radius, scale.y = (height + 2*radius) / 3, scale.z = radius
+      // then the rendered capsule would have the right dimensions.
+      // But that's confusing. Let me reconsider.
+      //
+      // Actually, a simpler approach: we can just scale the unit capsule
+      // (radius=1, length=1) so that:
+      //   rendered_radius = scale.x = scale.z = s.radius
+      //   rendered_length = scale.y * 1 + 2 * s.radius? No.
+      //
+      // CapsuleGeometry is: cylinder of height `length` capped by hemispheres of `radius`.
+      // Total height = length + 2*radius.
+      // We store `height` as the distance between cap centers (cylinder length).
+      // So: scale.x = s.radius, scale.z = s.radius, and scale.y = s.height / 1 (since default length=1) + 2*s.radius / ???
+      //
+      // Hmm, the default geometry has radius=1 and length=1. If we scale it uniformly
+      // by `s.radius`, we get radius=s.radius and length=s.radius. But we want
+      // length = s.height. So:
+      //   scale.x = s.radius
+      //   scale.z = s.radius
+      //   scale.y = (s.height + 2*s.radius) / (1 + 2*1) = (s.height + 2*s.radius) / 3
+      //
+      // Wait, that's if we want the total tip-to-tip height. But actually the
+      // geometry's Y-scale directly scales the entire geometry including caps.
+      // So if default total height is 3 (length=1 + 2*radius=2), and we want
+      // total height = s.height + 2*s.radius, then:
+      //   scale.y = (s.height + 2*s.radius) / 3
+      //   scale.x = scale.z = s.radius / 1 = s.radius
+      //
+      // Yes, that works. The default geometry has radius 1, so X/Z scale by s.radius
+      // gives rendered radius = s.radius. The default total Y extent is 3, so
+      // scaling Y by (s.height + 2*s.radius)/3 gives total Y extent = s.height + 2*s.radius.
+      const r = Math.max(0.001, s.radius);
+      const h = Math.max(0, s.height);
+      mesh.scale.set(r, (h + 2 * r) / 3, r);
+    } else {
+      // Unit cube → scale to full extents (halfExtents × 2 on each axis).
+      mesh.scale.set(
+        Math.max(0.001, s.halfExtents[0] * 2),
+        Math.max(0.001, s.halfExtents[1] * 2),
+        Math.max(0.001, s.halfExtents[2] * 2),
+      );
+    }
   }
 
   private recolorById(id: string): void {

@@ -195,19 +195,20 @@
         </div>
       }
       @if (propActiveTool() === 'bounding') {
-        <p class="section-label">Box Gizmo</p>
+        <p class="section-label">Shape Gizmo</p>
         <div class="section">
           <app-gizmo-selector
             [mode]="boundsSvc.gizmoMode()"
             (modeChange)="boundsSvc.gizmoMode.set($event)"
           />
         </div>
-        <p class="section-label">Boxes</p>
+        <p class="section-label">Shapes</p>
         <div class="section">
-          <button class="tool-btn" title="Add bounding box" (click)="boundsSvc.addBox()">+ Add</button>
+          <button class="tool-btn" title="Add bounding box" (click)="boundsSvc.addBox()">+ Box</button>
+          <button class="tool-btn" title="Add capsule" (click)="boundsSvc.addCapsule()">+ Pill</button>
           <button
             class="tool-btn"
-            title="Delete selected box"
+            title="Delete selected shape"
             [disabled]="!boundsSvc.selected()"
             (click)="boundsSvc.deleteSelected()"
           >🗑</button>
@@ -215,8 +216,8 @@
         @if (boundsSvc.saveStatus(); as status) {
           <p class="hint">{{ status }}</p>
         }
-        @if (boundsSvc.boxes().length === 0) {
-          <p class="hint">No boxes yet — click + Add to create one.</p>
+        @if (boundsSvc.shapes().length === 0) {
+          <p class="hint">No shapes yet — click + Box or + Pill to create one.</p>
         }
       }
     }

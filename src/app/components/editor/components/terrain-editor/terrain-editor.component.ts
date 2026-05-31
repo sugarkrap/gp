@@ -219,10 +219,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       else this.activateSkeletonOverlay();
     });
 
-    // Bounding overlay: keep meshes in sync with the service's boxes list.
+    // Bounding overlay: keep meshes in sync with the service's shapes list.
     effect(() => {
-      const boxes = this.boundsSvc.boxes();
-      this.boundsOverlay?.setBoxes(boxes);
+      const shapes = this.boundsSvc.shapes();
+      this.boundsOverlay?.setShapes(shapes);
       // If the gizmo is attached and the selected box's underlying data
       // changed externally (delete, server reload), refresh the holder pose.
       this.syncBoundsHolderToSelection();
@@ -260,9 +260,19 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private propModelRef: THREE.Group | null = null;
   private readonly onPropGizmoDrag = (e: { value: boolean }): void => {
     // On drag end, write the bone's new pose as a keyframe at the playhead.
-    if (e.value) return;
+    if (e.value) {
+      if (this.propActiveTool() === "bounding") {
+        // Hide the overlay mesh while the gizmo owns the transform.
+        const sel = this.boundsSvc.selected();
+        if (sel) this.boundsOverlay?.setVisible(sel.id, false);
+      }
+      return;
+    }
     if (this.propActiveTool() === "bounding") {
-      // Bounding tool: commit the holder's pose back to the selected box.
+      // Bounding tool: commit the holder's pose back to the selected shape
+      // and reveal the overlay mesh again.
+      const sel = this.boundsSvc.selected();
+      if (sel) this.boundsOverlay?.setVisible(sel.id, true);
       this.commitBoundsHolderToBox();
       return;
     }
@@ -272,18 +282,26 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     }
   };
 
+  private readonly onPropGizmoChange = (): void => {
+    if (this.propActiveTool() === "bounding") {
+      this.updateBoundsOverlayFromHolder();
+    }
+  };
+
   private enterProp(model: THREE.Group): void {
     if (this.propModelRef === model) return; // already isolating this model
     this.exitProp(); // switch models cleanly if a different one was active
     this.propModelRef = model;
     this.sceneSvc.enterPropScene(model);
     this.sceneSvc.propTransform?.addEventListener("dragging-changed", this.onPropGizmoDrag);
+    this.sceneSvc.propTransform?.addEventListener("objectChange", this.onPropGizmoChange);
     // The tool effect (`propActiveTool`) decides which overlay to mount.
   }
 
   private exitProp(): void {
     if (!this.propModelRef && !this.sceneSvc.propActive) return;
     this.sceneSvc.propTransform?.removeEventListener("dragging-changed", this.onPropGizmoDrag);
+    this.sceneSvc.propTransform?.removeEventListener("objectChange", this.onPropGizmoChange);
     this.tearDownOverlays();
     this.propModelRef = null;
     this.propSvc.selectedBone.set(null);
@@ -327,7 +345,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (sel?.defId && this.boundsSvc.defId() !== sel.defId) {
       void this.boundsSvc.load(sel.defId);
     } else {
-      this.boundsOverlay.setBoxes(this.boundsSvc.boxes());
+      this.boundsOverlay.setShapes(this.boundsSvc.shapes());
     }
     this.sceneSvc.propTransform?.setMode(this.boundsSvc.gizmoMode());
     this.syncBoundsHolderToSelection();
@@ -356,7 +374,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tearDownBoundsOverlay();
   }
 
-  /** Position/orient the holder at the selected OBB; attach the gizmo to it. */
+  /** Position/orient the holder at the selected shape; attach the gizmo to it. */
   private syncBoundsHolderToSelection(): void {
     if (!this.boundsOverlay || !this.boundsHolder) return;
     const sel = this.boundsSvc.selected();
@@ -370,22 +388,66 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.boundsHolder.quaternion.set(
       sel.quaternion[0], sel.quaternion[1], sel.quaternion[2], sel.quaternion[3],
     );
-    // Scale carries the half-extents so the Scale gizmo edits size directly.
-    this.boundsHolder.scale.set(
-      Math.max(0.001, sel.halfExtents[0]),
-      Math.max(0.001, sel.halfExtents[1]),
-      Math.max(0.001, sel.halfExtents[2]),
-    );
+    if (sel.type === "capsule") {
+      // Capsule scale semantics: x = radius, y = half-height, z = radius (mirrors x).
+      this.boundsHolder.scale.set(
+        Math.max(0.001, sel.radius),
+        Math.max(0.001, sel.height * 0.5),
+        Math.max(0.001, sel.radius),
+      );
+    } else {
+      // Box scale carries the half-extents so the Scale gizmo edits size directly.
+      this.boundsHolder.scale.set(
+        Math.max(0.001, sel.halfExtents[0]),
+        Math.max(0.001, sel.halfExtents[1]),
+        Math.max(0.001, sel.halfExtents[2]),
+      );
+    }
     tc.attach(this.boundsHolder);
     tc.getHelper().visible = true;
   }
 
-  /** Write the gizmo holder's pose back into the selected box's data. */
+  /** Write the gizmo holder's pose back into the selected shape's data. */
   private commitBoundsHolderToBox(): void {
     const sel = this.boundsSvc.selected();
     const holder = this.boundsHolder;
     if (!sel || !holder) return;
-    this.boundsSvc.setBoxFromObject(sel.id, holder);
+    this.boundsSvc.setShapeFromObject(sel.id, holder);
+  }
+
+  /** Live-update the overlay mesh from the gizmo holder (used during drag). */
+  private updateBoundsOverlayFromHolder(): void {
+    const sel = this.boundsSvc.selected();
+    const holder = this.boundsHolder;
+    if (!sel || !holder || !this.boundsOverlay) return;
+
+    const center: [number, number, number] = [holder.position.x, holder.position.y, holder.position.z];
+    const quaternion: [number, number, number, number] = [
+      holder.quaternion.x, holder.quaternion.y, holder.quaternion.z, holder.quaternion.w,
+    ];
+
+    if (sel.type === "capsule") {
+      const shape: import("../../../../common/models/bounding-box.model").BoundingCapsuleData = {
+        ...sel,
+        center,
+        quaternion,
+        radius: Math.max(0.01, Math.abs(holder.scale.x)),
+        height: Math.max(0.01, Math.abs(holder.scale.y)) * 2,
+      };
+      this.boundsOverlay.updateShapeMesh(sel.id, shape);
+    } else {
+      const shape: import("../../../../common/models/bounding-box.model").BoundingBoxData = {
+        ...sel,
+        center,
+        quaternion,
+        halfExtents: [
+          Math.max(0.01, Math.abs(holder.scale.x)),
+          Math.max(0.01, Math.abs(holder.scale.y)),
+          Math.max(0.01, Math.abs(holder.scale.z)),
+        ],
+      };
+      this.boundsOverlay.updateShapeMesh(sel.id, shape);
+    }
   }
 
   // ── FBX animation import ─────────────────────────────────────────────────────
@@ -508,6 +570,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.sceneSvc.raycaster.setFromCamera(this.sceneSvc.mouse, this.sceneSvc.propCamera);
 
     if (this.propActiveTool() === "bounding") {
+      // If the user clicked on the gizmo handle, don't treat it as a deselect.
+      const gizmoHelper = this.sceneSvc.propTransform?.getHelper();
+      if (gizmoHelper) {
+        const gizmoHits = this.sceneSvc.raycaster.intersectObject(gizmoHelper, true);
+        if (gizmoHits.length > 0) return;
+      }
       const id = this.boundsOverlay?.pick(this.sceneSvc.raycaster) ?? null;
       // Click on empty space deselects (matches the timeline's behaviour).
       this.boundsSvc.selectedId.set(id);
@@ -1286,10 +1354,17 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (e.key === "Tab") {
       e.preventDefault();
       if (this.sceneSvc.propActive) {
-        // In the prop scene, Tab cycles the bone gizmo mode.
-        const cur = this.propSvc.boneGizmoMode();
-        const next = this.gizmoModes[(this.gizmoModes.indexOf(cur) + 1) % this.gizmoModes.length];
-        this.propSvc.boneGizmoMode.set(next);
+        if (this.propActiveTool() === "bounding") {
+          // In the bounding tool, Tab cycles the shape gizmo mode.
+          const cur = this.boundsSvc.gizmoMode();
+          const next = this.gizmoModes[(this.gizmoModes.indexOf(cur) + 1) % this.gizmoModes.length];
+          this.boundsSvc.gizmoMode.set(next);
+        } else {
+          // In the prop scene, Tab cycles the bone gizmo mode.
+          const cur = this.propSvc.boneGizmoMode();
+          const next = this.gizmoModes[(this.gizmoModes.indexOf(cur) + 1) % this.gizmoModes.length];
+          this.propSvc.boneGizmoMode.set(next);
+        }
       } else if (this.activeTool() === "sculpt" && this.objectsSvc.selectedIds().size === 0 && !this.spawnersSvc.selectedSpawnerId()) {
         const modes: BrushMode[] = ["raise", "lower", "smooth"];
         const current = this.tilesSvc.brushMode();
