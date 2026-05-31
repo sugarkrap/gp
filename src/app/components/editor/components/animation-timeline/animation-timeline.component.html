@@ -127,6 +127,12 @@
           [value]="selectedFacing()"
           (valueChange)="setFacing($event)"
         />
+        <button
+          class="ctrl-btn export-fbx-btn"
+          [disabled]="exporting() || !activeAnim()"
+          title="Export as Mixamo-compatible FBX"
+          (click)="exportMixamoFbx()"
+        >{{ exporting() ? '…' : '⬇ FBX' }}</button>
       }
       <div class="spacer"></div>
       <label class="dur-label">Duration</label>

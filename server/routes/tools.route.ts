@@ -19,6 +19,8 @@ const TOOLS_DIR = path.resolve(ROOT, "tools");
 const BLENDER_EXPORT_SCRIPT = path.join(TOOLS_DIR, "export_blend_to_gltf.py");
 const BLENDER_IMPORT_EXPORT_SCRIPT = path.join(TOOLS_DIR, "import_and_export_gltf.py");
 const BLENDER_PREVIEW_SCRIPT = path.join(TOOLS_DIR, "render_preview.py");
+const BLENDER_EXPORT_MIXAMO_FBX_SCRIPT = path.join(TOOLS_DIR, "export_mixamo_fbx.py");
+const PROP_ANIM_DIR = path.resolve(ROOT, "assets/prop-animations");
 const FBX2GLTF_BIN = path.join(TOOLS_DIR, "bin", process.platform === "win32" ? "FBX2glTF.exe" : "FBX2glTF");
 
 export const toolsRouter = Router();
@@ -270,6 +272,117 @@ toolsRouter.post("/import-model", upload.single("file"), async (req: Request, re
   } catch (err) {
     // Clean up on error
     try { fs.unlinkSync(tempPath); } catch { /* ignore */ }
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+/**
+ * POST /api/tools/export-mixamo-fbx
+ * Body: { animId: string, boneMap: { [originalBoneName]: "mixamorig:Name" } }
+ * Reads the saved prop animation, resolves the model GLTF path from objects.json,
+ * runs Blender with export_mixamo_fbx.py, and streams the resulting FBX as a download.
+ */
+toolsRouter.post("/export-mixamo-fbx", async (req: Request, res: Response) => {
+  const { animId, boneMap } = req.body as { animId?: string; boneMap?: Record<string, string> };
+
+  if (!animId || !/^[a-zA-Z0-9\-_]+$/.test(animId)) {
+    res.status(400).json({ error: "Invalid animId" });
+    return;
+  }
+  if (!boneMap || typeof boneMap !== "object") {
+    res.status(400).json({ error: "boneMap is required" });
+    return;
+  }
+  if (!isBlenderAvailable()) {
+    res.status(503).json({ error: "Blender is not available on this server" });
+    return;
+  }
+
+  const animPath = path.join(PROP_ANIM_DIR, `${animId}.json`);
+  let animData: { objectId?: string; name?: string; [k: string]: unknown };
+  try {
+    animData = JSON.parse(await fs.promises.readFile(animPath, "utf-8"));
+  } catch {
+    res.status(404).json({ error: "Animation not found" });
+    return;
+  }
+
+  const objectId = animData.objectId as string | undefined;
+  if (!objectId) {
+    res.status(400).json({ error: "Animation has no objectId" });
+    return;
+  }
+
+  let objects: Array<{ id: string; modelUrl?: string }> = [];
+  try {
+    objects = JSON.parse(await fs.promises.readFile(OBJECTS_FILE, "utf-8"));
+  } catch {
+    res.status(500).json({ error: "Failed to read objects.json" });
+    return;
+  }
+
+  const obj = objects.find((o) => o.id === objectId);
+  if (!obj?.modelUrl) {
+    res.status(404).json({ error: `Object '${objectId}' not found in registry` });
+    return;
+  }
+
+  // "/models/slug/slug.gltf" → MODELS_DIR/slug/slug.gltf
+  const relPath = obj.modelUrl.replace(/^\/models\//, "");
+  const modelPath = path.join(MODELS_DIR, relPath);
+  if (!fs.existsSync(modelPath)) {
+    res.status(404).json({ error: `Model file not found: ${obj.modelUrl}` });
+    return;
+  }
+
+  const tmpDir = path.resolve(ROOT, "uploads/temp");
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const tmpId = `mixamo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const boneMapPath = path.join(tmpDir, `${tmpId}-map.json`);
+  const outFbxPath  = path.join(tmpDir, `${tmpId}.fbx`);
+
+  const cleanup = () => {
+    try { fs.unlinkSync(boneMapPath); } catch { /* ignore */ }
+    try { fs.unlinkSync(outFbxPath);  } catch { /* ignore */ }
+  };
+
+  try {
+    await fs.promises.writeFile(boneMapPath, JSON.stringify(boneMap));
+
+    const result = spawnSync("blender", [
+      "--background",
+      "--python", BLENDER_EXPORT_MIXAMO_FBX_SCRIPT,
+      "--",
+      "--model", modelPath,
+      "--anim",  animPath,
+      "--map",   boneMapPath,
+      "--out",   outFbxPath,
+    ], { stdio: "pipe", timeout: 120_000 });
+
+    if (result.status !== 0) {
+      const detail = (result.stderr?.toString() ?? "") || (result.stdout?.toString() ?? "");
+      console.error("[export-mixamo-fbx] Blender failed:\n", detail);
+      cleanup();
+      res.status(500).json({ error: "FBX export failed", details: detail.slice(-2000) });
+      return;
+    }
+
+    if (!fs.existsSync(outFbxPath)) {
+      cleanup();
+      res.status(500).json({ error: "FBX file was not produced" });
+      return;
+    }
+
+    const safeName = ((animData.name as string) ?? "animation").replace(/[^a-z0-9_\-]/gi, "_");
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}.fbx"`);
+
+    const stream = fs.createReadStream(outFbxPath);
+    stream.on("end",   cleanup);
+    stream.on("error", cleanup);
+    stream.pipe(res);
+  } catch (err) {
+    cleanup();
     res.status(500).json({ error: (err as Error).message });
   }
 });

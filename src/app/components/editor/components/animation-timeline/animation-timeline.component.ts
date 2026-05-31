@@ -16,6 +16,7 @@ import type {
   BoneTrack,
   BoneKeyframe,
 } from "../../../../common/models/prop-animation.model";
+import { canonicalBone, CANONICAL_TO_MIXAMO } from "../../../../three/bone-names";
 import { ValueSliderComponent } from "../value-slider/value-slider.component";
 import { ContextMenuComponent } from "../../../shared/context-menu/context-menu.component";
 import type { ContextMenuItem } from "../../../shared/context-menu/context-menu.component";
@@ -642,6 +643,58 @@ export class AnimationTimelineComponent implements OnDestroy {
   shortBoneName(name: string): string {
     // Strip common rig prefixes for readability.
     return name.replace(/^(mixamorig:|Armature_|rig_|DEF_|org_)/i, "");
+  }
+
+  // ── Mixamo FBX export ────────────────────────────────────────────────────────
+
+  readonly exporting = signal(false);
+
+  /** Build a { rigBoneName → mixamorig:Name } map from the loaded bone list. */
+  private buildMixamoBoneMap(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const bone of this.bones()) {
+      const key = canonicalBone(bone.name);
+      if (key && CANONICAL_TO_MIXAMO[key]) out[bone.name] = CANONICAL_TO_MIXAMO[key];
+    }
+    return out;
+  }
+
+  async exportMixamoFbx(): Promise<void> {
+    const anim = this.activeAnim();
+    const p = this.placed();
+    if (!anim || !p?.modelGroup) return;
+
+    this.exporting.set(true);
+    try {
+      const boneMap = this.buildMixamoBoneMap();
+      // The server resolves the model path from animation.objectId → objects.json.
+      const r = await fetch("/api/tools/export-mixamo-fbx", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ animId: anim.id, boneMap }),
+      });
+
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({ error: r.statusText })) as { error: string };
+        this.saveStatus.set(`Export failed: ${err.error}`);
+        return;
+      }
+
+      // Download the FBX blob.
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${anim.name.replace(/[^a-z0-9_-]/gi, "_")}.fbx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      this.saveStatus.set("FBX downloaded");
+      setTimeout(() => this.saveStatus.set(null), 2000);
+    } catch (e) {
+      this.saveStatus.set(`Export error: ${String(e)}`);
+    } finally {
+      this.exporting.set(false);
+    }
   }
 
   private updateAnim(updated: PropAnimation): void {
