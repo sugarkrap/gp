@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { WorldOBB } from "../static-bounds";
 
 export interface FpsOptions {
   /** Walk speed in m/s. Default: 5 */
@@ -129,12 +130,12 @@ export class FpsController {
    * Call once per frame.
    * @param delta            Time since last frame in seconds.
    * @param getFloorHeight   Returns terrain Y at a given (x, z). Return 0 if unknown.
-   * @param obstacles        World-space Box3s to collide against (static objects).
+   * @param obstacles        World-space OBBs to collide against (static objects).
    */
   update(
     delta: number,
     getFloorHeight: (x: number, z: number) => number,
-    obstacles: readonly THREE.Box3[] = [],
+    obstacles: readonly WorldOBB[] = [],
   ): void {
     // ── Mouse look ──────────────────────────────────────────────────────────
     if (this._locked && !this.frozen) {
@@ -221,36 +222,83 @@ export class FpsController {
     this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
   }
 
-  private resolveObstacles(obstacles: readonly THREE.Box3[]): void {
+  private static readonly _tmpLocal = new THREE.Vector3();
+  private static readonly _tmpUp = new THREE.Vector3();
+  private static readonly _tmpFeet = new THREE.Vector3();
+  private static readonly _tmpHead = new THREE.Vector3();
+  private static readonly _tmpPush = new THREE.Vector3();
+  private static readonly _tmpPushDir = new THREE.Vector3();
+
+  /**
+   * Resolve the player against each OBB by projecting into OBB-local space:
+   * a Minkowski-expanded box test on the OBB's local XZ plane, plus a
+   * vertical-overlap test along the OBB's local +Y axis (so upright boxes —
+   * the common case — behave exactly like the previous AABB code path). The
+   * push-out is computed in local space and rotated back to world.
+   */
+  private resolveObstacles(obstacles: readonly WorldOBB[]): void {
     const r = 0.3; // player horizontal radius
     const feetY = this.position.y - this._currentEyeHeight;
     const headY = this.position.y + 0.2;
 
-    for (const box of obstacles) {
-      // Skip if player is fully above or below this box.
-      if (feetY >= box.max.y || headY <= box.min.y) continue;
+    const local = FpsController._tmpLocal;
+    const localUp = FpsController._tmpUp;
+    const feet = FpsController._tmpFeet;
+    const head = FpsController._tmpHead;
+    const pushLocal = FpsController._tmpPush;
+    const pushDir = FpsController._tmpPushDir;
 
-      // Treat the player as a point expanded by r on XZ (Minkowski sum).
-      const px = this.position.x;
-      const pz = this.position.z;
-      const exMin = box.min.x - r;
-      const exMax = box.max.x + r;
-      const ezMin = box.min.z - r;
-      const ezMax = box.max.z + r;
+    for (const obb of obstacles) {
+      const hx = obb.halfExtents.x;
+      const hy = obb.halfExtents.y;
+      const hz = obb.halfExtents.z;
 
-      if (px <= exMin || px >= exMax || pz <= ezMin || pz >= ezMax) continue;
+      // Local-Y span the player's feet/head project onto. For an upright box,
+      // localUp = world +Y and this reduces to (feetY-cy, headY-cy)/hy.
+      const e = obb.basis.elements;
+      localUp.set(e[3], e[4], e[5]); // column 1 = local +Y in world coords
+      feet.set(this.position.x, feetY, this.position.z).sub(obb.center);
+      head.set(this.position.x, headY, this.position.z).sub(obb.center);
+      const lFeetY = feet.dot(localUp);
+      const lHeadY = head.dot(localUp);
+      const lMinY = Math.min(lFeetY, lHeadY);
+      const lMaxY = Math.max(lFeetY, lHeadY);
+      if (lMaxY <= -hy || lMinY >= hy) continue;
 
-      // Find the axis with the shallowest penetration and push out along it.
-      const dLeft  = px - exMin; // depth if we push in -X
-      const dRight = exMax - px; // depth if we push in +X
-      const dBack  = pz - ezMin; // depth if we push in -Z
-      const dFront = ezMax - pz; // depth if we push in +Z
+      // Project the player centre into OBB-local space and test on local XZ.
+      obb.worldToLocal(this.position, local);
 
-      const min = Math.min(dLeft, dRight, dBack, dFront);
-      if (min === dLeft)  { this.position.x -= dLeft;  this.velocity.x = 0; }
-      else if (min === dRight) { this.position.x += dRight; this.velocity.x = 0; }
-      else if (min === dBack)  { this.position.z -= dBack;  this.velocity.z = 0; }
-      else                     { this.position.z += dFront; this.velocity.z = 0; }
+      const exMinX = -hx - r;
+      const exMaxX =  hx + r;
+      const exMinZ = -hz - r;
+      const exMaxZ =  hz + r;
+
+      if (local.x <= exMinX || local.x >= exMaxX ||
+          local.z <= exMinZ || local.z >= exMaxZ) continue;
+
+      const dLeft  = local.x - exMinX;
+      const dRight = exMaxX - local.x;
+      const dBack  = local.z - exMinZ;
+      const dFront = exMaxZ - local.z;
+
+      const minD = Math.min(dLeft, dRight, dBack, dFront);
+      pushLocal.set(0, 0, 0);
+      if (minD === dLeft)       pushLocal.x = -dLeft;
+      else if (minD === dRight) pushLocal.x =  dRight;
+      else if (minD === dBack)  pushLocal.z = -dBack;
+      else                       pushLocal.z =  dFront;
+
+      // Local push direction → world; nudge position out, zero velocity along it.
+      obb.localDirToWorld(pushLocal, pushDir);
+      this.position.add(pushDir);
+
+      const lenSq = pushDir.lengthSq();
+      if (lenSq > 1e-8) {
+        const inv = 1 / Math.sqrt(lenSq);
+        pushDir.multiplyScalar(inv); // now a unit world-space normal
+        const vAlong = this.velocity.dot(pushDir);
+        if (vAlong < 0) this.velocity.addScaledVector(pushDir, -vAlong);
+      }
     }
   }
 

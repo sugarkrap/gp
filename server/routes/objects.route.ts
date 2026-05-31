@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { Request, Response } from "express";
+import express from "express";
 import { promises as fs } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -7,8 +8,33 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OBJECTS_FILE = path.resolve(__dirname, "../../assets/objects.json");
 const ASSETS_DIR = path.resolve(__dirname, "../../assets");
+const MODELS_DIR = path.resolve(ASSETS_DIR, "models");
 
 export const objectsRouter = Router();
+
+// JSON body parser scoped to this router (the global parser only covers tools).
+objectsRouter.use(express.json({ limit: "1mb" }));
+
+/**
+ * Resolve a catalog object's id → absolute on-disk path to its `.gltf`,
+ * with a safety check that the path stays inside `assets/models/`.
+ * Returns null if the id is unknown, missing modelUrl, or escapes the dir.
+ */
+async function resolveModelGltfPath(id: string): Promise<string | null> {
+  let objects: { id: string; modelUrl?: string }[];
+  try {
+    objects = JSON.parse(await fs.readFile(OBJECTS_FILE, "utf-8"));
+  } catch {
+    return null;
+  }
+  const target = objects.find((o) => o.id === id);
+  if (!target?.modelUrl) return null;
+
+  const rel = target.modelUrl.replace(/^\/models\//, "models/");
+  const abs = path.resolve(ASSETS_DIR, rel);
+  if (!abs.startsWith(MODELS_DIR + path.sep)) return null;
+  return abs;
+}
 
 /** GET /api/objects — return all model objects from objects.json */
 objectsRouter.get("/", async (_req: Request, res: Response) => {
@@ -62,5 +88,56 @@ objectsRouter.delete("/:id", async (req: Request, res: Response) => {
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: "Could not delete object" });
+  }
+});
+
+/**
+ * GET /api/objects/:id/bounds — return the full `.collision.json` for a model,
+ * or an empty object `{}` when no file exists yet (lets clients show "no
+ * collision data" instead of treating a 404 as an error).
+ */
+objectsRouter.get("/:id/bounds", async (req: Request, res: Response) => {
+  const id = req.params["id"];
+  if (!id) { res.status(400).json({ error: "Missing id" }); return; }
+  const gltfPath = await resolveModelGltfPath(id);
+  if (!gltfPath) { res.status(404).json({ error: "Object or model not found" }); return; }
+  const collisionPath = gltfPath.replace(/\.gltf$/, ".collision.json");
+  try {
+    const raw = await fs.readFile(collisionPath, "utf-8");
+    res.json(JSON.parse(raw));
+  } catch {
+    res.json({}); // no file yet — fine
+  }
+});
+
+/**
+ * POST /api/objects/:id/bounds — write the user-edited `boxes` array into
+ * the model's `.collision.json`, leaving the auto-generated AABB/sphere/etc.
+ * fields intact so legacy consumers still work.
+ */
+objectsRouter.post("/:id/bounds", async (req: Request, res: Response) => {
+  const id = req.params["id"];
+  if (!id) { res.status(400).json({ error: "Missing id" }); return; }
+  const body = req.body as { boxes?: unknown };
+  if (!Array.isArray(body.boxes)) {
+    res.status(400).json({ error: "Body must be { boxes: [...] }" });
+    return;
+  }
+  const gltfPath = await resolveModelGltfPath(id);
+  if (!gltfPath) { res.status(404).json({ error: "Object or model not found" }); return; }
+
+  const collisionPath = gltfPath.replace(/\.gltf$/, ".collision.json");
+  let existing: Record<string, unknown> = {};
+  try {
+    existing = JSON.parse(await fs.readFile(collisionPath, "utf-8"));
+  } catch {
+    // First write for this model — start from an empty doc.
+  }
+  const next = { ...existing, boxes: body.boxes };
+  try {
+    await fs.writeFile(collisionPath, JSON.stringify(next, null, 2) + "\n");
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
   }
 });

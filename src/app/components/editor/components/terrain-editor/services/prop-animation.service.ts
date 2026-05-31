@@ -15,6 +15,10 @@ export interface PropEditingHandle {
   hasClip(): boolean;
   /** Upsert a keyframe for the bone at the current playhead, then persist. */
   commitBoneKeyframe(boneName: string): void;
+  /** True when at least one keyframe is selected in the timeline. */
+  hasSelection(): boolean;
+  /** Delete every currently selected keyframe (single or multi). */
+  deleteSelected(): void;
   /** Force-save the active clip (Ctrl+S). */
   save(): void;
 }

@@ -13,6 +13,7 @@
       (rename)="renameClip($event)"
     />
     <button class="ctrl-btn" title="Delete clip" [disabled]="!activeAnim()" (click)="deleteClip()">🗑</button>
+    <button class="ctrl-btn" title="Duplicate clip" [disabled]="!activeAnim()" (click)="duplicateClip()">⎘</button>
     <button
       class="ctrl-btn"
       [class.active]="mirrorEnabled()"
@@ -23,6 +24,12 @@
     <div class="ctrl-divider"></div>
     <button class="ctrl-btn" title="Rewind" (click)="stop()">⏮</button>
     <button class="ctrl-btn play-btn" (click)="togglePlay()">{{ isPlaying() ? '⏸' : '▶' }}</button>
+    <button
+      class="ctrl-btn"
+      [class.active]="loopEnabled()"
+      title="Loop playback"
+      (click)="toggleLoop()"
+    >🔁</button>
     <span class="time-display">{{ formatTime(currentTime()) }}</span>
     <div class="spacer"></div>
     <app-value-slider
@@ -80,19 +87,20 @@
         </div>
 
         <!-- Bone tracks -->
-        <div class="bone-tracks" [style.width.px]="rulerWidth()">
+        <div
+          class="bone-tracks"
+          #boneTracks
+          [style.width.px]="rulerWidth()"
+          (mousedown)="onTracksAreaMouseDown($event, boneTracks)"
+        >
           @for (name of boneNames(); track name) {
-            <div
-              class="bone-track"
-              (click)="onTrackClick($event, name, tracksWrap)"
-            >
+            <div class="bone-track">
               @for (kf of getTrackKeyframes(name); track kf.idx) {
                 <div
                   class="kf-dot"
                   [class.selected]="isKfSelected(name, kf.idx)"
                   [style.left.px]="timeToX(kf.time)"
                   (mousedown)="onKfMouseDown($event, name, kf.idx)"
-                  (click)="selectKf(name, kf.idx, $event)"
                   (contextmenu)="onKfContextMenu($event, name, kf.idx)"
                 ></div>
               }
@@ -100,6 +108,8 @@
           }
           <!-- Playhead line over tracks -->
           <div class="playhead-line" [style.left.px]="playheadX()"></div>
+          <!-- Marquee overlay (positioned in .bone-tracks' coordinate space). -->
+          <app-box-select #boxSelect (selectionEnd)="onBoxSelectionEnd($event)" />
         </div>
 
       </div><!-- /tracks-wrap -->
@@ -110,9 +120,9 @@
       <button class="ctrl-btn" (click)="keyAll()" title="Key all bones at current time">+ Key All</button>
       <button
         class="ctrl-btn"
-        [disabled]="!selectedKf()"
-        title="Delete selected keyframe"
-        (click)="deleteSelectedKeyframe()"
+        [disabled]="!hasKfSelection()"
+        title="Delete selected keyframe(s)"
+        (click)="deleteSelectedKeyframes()"
       >🗑 KF</button>
       @if (activeAnim()) {
         <label class="dur-label">Tween</label>

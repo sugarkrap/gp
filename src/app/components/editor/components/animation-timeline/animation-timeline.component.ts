@@ -6,6 +6,7 @@ import {
   input,
   signal,
   computed,
+  viewChild,
 } from "@angular/core";
 import * as THREE from "three";
 import { PropAnimationService } from "../terrain-editor/services/prop-animation.service";
@@ -22,11 +23,18 @@ import { ContextMenuComponent } from "../../../shared/context-menu/context-menu.
 import type { ContextMenuItem } from "../../../shared/context-menu/context-menu.component";
 import { Select } from "../select/select.component";
 import type { SelectOption } from "../select/select.component";
+import { BoxSelectComponent } from "../../../shared/box-select/box-select.component";
+import type { BoxSelectRect } from "../../../shared/box-select/box-select.component";
+
+/** Track row height in CSS px (must match `.bone-track` in the stylesheet). */
+const TRACK_ROW_HEIGHT = 18;
+/** Half-width of a keyframe dot's hit area (must match `.kf-dot`). */
+const KF_HIT_RADIUS = 5;
 
 @Component({
   selector: "app-animation-timeline",
   standalone: true,
-  imports: [ValueSliderComponent, ContextMenuComponent, Select],
+  imports: [ValueSliderComponent, ContextMenuComponent, Select, BoxSelectComponent],
   templateUrl: "./animation-timeline.component.html",
   styleUrl: "./animation-timeline.component.css",
 })
@@ -48,8 +56,14 @@ export class AnimationTimelineComponent implements OnDestroy {
 
   readonly currentTime = signal(0);
   readonly isPlaying = signal(false);
+  /** When on, playback wraps from the clip's end back to 0 instead of pausing. */
+  readonly loopEnabled = signal(false);
   private rafId: number | null = null;
   private lastFrameTs: number | null = null;
+
+  toggleLoop(): void {
+    this.loopEnabled.update((v) => !v);
+  }
 
   // ── Timeline display ─────────────────────────────────────────────────────────
 
@@ -104,23 +118,40 @@ export class AnimationTimelineComponent implements OnDestroy {
 
   // ── Keyframe selection ───────────────────────────────────────────────────────
 
-  readonly selectedKf = signal<{ bone: string; idx: number } | null>(null);
+  /** Selection keys are `${bone}|${idx}`; indices match the *sorted* track. */
+  readonly selectedKfs = signal<ReadonlySet<string>>(new Set());
+  /** Single-selection convenience (null when 0 or >1 selected). */
+  readonly singleSelectedKf = computed<{ bone: string; idx: number } | null>(() => {
+    const set = this.selectedKfs();
+    if (set.size !== 1) return null;
+    return this.parseKfKey([...set][0]);
+  });
+  /** Any selection at all — drives the footer delete button + Del-key gating. */
+  readonly hasKfSelection = computed(() => this.selectedKfs().size > 0);
 
   // ── Drag state ───────────────────────────────────────────────────────────────
 
   private editingHandle: PropEditingHandle | null = null;
-  private draggingKf: {
-    bone: string;
-    idx: number;
+  /**
+   * Active multi-drag. `entries` holds direct refs to keyframe objects so they
+   * survive per-track re-sorts; `startX` is the mouse x at drag start.
+   */
+  private dragging: {
     startX: number;
-    startTime: number;
+    entries: Array<{
+      bone: string;
+      track: BoneTrack;
+      kf: BoneKeyframe;
+      startTime: number;
+    }>;
   } | null = null;
-  // Set after a keyframe drag so the trailing track click is ignored.
-  private suppressTrackClick = false;
   // Scrub state: clicking/dragging anywhere on the ruler moves the playhead.
   private scrubbing = false;
   private scrubRulerEl: HTMLElement | null = null;
   private scrubTracksWrapEl: HTMLElement | null = null;
+
+  // Box-select host (rendered inside `.bone-tracks`).
+  private readonly boxSelect = viewChild<BoxSelectComponent>("boxSelect");
 
   private readonly boundMouseMove = this.onGlobalMouseMove.bind(this);
   private readonly boundMouseUp = this.onGlobalMouseUp.bind(this);
@@ -131,7 +162,7 @@ export class AnimationTimelineComponent implements OnDestroy {
       const p = this.placed();
       this.stop();
       this.currentTime.set(0);
-      this.selectedKf.set(null);
+      this.clearKfSelection();
       this.animations.set([]);
       this.selectedIndex.set(0);
       if (p?.id && p.modelGroup) {
@@ -140,6 +171,16 @@ export class AnimationTimelineComponent implements OnDestroy {
         // volatile instance id, so they reload after refresh and are shared
         // across instances of the same model.
         void this.loadAnimations(p.defId);
+      }
+    });
+
+    // Multi-selection and Mirror don't compose cleanly (Mirror writes a partner
+    // keyframe per edit; with N edits at once that fans out unpredictably). So
+    // as soon as the selection grows past one, turn Mirror off — the user can
+    // toggle it back on manually when they narrow back down.
+    effect(() => {
+      if (this.selectedKfs().size > 1 && this.svc.mirrorEnabled()) {
+        this.svc.mirrorEnabled.set(false);
       }
     });
 
@@ -172,10 +213,14 @@ export class AnimationTimelineComponent implements OnDestroy {
     window.addEventListener("mouseup", this.boundMouseUp);
 
     // Expose a keyframe-editing handle so the 3D bone gizmo can write into the
-    // active clip at the current playhead. Cleared on destroy.
+    // active clip at the current playhead, and so the editor-level Del key can
+    // trigger bulk deletion without reaching into our internals. Cleared on
+    // destroy.
     this.editingHandle = {
       hasClip: () => this.activeAnim() !== null,
       commitBoneKeyframe: (boneName: string) => this.addKeyframe(boneName),
+      hasSelection: () => this.hasKfSelection(),
+      deleteSelected: () => this.deleteSelectedKeyframes(),
       save: () => void this.saveCurrentAnim(),
     };
     this.svc.editing = this.editingHandle;
@@ -276,10 +321,47 @@ export class AnimationTimelineComponent implements OnDestroy {
       createdAt: new Date().toISOString(),
       tracks: [],
     };
+    // Snap the model back to its rest pose before the new (empty) clip becomes
+    // active — otherwise the pose-applying effect has nothing to do, and the
+    // model is left wearing whatever pose the previously-selected clip last
+    // applied to it, which silently becomes the new clip's starting state.
+    if (p.id && p.modelGroup) this.svc.applyRestPose(p.id, p.modelGroup);
+    this.currentTime.set(0);
     await this.svc.saveAnimation(anim);
     this.animations.update((list) => [...list, anim]);
     this.selectedIndex.set(this.animations().length - 1);
     this.svc.clipsVersion.update((v) => v + 1); // propagate to the Scene tab
+  }
+
+  async duplicateClip(): Promise<void> {
+    const src = this.activeAnim();
+    const p = this.placed();
+    if (!src || !p) return;
+    const copy: PropAnimation = {
+      ...structuredClone(src),
+      id: crypto.randomUUID(),
+      name: this.nextDuplicateName(src.name),
+      createdAt: new Date().toISOString(),
+    };
+    await this.svc.saveAnimation(copy);
+    this.animations.update((list) => [...list, copy]);
+    this.selectedIndex.set(this.animations().length - 1);
+    this.svc.clipsVersion.update((v) => v + 1); // reflect in Scene tab
+  }
+
+  /**
+   * Append " (N)" to make the name unique, stripping any existing trailing
+   * "(N)" first so a duplicate of "Idle (2)" becomes "Idle (3)" rather than
+   * "Idle (2) (2)".
+   */
+  private nextDuplicateName(base: string): string {
+    const stripped = base.replace(/\s*\(\d+\)\s*$/, "");
+    const taken = new Set(this.animations().map((a) => a.name));
+    for (let i = 2; i < 1000; i++) {
+      const candidate = `${stripped} (${i})`;
+      if (!taken.has(candidate)) return candidate;
+    }
+    return `${stripped} (copy)`;
   }
 
   async deleteClip(): Promise<void> {
@@ -297,6 +379,7 @@ export class AnimationTimelineComponent implements OnDestroy {
   selectClip(index: number): void {
     this.stop();
     this.currentTime.set(0);
+    this.clearKfSelection();
     this.selectedIndex.set(index);
   }
 
@@ -388,34 +471,59 @@ export class AnimationTimelineComponent implements OnDestroy {
     this.updateAnim(updated);
   }
 
-  deleteSelectedKeyframe(): void {
-    const sel = this.selectedKf();
+  /**
+   * Delete every currently selected keyframe across all tracks. Honours Mirror
+   * for the (rare) single-selected case; with multi-selection Mirror is
+   * already auto-disabled, so the partner-drop path stays inert there.
+   */
+  deleteSelectedKeyframes(): void {
+    const sel = this.selectedKfs();
     const anim = this.activeAnim();
-    if (!sel || !anim) return;
-    const updated = structuredClone(anim) as PropAnimation;
-    const track = updated.tracks.find((t) => t.bone === sel.bone);
-    if (!track) return;
-    const time = track.keyframes[sel.idx]?.time;
-    track.keyframes.splice(sel.idx, 1);
+    if (sel.size === 0 || !anim) return;
 
-    // Mirror: drop the matching keyframe on the opposite side too.
-    if (this.svc.mirrorEnabled() && time != null) {
-      const partner = this.svc.mirrorBoneName(sel.bone);
-      const pTrack = partner
-        ? updated.tracks.find((t) => t.bone === partner)
-        : null;
-      if (pTrack)
-        pTrack.keyframes = pTrack.keyframes.filter(
-          (k) => Math.abs(k.time - time) > 0.001,
-        );
+    const updated = structuredClone(anim) as PropAnimation;
+
+    // Group selected indices by bone, then splice top-down so earlier splices
+    // don't invalidate the later indices in the same track.
+    const byBone = new Map<string, number[]>();
+    for (const key of sel) {
+      const { bone, idx } = this.parseKfKey(key);
+      const arr = byBone.get(bone) ?? [];
+      arr.push(idx);
+      byBone.set(bone, arr);
     }
 
-    // Remove empty tracks.
+    const mirror = this.svc.mirrorEnabled() && sel.size === 1;
+    for (const [bone, idxs] of byBone) {
+      const track = updated.tracks.find((t) => t.bone === bone);
+      if (!track) continue;
+      idxs.sort((a, b) => b - a);
+      for (const i of idxs) {
+        const time = track.keyframes[i]?.time;
+        track.keyframes.splice(i, 1);
+        if (mirror && time != null) {
+          const partner = this.svc.mirrorBoneName(bone);
+          const pTrack = partner
+            ? updated.tracks.find((t) => t.bone === partner)
+            : null;
+          if (pTrack)
+            pTrack.keyframes = pTrack.keyframes.filter(
+              (k) => Math.abs(k.time - time) > 0.001,
+            );
+        }
+      }
+    }
+
     updated.tracks = updated.tracks.filter(
       (t: BoneTrack) => t.keyframes.length > 0,
     );
-    this.selectedKf.set(null);
+    this.clearKfSelection();
     this.updateAnim(updated);
+  }
+
+  /** Back-compat alias for the footer button + context menu. */
+  deleteSelectedKeyframe(): void {
+    this.deleteSelectedKeyframes();
   }
 
   /** Hover a bone label → highlight that joint in the 3D prop view. */
@@ -444,13 +552,38 @@ export class AnimationTimelineComponent implements OnDestroy {
   }
 
   isKfSelected(bone: string, idx: number): boolean {
-    const sel = this.selectedKf();
-    return sel?.bone === bone && sel.idx === idx;
+    return this.selectedKfs().has(this.kfKey(bone, idx));
   }
 
-  selectKf(bone: string, idx: number, e: MouseEvent): void {
-    e.stopPropagation();
-    this.selectedKf.set({ bone, idx });
+  // ── Selection helpers ────────────────────────────────────────────────────────
+
+  private kfKey(bone: string, idx: number): string {
+    return `${bone}|${idx}`;
+  }
+
+  private parseKfKey(key: string): { bone: string; idx: number } {
+    const i = key.lastIndexOf("|");
+    return { bone: key.slice(0, i), idx: +key.slice(i + 1) };
+  }
+
+  private selectOnlyKf(bone: string, idx: number): void {
+    this.selectedKfs.set(new Set([this.kfKey(bone, idx)]));
+  }
+
+  private toggleKfSelection(bone: string, idx: number): void {
+    const key = this.kfKey(bone, idx);
+    const next = new Set(this.selectedKfs());
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    this.selectedKfs.set(next);
+  }
+
+  private clearKfSelection(): void {
+    // Unconditional write — reading `selectedKfs()` here would leak it as a
+    // dependency of any caller's reactive context (the placed/clip-reset
+    // effect, in particular), and every selection change would then re-fire
+    // that effect, wiping the loaded clip list.
+    this.selectedKfs.set(new Set());
   }
 
   // ── Keyframe right-click menu ──────────────────────────────────────────────
@@ -464,47 +597,148 @@ export class AnimationTimelineComponent implements OnDestroy {
   onKfContextMenu(e: MouseEvent, bone: string, idx: number): void {
     e.preventDefault();
     e.stopPropagation();
-    this.selectedKf.set({ bone, idx });
+    // Right-click on an un-selected keyframe selects only it (so the menu's
+    // "Delete" acts on that one); on a selected keyframe, keep the existing
+    // selection (so right-click → Delete on multi-selection bulk-deletes).
+    if (!this.isKfSelected(bone, idx)) this.selectOnlyKf(bone, idx);
     this.kfMenuX.set(e.clientX);
     this.kfMenuY.set(e.clientY);
     this.kfMenuVisible.set(true);
   }
 
   onKfMenuSelect(value: string): void {
-    if (value === "delete") this.deleteSelectedKeyframe();
+    if (value === "delete") this.deleteSelectedKeyframes();
   }
 
-  onTrackClick(e: MouseEvent, boneName: string, tracksWrap: HTMLElement): void {
+  // ── Mouse interaction: track area (empty space + box-select + click-to-key) ──
+
+  /**
+   * Mousedown anywhere on `.bone-tracks` that isn't a keyframe dot. We always
+   * hand off to the box-select component; whether it ends up as a marquee
+   * drag or a bare click is decided by `onBoxSelectionEnd` from the rect's
+   * `dragged` flag.
+   */
+  onTracksAreaMouseDown(e: MouseEvent, tracksContainer: HTMLElement): void {
+    if (e.button !== 0) return; // right/middle: leave to native + contextmenu
     if (!this.activeAnim()) return;
-    // A keyframe drag that ends over the track row fires a stray click here —
-    // ignore it so we don't create a spurious keyframe at the drop point.
-    if (this.suppressTrackClick) {
-      this.suppressTrackClick = false;
+    // Keyframe-dot mousedown already stopPropagation'd, so reaching here means
+    // empty space. Hand off to the marquee.
+    e.preventDefault();
+    this.boxSelect()?.begin(e, tracksContainer);
+  }
+
+  /**
+   * Box-select finished. If the user actually dragged, we compute which dots
+   * fall inside the rectangle; otherwise we treat it as a click on empty space
+   * (add keyframe at click point + select only it, matching the old
+   * click-to-key affordance — Shift+click clears instead).
+   */
+  onBoxSelectionEnd(rect: BoxSelectRect): void {
+    if (rect.dragged) {
+      const hits = this.collectKfsInRect(rect);
+      if (rect.shift) {
+        const merged = new Set(this.selectedKfs());
+        for (const k of hits) merged.add(k);
+        this.selectedKfs.set(merged);
+      } else {
+        this.selectedKfs.set(hits);
+      }
       return;
     }
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const scrollLeft = tracksWrap.scrollLeft;
-    const x = e.clientX - rect.left + scrollLeft;
-    this.currentTime.set(
-      Math.max(0, Math.min(x / this.pxPerSec(), this.duration())),
+
+    // Click on empty space.
+    const rowIdx = Math.floor(rect.top / TRACK_ROW_HEIGHT);
+    const boneName = this.boneNames()[rowIdx];
+    if (!boneName) {
+      // Below the last track row → just clear.
+      this.clearKfSelection();
+      return;
+    }
+    if (rect.shift) {
+      // Shift on empty space: leave the existing selection alone, don't add.
+      return;
+    }
+    const time = Math.max(
+      0,
+      Math.min(rect.left / this.pxPerSec(), this.duration()),
     );
+    this.currentTime.set(time);
     this.addKeyframe(boneName);
+    this.selectNewestKfAt(boneName, time);
+  }
+
+  /** Find which keyframes lie within the marquee (in `.bone-tracks` coords). */
+  private collectKfsInRect(rect: BoxSelectRect): Set<string> {
+    const out = new Set<string>();
+    const anim = this.activeAnim();
+    if (!anim) return out;
+    const names = this.boneNames();
+    const pps = this.pxPerSec();
+    const firstRow = Math.max(0, Math.floor(rect.top / TRACK_ROW_HEIGHT));
+    const lastRow = Math.min(
+      names.length - 1,
+      Math.floor((rect.bottom - 0.001) / TRACK_ROW_HEIGHT),
+    );
+    if (firstRow > lastRow) return out;
+    for (let r = firstRow; r <= lastRow; r++) {
+      const bone = names[r];
+      const track = anim.tracks.find((t) => t.bone === bone);
+      if (!track) continue;
+      for (let i = 0; i < track.keyframes.length; i++) {
+        const x = track.keyframes[i].time * pps;
+        if (x + KF_HIT_RADIUS >= rect.left && x - KF_HIT_RADIUS <= rect.right) {
+          out.add(this.kfKey(bone, i));
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Locate the kf for `bone` at (approximately) `time` and select it alone. */
+  private selectNewestKfAt(bone: string, time: number): void {
+    const track = this.activeAnim()?.tracks.find((t) => t.bone === bone);
+    if (!track) return;
+    const t = parseFloat(time.toFixed(4));
+    const idx = track.keyframes.findIndex((k) => Math.abs(k.time - t) < 0.001);
+    if (idx >= 0) this.selectOnlyKf(bone, idx);
   }
 
   // ── Drag: keyframe ───────────────────────────────────────────────────────────
 
+  /**
+   * Mousedown on a kf dot. Resolves selection (plain = select-only,
+   * shift = toggle), then — unless shift forbids dragging — begins a drag
+   * that moves every currently selected keyframe in lock-step.
+   */
   onKfMouseDown(e: MouseEvent, bone: string, idx: number): void {
     e.preventDefault();
     e.stopPropagation();
-    this.selectedKf.set({ bone, idx });
-    const kfs =
-      this.activeAnim()?.tracks.find((t) => t.bone === bone)?.keyframes ?? [];
-    this.draggingKf = {
-      bone,
-      idx,
-      startX: e.clientX,
-      startTime: kfs[idx]?.time ?? 0,
-    };
+    if (e.button !== 0) return;
+
+    if (e.shiftKey) {
+      // Shift+click toggles membership without starting a drag — otherwise the
+      // user can't deselect a single dot without accidentally moving it.
+      this.toggleKfSelection(bone, idx);
+      return;
+    }
+
+    if (!this.isKfSelected(bone, idx)) this.selectOnlyKf(bone, idx);
+    this.beginDragForSelection(e.clientX);
+  }
+
+  private beginDragForSelection(startX: number): void {
+    const anim = this.activeAnim();
+    if (!anim) return;
+    const entries: NonNullable<typeof this.dragging>["entries"] = [];
+    for (const key of this.selectedKfs()) {
+      const { bone, idx } = this.parseKfKey(key);
+      const track = anim.tracks.find((t) => t.bone === bone);
+      const kf = track?.keyframes[idx];
+      if (!track || !kf) continue;
+      entries.push({ bone, track, kf, startTime: kf.time });
+    }
+    if (entries.length === 0) return;
+    this.dragging = { startX, entries };
   }
 
   // ── Drag: playhead ───────────────────────────────────────────────────────────
@@ -532,58 +766,71 @@ export class AnimationTimelineComponent implements OnDestroy {
       this.scrubTo(e);
       return;
     }
-    if (this.draggingKf) {
+    if (this.dragging) {
       const anim = this.activeAnim();
       if (!anim) return;
-      const dx = e.clientX - this.draggingKf.startX;
-      const newTime = Math.max(
-        0,
-        Math.min(
-          this.draggingKf.startTime + dx / this.pxPerSec(),
-          this.duration(),
-        ),
-      );
-      const updated = structuredClone(anim) as PropAnimation;
-      const track = updated.tracks.find(
-        (t) => t.bone === this.draggingKf!.bone,
-      );
-      if (track) {
-        const kf = track.keyframes[this.draggingKf.idx];
-        const oldTime = kf.time;
-        kf.time = parseFloat(newTime.toFixed(4));
-        track.keyframes.sort((a, b) => a.time - b.time);
-        // Track new index of this keyframe after re-sort.
-        this.draggingKf.idx = track.keyframes.indexOf(kf);
+      const dxSec = (e.clientX - this.dragging.startX) / this.pxPerSec();
+      const dur = this.duration();
 
-        // Mirror: drag the matching keyframe on the opposite side in lock-step.
-        if (this.svc.mirrorEnabled()) {
-          const partner = this.svc.mirrorBoneName(this.draggingKf.bone);
-          const pTrack = partner
-            ? updated.tracks.find((t) => t.bone === partner)
-            : null;
-          const pkf = pTrack?.keyframes.find(
-            (k) => Math.abs(k.time - oldTime) < 0.001,
-          );
-          if (pTrack && pkf) {
-            pkf.time = kf.time;
-            pTrack.keyframes.sort((a, b) => a.time - b.time);
-          }
-        }
-        this.animations.update((list) =>
-          list.map((a) => (a.id === updated.id ? updated : a)),
-        );
+      // Clamp dx so no entry pushes past [0, duration]. Without this, dots at
+      // the edge would pile up and lose their relative spacing.
+      let lo = -Infinity;
+      let hi = Infinity;
+      for (const ent of this.dragging.entries) {
+        lo = Math.max(lo, -ent.startTime);
+        hi = Math.min(hi, dur - ent.startTime);
       }
+      const dx = Math.max(lo, Math.min(dxSec, hi));
+
+      const mirrorOne =
+        this.dragging.entries.length === 1 && this.svc.mirrorEnabled();
+      const oldTimes = mirrorOne
+        ? this.dragging.entries.map((e) => e.kf.time)
+        : null;
+
+      const dirtyTracks = new Set<BoneTrack>();
+      for (const ent of this.dragging.entries) {
+        ent.kf.time = parseFloat((ent.startTime + dx).toFixed(4));
+        dirtyTracks.add(ent.track);
+      }
+      for (const t of dirtyTracks) t.keyframes.sort((a, b) => a.time - b.time);
+
+      // Mirror only applies in the rare single-drag case (multi-selection
+      // auto-disables Mirror — see constructor effect).
+      if (mirrorOne && oldTimes) {
+        const ent = this.dragging.entries[0];
+        const partner = this.svc.mirrorBoneName(ent.bone);
+        const pTrack = partner
+          ? anim.tracks.find((t) => t.bone === partner)
+          : null;
+        const pkf = pTrack?.keyframes.find(
+          (k) => Math.abs(k.time - oldTimes[0]) < 0.001,
+        );
+        if (pTrack && pkf) {
+          pkf.time = ent.kf.time;
+          pTrack.keyframes.sort((a, b) => a.time - b.time);
+        }
+      }
+
+      // Trigger downstream computeds (tracks/keyframes are mutated in place).
+      this.animations.update((list) => [...list]);
+
+      // Indices may have shifted under re-sort; rebuild the selection set so
+      // `.selected` stays on the right dots throughout the drag.
+      const next = new Set<string>();
+      for (const ent of this.dragging.entries) {
+        const idx = ent.track.keyframes.indexOf(ent.kf);
+        if (idx >= 0) next.add(this.kfKey(ent.bone, idx));
+      }
+      this.selectedKfs.set(next);
       return;
     }
   }
 
   private onGlobalMouseUp(): void {
-    if (this.draggingKf) {
+    if (this.dragging) {
       void this.saveCurrentAnim();
-      this.draggingKf = null;
-      // Block the click event the browser fires right after this mouseup.
-      this.suppressTrackClick = true;
-      setTimeout(() => (this.suppressTrackClick = false));
+      this.dragging = null;
     }
     this.scrubbing = false;
     this.scrubRulerEl = null;
@@ -606,12 +853,19 @@ export class AnimationTimelineComponent implements OnDestroy {
       const dt = this.lastFrameTs != null ? (ts - this.lastFrameTs) / 1000 : 0;
       this.lastFrameTs = ts;
       const next = this.currentTime() + dt;
-      if (next >= this.duration()) {
-        this.currentTime.set(this.duration());
-        this.isPlaying.set(false);
-        return;
+      const dur = this.duration();
+      if (next >= dur) {
+        if (this.loopEnabled()) {
+          // Modulo (not just reset to 0) so a slow frame doesn't drop time.
+          this.currentTime.set(dur > 0 ? next % dur : 0);
+        } else {
+          this.currentTime.set(dur);
+          this.isPlaying.set(false);
+          return;
+        }
+      } else {
+        this.currentTime.set(next);
       }
-      this.currentTime.set(next);
       this.rafId = requestAnimationFrame(loop);
     };
     this.rafId = requestAnimationFrame(loop);

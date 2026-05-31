@@ -175,9 +175,15 @@
           title="Animate"
           (click)="propToolChange.emit(propActiveTool() === 'animate' ? null : 'animate')"
         >🎬</button>
+        <button
+          class="tool-btn"
+          [class.active]="propActiveTool() === 'bounding'"
+          title="Bounding boxes"
+          (click)="propToolChange.emit(propActiveTool() === 'bounding' ? null : 'bounding')"
+        >📦</button>
       </div>
-      @if (!selectedHasRig()) {
-        <p class="hint">Select a rigged model to enable animation.</p>
+      @if (!selectedHasRig() && propActiveTool() !== 'bounding') {
+        <p class="hint">Select a rigged model to enable animation, or use Bounding for any model.</p>
       }
       @if (propActiveTool() === 'animate' && selectedHasRig()) {
         <p class="section-label">Bone Gizmo</p>
@@ -187,6 +193,31 @@
             (modeChange)="propSvc.boneGizmoMode.set($event)"
           />
         </div>
+      }
+      @if (propActiveTool() === 'bounding') {
+        <p class="section-label">Box Gizmo</p>
+        <div class="section">
+          <app-gizmo-selector
+            [mode]="boundsSvc.gizmoMode()"
+            (modeChange)="boundsSvc.gizmoMode.set($event)"
+          />
+        </div>
+        <p class="section-label">Boxes</p>
+        <div class="section">
+          <button class="tool-btn" title="Add bounding box" (click)="boundsSvc.addBox()">+ Add</button>
+          <button
+            class="tool-btn"
+            title="Delete selected box"
+            [disabled]="!boundsSvc.selected()"
+            (click)="boundsSvc.deleteSelected()"
+          >🗑</button>
+        </div>
+        @if (boundsSvc.saveStatus(); as status) {
+          <p class="hint">{{ status }}</p>
+        }
+        @if (boundsSvc.boxes().length === 0) {
+          <p class="hint">No boxes yet — click + Add to create one.</p>
+        }
       }
     }
   }

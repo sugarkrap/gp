@@ -112,7 +112,7 @@ export class ThreeService {
     this.fpsController?.update(
       delta,
       (x, z) => this.worldSvc.getFloorHeight(x, z),
-      this.entitiesSvc.staticBoxes,
+      this.entitiesSvc.staticBounds,
     );
 
     if (this.fpsController && this.fpsRimLight) {

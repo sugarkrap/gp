@@ -1,0 +1,87 @@
+/**
+ * Author-defined collision shapes for a model.
+ *
+ * Stored per-model inside `.collision.json` as `boxes: BoundingShape[]`. The
+ * field is still called `boxes` for back-compat with the original box-only
+ * format — records without a `type` field are treated as `"box"` shapes.
+ *
+ * All coordinates live in the model's *local* space; the runtime composes them
+ * with each placed object's world matrix at spawn time.
+ *
+ * The auto-generated AABB (`bounds` / `boundingBox` fields in the same file)
+ * stays untouched as a fallback for models the user never edits: when the
+ * `boxes` array is absent, the runtime falls back to that single AABB.
+ */
+
+interface BoundingShapeBase {
+  /** Stable id (uuid) — survives renames so the selection sticks across saves. */
+  id: string;
+  /** Optional display name; the UI falls back to "Shape N" when empty. */
+  name?: string;
+  /** Centre in model-local space. */
+  center: [number, number, number];
+  /** Orientation quaternion (x, y, z, w). Identity = world-axis-aligned. */
+  quaternion: [number, number, number, number];
+}
+
+/** Oriented bounding box. Half-extents are along the shape's *local* axes. */
+export interface BoundingBoxData extends BoundingShapeBase {
+  type?: "box"; // optional for legacy records
+  halfExtents: [number, number, number];
+}
+
+/**
+ * Capsule (pill): a cylinder of length `height` capped by two hemispheres.
+ * The capsule's axis is the shape's local +Y; total length tip-to-tip is
+ * `height + 2*radius`.
+ */
+export interface BoundingCapsuleData extends BoundingShapeBase {
+  type: "capsule";
+  radius: number;
+  /** Distance between the two cap centres (i.e. cylinder segment length). */
+  height: number;
+}
+
+export type BoundingShape = BoundingBoxData | BoundingCapsuleData;
+
+/** Narrow a record to a capsule (handles legacy entries that lack `type`). */
+export function isCapsule(s: BoundingShape): s is BoundingCapsuleData {
+  return s.type === "capsule";
+}
+
+/** Narrow a record to a box (treats `type` absent or `"box"` as a box). */
+export function isBox(s: BoundingShape): s is BoundingBoxData {
+  return s.type === undefined || s.type === "box";
+}
+
+/**
+ * Shape of the on-disk `.collision.json` after we've extended it.
+ *
+ * Legacy auto-generated fields (`bounds`, `boundingBox`, `boundingSphere`,
+ * `capsule`, …) are untouched by edits, so older readers keep working. The
+ * editor only adds/updates `boxes` (which despite the name now holds any
+ * shape, see {@link BoundingShape}).
+ */
+export interface CollisionFile {
+  bounds?: {
+    min: { x: number; y: number; z: number };
+    max: { x: number; y: number; z: number };
+  };
+  center?: { x: number; y: number; z: number };
+  size?: { x: number; y: number; z: number };
+  boundingBox?: {
+    center: { x: number; y: number; z: number };
+    halfExtents: { x: number; y: number; z: number };
+  };
+  boundingSphere?: {
+    center: { x: number; y: number; z: number };
+    radius: number;
+  };
+  capsule?: {
+    center: { x: number; y: number; z: number };
+    radius: number;
+    height: number;
+  };
+  /** User-defined shapes (boxes and/or capsules). Supersedes `bounds` at runtime. */
+  boxes?: BoundingShape[];
+}

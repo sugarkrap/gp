@@ -8,6 +8,8 @@ import { AssetRegistryService } from "../common/services/asset-registry.service"
 import type { ParsedMapObject, ParsedMapSpawner } from "../common/models/map.model";
 import { IntelligentCubeEntity } from "./entities/intelligent-cube.entity";
 import { StaticEntity } from "./entities/static-entity";
+import { WorldOBB, worldObbsFromCollision } from "./static-bounds";
+import type { CollisionFile } from "../common/models/bounding-box.model";
 
 /** Minimal contract shared by all entity types. */
 export interface GameEntity {
@@ -46,12 +48,17 @@ export class GameEntitiesService {
   private _spawnEntries: SpawnEntry[] = [];
   private _entities: GameEntity[] = [];
   private _entityEntries: EntityEntry[] = [];
-  private _staticBoxes: THREE.Box3[] = [];
+  /**
+   * World-space oriented bounding boxes for every spawned static obstacle.
+   * Built from each model's `.collision.json` — preferring user-edited
+   * `boxes[]` when present, otherwise the auto-generated AABB fallback.
+   */
+  private _staticBounds: WorldOBB[] = [];
 
   get spawnEntries(): readonly SpawnEntry[] { return this._spawnEntries; }
   get entityEntries(): readonly EntityEntry[] { return this._entityEntries; }
   get entities(): readonly GameEntity[] { return this._entities; }
-  get staticBoxes(): readonly THREE.Box3[] { return this._staticBoxes; }
+  get staticBounds(): readonly WorldOBB[] { return this._staticBounds; }
 
   async spawnObjects(objects: ParsedMapObject[]): Promise<void> {
     const texLoader = new THREE.TextureLoader();
@@ -133,18 +140,15 @@ export class GameEntitiesService {
                   }
                 }
 
-                // Load collision bounds and build a world-space Box3.
+                // Load collision bounds → one or more world-space OBBs.
                 const collisionUrl = encodedUrl.replace(/\.gltf$/, ".collision.json");
                 fetch(collisionUrl)
-                  .then((r) => r.ok ? r.json() : null)
-                  .then((data: { bounds?: { min: {x:number;y:number;z:number}; max: {x:number;y:number;z:number} } } | null) => {
-                    if (!data?.bounds) return;
-                    const local = new THREE.Box3(
-                      new THREE.Vector3(data.bounds.min.x, data.bounds.min.y, data.bounds.min.z),
-                      new THREE.Vector3(data.bounds.max.x, data.bounds.max.y, data.bounds.max.z),
-                    );
+                  .then((r) => r.ok ? r.json() as Promise<CollisionFile> : null)
+                  .then((data) => {
                     root.updateWorldMatrix(true, false);
-                    this._staticBoxes.push(local.applyMatrix4(root.matrixWorld));
+                    for (const obb of worldObbsFromCollision(data, root.matrixWorld)) {
+                      this._staticBounds.push(obb);
+                    }
                   })
                   .catch(() => { /* no collision file — skip */ });
 
@@ -306,7 +310,7 @@ export class GameEntitiesService {
   }
 
   disposeObjects(): void {
-    this._staticBoxes = [];
+    this._staticBounds = [];
     for (const entry of this._spawnEntries) {
       this.sceneSvc.scene?.remove(entry.group);
       const shadowMesh = entry.group.userData["shadowMesh"] as THREE.Mesh | undefined;

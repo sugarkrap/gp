@@ -16,6 +16,7 @@ import {
 } from "../../../../../common/models/game-object.model";
 import type { PlacedObject } from "../terrain.types";
 import type { GizmoMode } from "../terrain.types";
+import { buildRimLight, buildShadowMesh, updateShadowTransform } from "../object-builders";
 
 @Injectable()
 export class TerrainObjectsService {
@@ -91,7 +92,7 @@ export class TerrainObjectsService {
           if (p.shadowAutoDirection && p.shadowLightId) {
             this.recalcShadowDirectionFromLight(p);
           }
-          this.updateShadowTransform(p);
+          updateShadowTransform(p);
         }
       }
       // If a light moved, recalc shadows of objects that use it
@@ -99,7 +100,7 @@ export class TerrainObjectsService {
         for (const p of this.placed) {
           if (p.shadowAutoDirection && p.shadowLightId === sel.id && p.shadowMesh) {
             this.recalcShadowDirectionFromLight(p);
-            this.updateShadowTransform(p);
+            updateShadowTransform(p);
           }
         }
       }
@@ -293,9 +294,9 @@ export class TerrainObjectsService {
       // Rebuild shadow now that we know the model size
       if (placed.shadow && !placed.shadowBaked && placed.shadowMesh) {
         this.sceneService.scene.remove(placed.shadowMesh);
-        placed.shadowMesh = this.buildShadowMesh(placed);
+        placed.shadowMesh = buildShadowMesh(placed);
         this.sceneService.scene.add(placed.shadowMesh);
-        this.updateShadowTransform(placed);
+        updateShadowTransform(placed);
       }
 
       this.refreshPlacedList();
@@ -469,7 +470,7 @@ export class TerrainObjectsService {
     if (!sel) return;
     sel.root.position[axis] = value;
     for (const h of this.selectionHelpers) h.update();
-    if (sel.shadowMesh) this.updateShadowTransform(sel);
+    if (sel.shadowMesh) updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -487,7 +488,7 @@ export class TerrainObjectsService {
     const sel = this.findSelected();
     if (!sel) return;
     sel.root.scale[axis] = value;
-    if (sel.shadowMesh) this.updateShadowTransform(sel);
+    if (sel.shadowMesh) updateShadowTransform(sel);
     for (const h of this.selectionHelpers) h.update();
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
@@ -591,7 +592,7 @@ export class TerrainObjectsService {
     if (!sel) return;
     sel.rimLight = enabled;
     if (enabled && !sel.rimLightObj) {
-      sel.rimLightObj = this.buildRimLight(sel.rimColor, sel.rimIntensity);
+      sel.rimLightObj = buildRimLight(sel.rimColor, sel.rimIntensity);
       sel.root.add(sel.rimLightObj);
     } else if (!enabled && sel.rimLightObj) {
       sel.root.remove(sel.rimLightObj);
@@ -625,9 +626,9 @@ export class TerrainObjectsService {
     if (!sel || sel.kind !== "mesh") return;
     sel.shadow = enabled;
     if (enabled && !sel.shadowBaked) {
-      if (!sel.shadowMesh) sel.shadowMesh = this.buildShadowMesh(sel);
+      if (!sel.shadowMesh) sel.shadowMesh = buildShadowMesh(sel);
       this.sceneService.scene.add(sel.shadowMesh);
-      this.updateShadowTransform(sel);
+      updateShadowTransform(sel);
     } else if (!enabled && sel.shadowMesh) {
       this.sceneService.scene.remove(sel.shadowMesh);
     }
@@ -650,7 +651,7 @@ export class TerrainObjectsService {
     const sel = this.findSelected();
     if (!sel) return;
     sel.shadowDirection = deg;
-    if (sel.shadowMesh) this.updateShadowTransform(sel);
+    if (sel.shadowMesh) updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -670,7 +671,7 @@ export class TerrainObjectsService {
     const sel = this.findSelected();
     if (!sel) return;
     sel.shadowDistance = value;
-    if (sel.shadowMesh) this.updateShadowTransform(sel);
+    if (sel.shadowMesh) updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -681,9 +682,9 @@ export class TerrainObjectsService {
     sel.shadowBlur = value;
     if (sel.shadowMesh && sel.shadow) {
       this.sceneService.scene.remove(sel.shadowMesh);
-      sel.shadowMesh = this.buildShadowMesh(sel);
+      sel.shadowMesh = buildShadowMesh(sel);
       this.sceneService.scene.add(sel.shadowMesh);
-      this.updateShadowTransform(sel);
+      updateShadowTransform(sel);
     }
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
@@ -795,9 +796,9 @@ export class TerrainObjectsService {
     if (baked && sel.shadowMesh) {
       this.sceneService.scene.remove(sel.shadowMesh);
     } else if (!baked && sel.shadow && !sel.shadowMesh) {
-      sel.shadowMesh = this.buildShadowMesh(sel);
+      sel.shadowMesh = buildShadowMesh(sel);
       this.sceneService.scene.add(sel.shadowMesh);
-      this.updateShadowTransform(sel);
+      updateShadowTransform(sel);
     }
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
@@ -810,7 +811,7 @@ export class TerrainObjectsService {
     if (enabled && sel.shadowLightId) {
       this.recalcShadowDirectionFromLight(sel);
     }
-    if (sel.shadowMesh) this.updateShadowTransform(sel);
+    if (sel.shadowMesh) updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -822,7 +823,7 @@ export class TerrainObjectsService {
     if (sel.shadowAutoDirection && id) {
       this.recalcShadowDirectionFromLight(sel);
     }
-    if (sel.shadowMesh) this.updateShadowTransform(sel);
+    if (sel.shadowMesh) updateShadowTransform(sel);
     this.refreshPlacedList();
     this.sceneService.hasChanges.set(true);
   }
@@ -925,80 +926,6 @@ export class TerrainObjectsService {
       modelAnimations: p.modelAnimations,
       scale: { x: p.root.scale.x, y: p.root.scale.y, z: p.root.scale.z },
     };
-  }
-
-  buildRimLight(color: string, intensity: number): THREE.DirectionalLight {
-    const light = new THREE.DirectionalLight(new THREE.Color(color), intensity);
-    // Sit at the model's middle-bottom (local origin) and aim straight up into it.
-    light.position.set(0, 0, 0);
-    light.target.position.set(0, 1, 0);
-    light.add(light.target);
-    light.layers.set(1); // only affects objects on rim-light layer
-    return light;
-  }
-
-  buildShadowMesh(p: PlacedObject): THREE.Mesh {
-    const blur = p.shadowBlur ?? 0;
-    const canvasSize = 128;
-    const blurPx = Math.round(blur * 48);
-    const paddedSize = canvasSize + blurPx * 2;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = paddedSize;
-    canvas.height = paddedSize;
-    const ctx = canvas.getContext("2d")!;
-
-    if (blurPx > 0) {
-      ctx.filter = `blur(${blurPx}px)`;
-    }
-
-    const center = paddedSize / 2;
-    const radius = canvasSize / 2;
-    if (blur === 0) {
-      // Sharp rectangle shadow when no blur
-      ctx.fillStyle = `rgba(0,0,0,${1 - blur * 0.6})`;
-      ctx.fillRect(0, 0, paddedSize, paddedSize);
-    } else {
-      const grad = ctx.createRadialGradient(center, center, 0, center, center, radius);
-      const maxOpacity = 1 - blur * 0.6;
-      grad.addColorStop(0, `rgba(0,0,0,${maxOpacity})`);
-      grad.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, paddedSize, paddedSize);
-    }
-
-    const tex = new THREE.CanvasTexture(canvas);
-    const mat = new THREE.MeshBasicMaterial({
-      map: tex,
-      color: new THREE.Color(p.shadowColor),
-      transparent: true,
-      opacity: p.shadowOpacity,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.name = "shadow";
-    return mesh;
-  }
-
-  updateShadowTransform(p: PlacedObject): void {
-    if (!p.shadowMesh) return;
-    const dist = p.shadowDistance;
-    const rad = (p.shadowDirection * Math.PI) / 180;
-    // World-space shadow: compute offset from object's world position
-    const worldPos = new THREE.Vector3();
-    p.root.getWorldPosition(worldPos);
-    p.shadowMesh.position.set(
-      worldPos.x - Math.sin(rad) * dist * 0.3,
-      worldPos.y + 0.02,
-      worldPos.z - Math.cos(rad) * dist * 0.3,
-    );
-    // Scale: stretch in light direction. For models, base scale on model footprint.
-    const baseSize = p.modelSize ? Math.max(p.modelSize.x, p.modelSize.z) : 1;
-    const scaleX = p.modelSize ? baseSize * dist * 0.5 : dist * 0.8;
-    const scaleY = p.modelSize ? baseSize * dist * 0.75 : dist * 1.2;
-    p.shadowMesh.scale.set(scaleX, scaleY, 1);
-    p.shadowMesh.rotation.set(-Math.PI / 2, 0, -rad);
   }
 
   findSelected(): PlacedObject | undefined {
@@ -1114,15 +1041,15 @@ export class TerrainObjectsService {
       (spawned.light as THREE.PointLight).distance = r.lightRange;
     }
     if (spawned.shadow && !spawned.shadowBaked) {
-      spawned.shadowMesh = this.buildShadowMesh(spawned);
+      spawned.shadowMesh = buildShadowMesh(spawned);
       this.sceneService.scene.add(spawned.shadowMesh);
-      this.updateShadowTransform(spawned);
+      updateShadowTransform(spawned);
     }
     spawned.rimLight = r.rimLight;
     spawned.rimColor = r.rimColor;
     spawned.rimIntensity = r.rimIntensity;
     if (spawned.rimLight) {
-      spawned.rimLightObj = this.buildRimLight(spawned.rimColor, spawned.rimIntensity);
+      spawned.rimLightObj = buildRimLight(spawned.rimColor, spawned.rimIntensity);
       spawned.root.add(spawned.rimLightObj);
     }
     return spawned;
@@ -1193,9 +1120,9 @@ export class TerrainObjectsService {
       // Rebuild shadow mesh state
       if (p.shadow && !p.shadowBaked) {
         if (p.shadowMesh) { this.sceneService.scene.remove(p.shadowMesh); p.shadowMesh = undefined; }
-        p.shadowMesh = this.buildShadowMesh(p);
+        p.shadowMesh = buildShadowMesh(p);
         this.sceneService.scene.add(p.shadowMesh);
-        this.updateShadowTransform(p);
+        updateShadowTransform(p);
       } else if (p.shadowMesh) {
         this.sceneService.scene.remove(p.shadowMesh);
         p.shadowMesh = undefined;
@@ -1210,77 +1137,6 @@ export class TerrainObjectsService {
 
     this.updateSelectionHelper();
     this.refreshPlacedList();
-  }
-
-  // ─── Ghost (drag preview) ────────────────────────────────────────────────────
-
-  private ghostGroup: THREE.Group | null = null;
-
-  private readonly ghostCache = new Map<string, THREE.Group>();
-
-  showGhost(def: GameObject): void {
-    this.clearGhost();
-    const root = new THREE.Group();
-    const ghostMat = new THREE.MeshStandardMaterial({
-      color: 0x8888ff,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false,
-    });
-
-    if (def.kind === "mesh" && def.type === "model" && def.modelUrl) {
-      // Show placeholder box immediately so the ghost is visible right away.
-      const placeholder = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), ghostMat);
-      placeholder.position.y = 0.5;
-      root.add(placeholder);
-
-      const cached = this.ghostCache.get(def.modelUrl);
-      if (cached) {
-        root.remove(placeholder);
-        root.add(cached.clone());
-      } else {
-        const encodedUrl = def.modelUrl.split("/").map((s) => encodeURIComponent(s)).join("/");
-        new GLTFLoader().loadAsync(encodedUrl).then((gltf) => {
-          if (!this.ghostGroup) return;
-          gltf.scene.traverse((node) => {
-            if ((node as THREE.Mesh).isMesh) {
-              const mesh = node as THREE.Mesh;
-              mesh.material = ghostMat;
-            }
-          });
-          this.ghostCache.set(def.modelUrl!, gltf.scene);
-          root.remove(placeholder);
-          root.add(gltf.scene.clone());
-        }).catch(() => {});
-      }
-    } else if (def.kind === "mesh") {
-      const size = 0.6;
-      const geo = def.type === "cube"
-        ? new THREE.BoxGeometry(size, size, size)
-        : new THREE.SphereGeometry(size / 2, 16, 16);
-      const mesh = new THREE.Mesh(geo, ghostMat);
-      mesh.position.y = size / 2;
-      root.add(mesh);
-    }
-
-    this.sceneService.scene.add(root);
-    this.ghostGroup = root;
-  }
-
-  moveGhost(pos: THREE.Vector3): void {
-    if (this.ghostGroup) this.ghostGroup.position.copy(pos);
-  }
-
-  clearGhost(): void {
-    if (!this.ghostGroup) return;
-    this.sceneService.scene.remove(this.ghostGroup);
-    this.ghostGroup.traverse((obj) => {
-      if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
-      const mat = (obj as THREE.Mesh).material;
-      if (Array.isArray(mat)) mat.forEach((m) => (m as THREE.Material).dispose());
-      else if (mat) (mat as THREE.Material).dispose();
-    });
-    this.ghostGroup = null;
   }
 
   disposeAllPlaced(): void {
@@ -1306,7 +1162,7 @@ export class TerrainObjectsService {
     // Safety-net: keep world-space shadows synced to their source objects
     for (const p of this.placed) {
       if (p.shadowMesh) {
-        this.updateShadowTransform(p);
+        updateShadowTransform(p);
       }
     }
   }

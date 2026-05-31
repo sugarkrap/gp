@@ -1,0 +1,9 @@
+/* Mac OS 9 Platinum — marquee: dark dotted outline with a faint platinum fill. */
+.box-select-marquee {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+  border: 1px dashed #404040;
+  background: rgba(74, 163, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
