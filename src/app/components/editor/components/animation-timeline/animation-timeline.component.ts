@@ -380,6 +380,8 @@ export class AnimationTimelineComponent implements OnDestroy {
     this.stop();
     this.currentTime.set(0);
     this.clearKfSelection();
+    const p = this.placed();
+    if (p?.id && p.modelGroup) this.svc.applyRestPose(p.id, p.modelGroup);
     this.selectedIndex.set(index);
   }
 
