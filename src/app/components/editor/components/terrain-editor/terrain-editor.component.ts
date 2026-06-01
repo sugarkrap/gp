@@ -202,7 +202,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     // Apply the bone-gizmo mode (selector / Tab cycle) to the prop gizmo.
     effect(() => {
       const mode = this.propSvc.boneGizmoMode();
-      if (this.sceneSvc.propActive && this.propActiveTool() !== "bounding") {
+      if (this.sceneSvc.propActive() && this.propActiveTool() !== "bounding") {
         this.sceneSvc.propTransform?.setMode(mode);
       }
     });
@@ -211,7 +211,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     // by `propActiveTool` and re-runs after `enterProp` flips `propActive`.
     effect(() => {
       const tool = this.propActiveTool();
-      if (!this.sceneSvc.propActive || !this.propModelRef) {
+      if (!this.sceneSvc.propActive() || !this.propModelRef) {
         this.tearDownOverlays();
         return;
       }
@@ -238,7 +238,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     // Bounding overlay: re-route the gizmo mode signal when the tool is active.
     effect(() => {
       const mode = this.boundsSvc.gizmoMode();
-      if (this.sceneSvc.propActive && this.propActiveTool() === "bounding") {
+      if (this.sceneSvc.propActive() && this.propActiveTool() === "bounding") {
         this.sceneSvc.propTransform?.setMode(mode);
       }
     });
@@ -299,7 +299,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   private exitProp(): void {
-    if (!this.propModelRef && !this.sceneSvc.propActive) return;
+    if (!this.propModelRef && !this.sceneSvc.propActive()) return;
     this.sceneSvc.propTransform?.removeEventListener("dragging-changed", this.onPropGizmoDrag);
     this.sceneSvc.propTransform?.removeEventListener("objectChange", this.onPropGizmoChange);
     this.tearDownOverlays();
@@ -335,7 +335,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tearDownSkeletonOverlay();
     if (!this.boundsOverlay) {
       this.boundsOverlay = new BoundsOverlay();
-      this.sceneSvc.propScene.add(this.boundsOverlay.group);
+      this.propModelRef.add(this.boundsOverlay.group);
       this.propModelRef.add((this.boundsHolder = new THREE.Object3D()));
       this.boundsHolder.name = "bounds-holder";
       this.boundsHolder.visible = false; // invisible carrier for the gizmo
@@ -571,8 +571,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
     if (this.propActiveTool() === "bounding") {
       // If the user clicked on the gizmo handle, don't treat it as a deselect.
+      // Only check when the helper is visible — Three.js intersectObject recurses
+      // into children regardless of the parent's visible flag, so invisible gizmo
+      // children would falsely eat the click otherwise.
       const gizmoHelper = this.sceneSvc.propTransform?.getHelper();
-      if (gizmoHelper) {
+      if (gizmoHelper?.visible) {
         const gizmoHits = this.sceneSvc.raycaster.intersectObject(gizmoHelper, true);
         if (gizmoHits.length > 0) return;
       }
@@ -1097,7 +1100,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   // ─── Mouse ───────────────────────────────────────────────────────────────────
 
   onMouseDown(e: MouseEvent): void {
-    if (this.sceneSvc.propActive) {
+    if (this.sceneSvc.propActive()) {
       this.onPropMouseDown(e);
       return;
     }
@@ -1192,7 +1195,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   onMouseMove(e: MouseEvent): void {
-    if (this.sceneSvc.propActive) {
+    if (this.sceneSvc.propActive()) {
       this.onPropMouseMove(e);
       return;
     }
@@ -1236,7 +1239,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   onMouseUp(e?: MouseEvent): void {
-    if (this.sceneSvc.propActive) return;
+    if (this.sceneSvc.propActive()) return;
     if (e?.button === 2) {
       this.isRightDragging = false;
       return;
@@ -1353,7 +1356,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
     if (e.key === "Tab") {
       e.preventDefault();
-      if (this.sceneSvc.propActive) {
+      if (this.sceneSvc.propActive()) {
         if (this.propActiveTool() === "bounding") {
           // In the bounding tool, Tab cycles the shape gizmo mode.
           const cur = this.boundsSvc.gizmoMode();
@@ -1426,7 +1429,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
     // Prop scene owns the canvas: drive its orbit camera, still tick mixers so
     // animation previews play, then render the isolated scene.
-    if (this.sceneSvc.propActive) {
+    if (this.sceneSvc.propActive()) {
       this.sceneSvc.propControls?.update();
       const tNow = performance.now();
       const tDelta = Math.min((tNow - (this._lastAnimTime ?? tNow)) / 1000, 0.1);

@@ -42,9 +42,7 @@ export class TerrainSceneService {
     scale: THREE.Vector3;
   } | null = null;
 
-  get propActive(): boolean {
-    return this.propScene !== null;
-  }
+  readonly propActive = signal(false);
 
   private resizeObserver!: ResizeObserver;
 
@@ -181,6 +179,7 @@ export class TerrainSceneService {
     this.propCamera = cam;
     this.propControls = controls;
     this.propTransform = transform;
+    this.propActive.set(true);
   }
 
   /** Tear down the prop scene and return the model to the terrain scene. */
@@ -204,6 +203,7 @@ export class TerrainSceneService {
     this.propTransform = null;
     this.propModel = null;
     this.propRestore = null;
+    this.propActive.set(false);
 
     // Restore terrain gizmo handling (orbit stays off until nav-mode re-enables it).
     this.transformControls.enabled = true;
