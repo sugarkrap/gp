@@ -89,6 +89,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   // inputs from parent
   activeTool = input<EditorTool>("sculpt");
   selectedTextureId = input<string | null>(null);
+  decalMode = input<boolean>(false);
   selectedObjectId = input<string | null>(null);
   currentMapName = input<string | null>(null);
   propActiveTool = input<string | null>(null);
@@ -956,6 +957,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tilesSvc.brushStrength.set(strength);
   }
 
+  setDecalMode(mode: boolean): void {
+    this.tilesSvc.decalMode.set(mode);
+  }
+
   clearTerrain(): void {
     this.objectsSvc.disposeAllPlaced();
     this.tilesSvc.clearTerrain();
@@ -1470,7 +1475,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       if (tool === "sculpt") this.tilesSvc.sculpt(e);
       else if (tool === "paint") {
         const texId = this.selectedTextureId();
-        if (texId) this.tilesSvc.paintColors(e, texId);
+        if (!texId) return;
+        if (this.decalMode()) this.tilesSvc.paintDecal(e, texId);
+        else this.tilesSvc.paintColors(e, texId);
       }
     }
   }
@@ -1504,7 +1511,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (tool === "sculpt") this.tilesSvc.sculpt(e);
     else if (tool === "paint") {
       const texId = this.selectedTextureId();
-      if (texId) this.tilesSvc.paintColors(e, texId);
+      if (!texId) return;
+      if (this.decalMode()) this.tilesSvc.paintDecal(e, texId);
+      else this.tilesSvc.paintColors(e, texId);
     }
   }
 

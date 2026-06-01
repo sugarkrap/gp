@@ -112,6 +112,10 @@ export class ThreeService {
       this.sceneSvc.cloudSvc.coverage.set(map.cloudCoverage);
       this.sceneSvc.cloudSvc.density.set(map.cloudDensity);
       this.sceneSvc.cloudSvc.speed.set(map.cloudSpeed);
+      this.sceneSvc.moonSvc.enabled.set(map.moonEnabled);
+      this.sceneSvc.moonSvc.textureId.set(map.moonTextureId);
+      this.sceneSvc.moonSvc.bloomEnabled.set(map.moonBloomEnabled);
+      this.sceneSvc.moonSvc.bloom.set(map.moonBloomStrength);
       this.worldSvc.buildFromTiles(map.tiles);
       await this.entitiesSvc.spawnObjects(map.objects);
       this.entitiesSvc.spawnEntities(map.spawners);
@@ -205,7 +209,7 @@ export class ThreeService {
         }
 
         // ── Phase 3: API ready → call onLoad on all scripts ─────────────────────
-        this.scriptAPI = api;
+        this.scriptAPI = api as GameScriptAPI;
         api.exposeOnWindow();
         for (const s of this.scripts) this._runScript(s, () => s.onLoad?.(api));
       },
@@ -381,6 +385,20 @@ export class ThreeService {
     this._followModel = name
       ? (this.entitiesSvc.findGroupByName(name) ?? null)
       : null;
+  }
+
+  /**
+   * Toggle visibility of named meshes/bones across all spawned models.
+   * Keys are object names (e.g. 'J_Bip_C_Hips'); values are desired visibility.
+   */
+  setModelVisibility(vis: Record<string, boolean>): void {
+    for (const entry of this.entitiesSvc.spawnEntries) {
+      entry.group.traverse((node: THREE.Object3D) => {
+        if (node.name && node.name in vis) {
+          node.visible = vis[node.name];
+        }
+      });
+    }
   }
 
   debugCollision(): void {

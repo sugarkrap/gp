@@ -6,8 +6,11 @@ import { StyleShaderService } from "./style-shader.service";
 import { WaterService } from "./world/water.service";
 import { FogService } from "./world/fog.service";
 import { CloudService } from "./world/cloud.service";
+import { MoonService } from "./world/moon.service";
+import { MoonMesh } from "./world/moon-mesh";
 import { WaterMesh } from "./world/water-mesh";
 import { createSky } from "./world/sky-helper";
+import { AssetRegistryService } from "../common/services/asset-registry.service";
 
 @Injectable({ providedIn: "root" })
 export class GameSceneService {
@@ -15,6 +18,8 @@ export class GameSceneService {
   readonly waterSvc = inject(WaterService);
   readonly fogSvc = inject(FogService);
   readonly cloudSvc = inject(CloudService);
+  readonly moonSvc = inject(MoonService);
+  private readonly registry = inject(AssetRegistryService);
 
   scene!: THREE.Scene;
   camera!: THREE.PerspectiveCamera;
@@ -23,6 +28,9 @@ export class GameSceneService {
   water: WaterMesh | null = null;
   /** Sun direction vector, shared with world lights. */
   sun!: THREE.Vector3;
+
+  /** Moon billboard (disc + glow halo); null until init. */
+  private moon: MoonMesh | null = null;
 
   private readonly _onResize = this.onResize.bind(this);
 
@@ -82,6 +90,9 @@ export class GameSceneService {
     this.water = new WaterMesh(400, -0.05, this.sun);
     this.scene.add(this.water.mesh);
 
+    this.moon = new MoonMesh(this.registry);
+    this.scene.add(this.moon.group);
+
     this.pipeline = new StylePipeline(
       this.renderer,
       this.scene,
@@ -112,6 +123,16 @@ export class GameSceneService {
     this.cloudSvc.uCoverage.value = this.cloudSvc.coverage();
     this.cloudSvc.uDensity.value = this.cloudSvc.density();
     this.cloudSvc.uSpeed.value = this.cloudSvc.speed();
+    this.moon?.update({
+      enabled: this.moonSvc.enabled(),
+      camera: this.camera,
+      textureId: this.moonSvc.textureId(),
+      size: this.moonSvc.size(),
+      elevation: this.moonSvc.elevation(),
+      azimuth: this.moonSvc.azimuth(),
+      bloomEnabled: this.moonSvc.bloomEnabled(),
+      bloom: this.moonSvc.bloom(),
+    });
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }
@@ -124,6 +145,10 @@ export class GameSceneService {
       this.scene?.remove(this.water.mesh);
       this.water.dispose();
       this.water = null;
+    }
+    if (this.moon) {
+      this.moon.dispose();
+      this.moon = null;
     }
     try {
       (this.renderer as unknown as { dispose?: () => void })?.dispose?.();

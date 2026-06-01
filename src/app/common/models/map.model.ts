@@ -84,9 +84,21 @@ export interface ParsedMap {
   cloudCoverage: number;
   cloudDensity: number;
   cloudSpeed: number;
+  moonEnabled: boolean;
+  moonTextureId: string | null;
+  moonElevation: number;
+  moonAzimuth: number;
+  moonBloomEnabled: boolean;
+  moonBloomStrength: number;
   tiles: ParsedMapTile[];
   objects: ParsedMapObject[];
   spawners: ParsedMapSpawner[];
+  decals: Array<{
+    textureId: string;
+    position: { x: number; y: number; z: number };
+    rotation: { x: number; y: number; z: number };
+    scale: { x: number; y: number; z: number };
+  }>;
   /** Map of object id -> blob URL for baked models. Created at load time. */
   bakedModelUrls?: Record<string, string>;
 }

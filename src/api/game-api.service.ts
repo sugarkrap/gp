@@ -74,22 +74,54 @@ export class GameApiService {
     const followId = this.three.followModelId;
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     const ray = new THREE.Ray(camera.position, dir);
-    const tmpPt = new THREE.Vector3();
+
+    const _invMatrix = new THREE.Matrix4();
+    const _localOrigin = new THREE.Vector3();
+    const _localDir = new THREE.Vector3();
+    const _localRay = new THREE.Ray();
+    const _localHit = new THREE.Vector3();
+    const _worldHit = new THREE.Vector3();
+    const _center = new THREE.Vector3();
 
     let bestDist = distance;
     let bestEntry: SpawnEntry | EntityEntry | null = null;
     let bestIsEntity = false;
 
-    // Test spawn entries against their cached AABBs — O(n) box tests, no triangle math.
+    // Helper: get or refresh cached inverse matrix for an entry.
+    const getInv = (entry: SpawnEntry | EntityEntry): THREE.Matrix4 | null => {
+      const m = entry.group.matrixWorld;
+      const hash = m.elements[0] + m.elements[5] + m.elements[10] + m.elements[12] + m.elements[13] + m.elements[14];
+      if (!entry._invMatrixWorld || entry._matrixHash !== hash) {
+        entry._invMatrixWorld = new THREE.Matrix4().copy(m).invert();
+        entry._matrixHash = hash;
+      }
+      return entry._invMatrixWorld;
+    };
+
+    // Test spawn entries against their local-space AABBs.
+    // Static entries have a pre-cached inverse; the hash check here is a no-op
+    // unless the object has been moved at runtime.
     for (const entry of entries) {
-      const bbox = entry.group.userData["bbox"] as THREE.Box3 | undefined;
-      if (
-        !(followId && entry.id === followId) &&
-        bbox &&
-        !bbox.isEmpty() &&
-        ray.intersectBox(bbox, tmpPt)
-      ) {
-        const d = camera.position.distanceTo(tmpPt);
+      const bbox = entry.localBbox;
+      if (!bbox || bbox.isEmpty() || (followId && entry.id === followId))
+        continue;
+
+      // Cheap sphere cull: if the bbox center is farther than distance + radius, skip.
+      bbox.getCenter(_center);
+      _center.applyMatrix4(entry.group.matrixWorld);
+      const radius = bbox.getSize(_worldHit).length() * 0.5;
+      if (_center.distanceToSquared(camera.position) > (bestDist + radius) ** 2)
+        continue;
+
+      const inv = getInv(entry);
+      if (!inv) continue;
+      _localOrigin.copy(ray.origin).applyMatrix4(inv);
+      _localDir.copy(ray.direction).transformDirection(inv).normalize();
+      _localRay.set(_localOrigin, _localDir);
+
+      if (_localRay.intersectBox(bbox, _localHit)) {
+        _worldHit.copy(_localHit).applyMatrix4(entry.group.matrixWorld);
+        const d = camera.position.distanceTo(_worldHit);
         if (d >= 0.1 && d < bestDist) {
           bestDist = d;
           bestEntry = entry;
@@ -97,11 +129,21 @@ export class GameApiService {
         }
       }
     }
-    // Entities move every frame — compute their AABB on the fly (simple procedural geometry).
+
+    // Entities move every frame — same local-space test with live inverse.
     for (const entry of entityEntries) {
-      const bbox = new THREE.Box3().setFromObject(entry.group);
-      if (ray.intersectBox(bbox, tmpPt)) {
-        const d = camera.position.distanceTo(tmpPt);
+      const bbox = entry.localBbox;
+      if (!bbox || bbox.isEmpty()) continue;
+
+      const inv = getInv(entry);
+      if (!inv) continue;
+      _localOrigin.copy(ray.origin).applyMatrix4(inv);
+      _localDir.copy(ray.direction).transformDirection(inv).normalize();
+      _localRay.set(_localOrigin, _localDir);
+
+      if (_localRay.intersectBox(bbox, _localHit)) {
+        _worldHit.copy(_localHit).applyMatrix4(entry.group.matrixWorld);
+        const d = camera.position.distanceTo(_worldHit);
         if (d >= 0.1 && d < bestDist) {
           bestDist = d;
           bestEntry = entry;
@@ -147,15 +189,14 @@ export class GameApiService {
    */
   set(
     keyOrSettings: string | SettingsTree,
-    value?: SettingValue,
+    value?: SettingValue | Record<string, boolean>,
     rawOptions?: { tween?: CameraTweenOptions | boolean } | boolean,
   ): void {
     if (typeof keyOrSettings === "string") {
       const { tweenPos, tweenRot } = this._resolveTween(rawOptions);
-      this._applySetting(keyOrSettings, value ?? null, tweenPos, tweenRot);
+      this._applySetting(keyOrSettings, (value ?? null) as SettingValue, tweenPos, tweenRot);
       return;
     }
-    // Object form: flatten nested groups into dotted keys, then apply each.
     for (const [key, val] of flattenSettings(keyOrSettings)) {
       this._applySetting(key, val, false, false);
     }
@@ -267,9 +308,18 @@ export class GameApiService {
         }
         this.three.setCrouchCooldown(value);
         break;
+      case "model.visibility": {
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+          throw new Error(
+            `[set] '${key}' expects Record<string,boolean>, got: ${value}`,
+          );
+        }
+        this.three.setModelVisibility(value as Record<string, boolean>);
+        break;
+      }
       default:
         throw new Error(
-          `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'camera', 'fps.controller.crouch.cooldown'.`,
+          `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'camera', 'fps.controller.crouch.cooldown', 'model.visibility'.`,
         );
     }
   }

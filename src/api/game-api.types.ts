@@ -130,7 +130,7 @@ export interface PlayerAPI {
 }
 
 /** A value assignable via `game.set(...)`. */
-export type SettingValue = string | number | null;
+export type SettingValue = string | number | boolean | null;
 
 /**
  * Object form for `game.set({ ... })`.
@@ -206,6 +206,7 @@ export interface GameScriptAPI {
     options?: { tween?: CameraTweenOptions | boolean } | boolean,
   ): void;
   set(key: "fps.controller.crouch.cooldown", value: number): void;
+  set(key: "model.visibility", value: Record<string, boolean>): void;
   set(settings: SettingsTree): void;
   freezeController(): void;
   unfreezeController(): void;

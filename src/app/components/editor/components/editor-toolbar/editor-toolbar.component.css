@@ -577,3 +577,48 @@
   word-break: break-all;
   color: #000;
 }
+
+/* ── Decal mode toggle ─────────────────────────────────────────────────────── */
+
+.decal-toggle-row {
+  display: flex;
+  gap: 0;
+  margin: 4px 5px 2px;
+}
+
+.decal-toggle-row .mode-btn {
+  flex: 1;
+  padding: 3px 4px;
+  height: 22px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  font-family: inherit;
+  font-size: 11px;
+  color: #000;
+  cursor: pointer;
+  text-align: center;
+}
+
+.decal-toggle-row .mode-btn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.decal-toggle-row .mode-btn:last-child {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.decal-toggle-row .mode-btn.active {
+  background: #b0ada6;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+  font-weight: bold;
+}

@@ -63,6 +63,7 @@ export class EditorToolbarComponent {
   brushMode = input<BrushMode>("raise");
   brushSize = input<number>(4);
   brushStrength = input<number>(0.5);
+  decalMode = input<boolean>(false);
   canUndo = input<boolean>(false);
   canRedo = input<boolean>(false);
   toolChange = output<EditorTool>();
@@ -73,6 +74,7 @@ export class EditorToolbarComponent {
   brushModeChange = output<BrushMode>();
   brushSizeChange = output<number>();
   brushStrengthChange = output<number>();
+  decalModeChange = output<boolean>();
   undoClick = output<void>();
   redoClick = output<void>();
   fillAll = output<void>();

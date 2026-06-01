@@ -62,6 +62,12 @@ export interface SpawnEntry {
   type: string;
   color: string;
   group: THREE.Group;
+  /** Local-space AABB for accurate ray intersection (non-rotated, tight fit). */
+  localBbox?: THREE.Box3;
+  /** Cached inverse of matrixWorld for static entries (avoids per-frame invert). */
+  _invMatrixWorld?: THREE.Matrix4;
+  /** Cheap fingerprint to detect matrix changes for cache invalidation. */
+  _matrixHash?: number;
 }
 
 /** Metadata + Three.js group for a spawner entity. */
@@ -70,6 +76,12 @@ export interface EntityEntry {
   name: string;
   type: string;
   group: THREE.Group;
+  /** Local-space AABB for accurate ray intersection (non-rotated, tight fit). */
+  localBbox?: THREE.Box3;
+  /** Cached inverse of matrixWorld (avoids per-frame invert). */
+  _invMatrixWorld?: THREE.Matrix4;
+  /** Cheap fingerprint to detect matrix changes for cache invalidation. */
+  _matrixHash?: number;
 }
 
 @Injectable({ providedIn: "root" })
@@ -175,6 +187,11 @@ export class GameEntitiesService {
                 root.userData["gltfScene"] = gltf.scene;
                 // Cache an AABB for cheap ray-box intersection in getFacingObject.
                 root.userData["bbox"] = new THREE.Box3().setFromObject(root);
+                const entry = this._spawnEntries.find((e) => e.id === obj.id);
+                if (entry) {
+                  entry.localBbox = this._localBboxFromGroup(root);
+                  this._cacheInvMatrix(entry);
+                }
                 // Cache clips so scripts can play them by name via game.animate().
                 if (gltf.animations?.length) {
                   root.userData["clips"] =
@@ -254,6 +271,16 @@ export class GameEntitiesService {
                   )
                   .then((data) => {
                     root.updateWorldMatrix(true, false);
+                    // If collision data has an explicit bounding box, use it for
+                    // local-space raycasting in getFacingObject.
+                    const entry = this._spawnEntries.find((e) => e.id === obj.id);
+                    if (entry && data?.bounds) {
+                      entry.localBbox = new THREE.Box3(
+                        new THREE.Vector3(data.bounds.min.x, data.bounds.min.y, data.bounds.min.z),
+                        new THREE.Vector3(data.bounds.max.x, data.bounds.max.y, data.bounds.max.z),
+                      );
+                      this._cacheInvMatrix(entry);
+                    }
                     // Only add static collision bounds for map objects, not
                     // script-spawned character models that follow the player.
                     if (!this._scriptSpawnIds.has(obj.id)) {
@@ -403,13 +430,17 @@ export class GameEntitiesService {
       this.sceneSvc.scene.add(root);
       // Cache an AABB for cheap ray-box intersection in getFacingObject.
       root.userData["bbox"] = new THREE.Box3().setFromObject(root);
+      const localBbox = this._localBboxFromGroup(root);
       this._spawnEntries.push({
         id: obj.id,
         name: obj.name,
         type: obj.type,
         color: obj.color,
         group: root,
+        localBbox,
       });
+      const entry = this._spawnEntries[this._spawnEntries.length - 1];
+      this._cacheInvMatrix(entry);
     }
 
     await Promise.all(modelPromises);
@@ -454,7 +485,10 @@ export class GameEntitiesService {
         name: sp.name,
         type: sp.entityType,
         group: entity.group,
+        localBbox: this._localBboxFromGroup(entity.group),
       });
+      const eEntry = this._entityEntries[this._entityEntries.length - 1];
+      this._cacheInvMatrix(eEntry);
     }
   }
 
@@ -784,6 +818,38 @@ export class GameEntitiesService {
         shadowBlur: 0,
       },
     ]);
+  }
+
+  /**
+   * Compute a local-space AABB for a group by temporarily zeroing its world
+   * transform. This gives a tight, non-rotated box that can be intersected in
+   * local space for accurate ray-object tests.
+   */
+  private _localBboxFromGroup(root: THREE.Group): THREE.Box3 {
+    const pos = root.position.clone();
+    const quat = root.quaternion.clone();
+    const scl = root.scale.clone();
+    root.position.set(0, 0, 0);
+    root.quaternion.set(0, 0, 0, 1);
+    root.scale.set(1, 1, 1);
+    root.updateMatrixWorld(true);
+    const bbox = new THREE.Box3().setFromObject(root);
+    root.position.copy(pos);
+    root.quaternion.copy(quat);
+    root.scale.copy(scl);
+    root.updateMatrixWorld(true);
+    return bbox;
+  }
+
+  /** Compute and cache the inverse world matrix for an entry (used by getFacingObject). */
+  private _cacheInvMatrix(entry: SpawnEntry | EntityEntry): void {
+    const m = entry.group.matrixWorld;
+    // Cheap hash: sum of diagonal + translation. Good enough to catch most changes.
+    const hash = m.elements[0] + m.elements[5] + m.elements[10] + m.elements[12] + m.elements[13] + m.elements[14];
+    if (!entry._invMatrixWorld || entry._matrixHash !== hash) {
+      entry._invMatrixWorld = new THREE.Matrix4().copy(m).invert();
+      entry._matrixHash = hash;
+    }
   }
 
   disposeObjects(): void {

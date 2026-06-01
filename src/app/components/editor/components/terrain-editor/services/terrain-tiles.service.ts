@@ -1,10 +1,23 @@
 import { Injectable, inject, signal, computed } from "@angular/core";
 import * as THREE from "three";
+import { DecalGeometry } from "three/examples/jsm/geometries/DecalGeometry.js";
 import { TerrainSceneService } from "./terrain-scene.service";
 import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
 import type { GameTexture } from "../../../../../common/models/texture.model";
 import type { TerrainTile } from "../terrain.types";
 import type { BrushMode } from "../terrain.types";
+
+export interface DecalRecord {
+  textureId: string;
+  position: { x: number; y: number; z: number };
+  rotation: { x: number; y: number; z: number };
+  scale: { x: number; y: number; z: number };
+}
+
+interface DecalEntry {
+  mesh: THREE.Mesh;
+  textureId: string;
+}
 
 export interface PlacedObjectRecord {
   id: string;
@@ -67,6 +80,7 @@ interface TerrainSnapshot {
   maxRow: number;
   objects: PlacedObjectRecord[];
   spawners: PlacedSpawnerRecord[];
+  decalRecords: DecalRecord[];
 }
 
 @Injectable()
@@ -97,8 +111,12 @@ export class TerrainTilesService {
   brushSize = signal(4);
   brushStrength = signal(0.5);
   brushMode = signal<BrushMode>("raise");
+  decalMode = signal(false);
   wireframe = signal(false);
   gridVisible = signal(false);
+
+  /** Active decal meshes projected onto terrain. */
+  decals: DecalEntry[] = [];
 
   private snapshots: TerrainSnapshot[] = [];
   private snapIdx = signal(-1);
@@ -534,6 +552,7 @@ export class TerrainTilesService {
       maxCol: this.gridMaxCol(),
       minRow: this.gridMinRow(),
       maxRow: this.gridMaxRow(),
+      decalRecords: this._decalsToRecords(),
       ...extras,
     };
     const cut = this.snapIdx() + 1;
@@ -574,6 +593,7 @@ export class TerrainTilesService {
         }
       }
     }
+    this.restoreDecals(snap.decalRecords);
     this.applyExtras?.(snap.objects, snap.spawners);
   }
 
@@ -694,6 +714,140 @@ export class TerrainTilesService {
           }
         }
       }
+    }
+  }
+
+  paintDecal(e: MouseEvent, texId: string): void {
+    const tex = this.registry.textures().find((t) => t.id === texId);
+    if (!tex || !tex.url) return;
+
+    this.scene.setMouse(e);
+    this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
+    const hits = this.scene.raycaster.intersectObjects(
+      this.allTiles().map((t) => t.mesh),
+      false,
+    );
+    if (!hits.length) return;
+
+    const hit = hits[0];
+    const mesh = hit.object as THREE.Mesh;
+    const position = hit.point.clone();
+
+    const normal = hit.face!
+      .normal.clone()
+      .transformDirection(mesh.matrixWorld)
+      .normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 0, 1),
+      normal,
+    );
+    q.multiply(
+      new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0, 0, 1),
+        Math.random() * Math.PI * 2,
+      ),
+    );
+    const orientation = new THREE.Euler().setFromQuaternion(q);
+
+    const s = this.brushSize();
+    const size = new THREE.Vector3(s, s, s * 0.3);
+
+    const decalGeo = new DecalGeometry(mesh, position, orientation, size);
+    const decalMat = new THREE.MeshStandardMaterial({
+      map: this.getTexture(tex.url),
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+    });
+    const decalMesh = new THREE.Mesh(decalGeo, decalMat);
+    decalMesh.userData["isDecal"] = true;
+    decalMesh.userData["textureId"] = texId;
+    this.scene.scene.add(decalMesh);
+    this.decals.push({ mesh: decalMesh, textureId: texId });
+
+    this.pushSnapshot();
+    this.scene.hasChanges.set(true);
+  }
+
+  clearDecals(): void {
+    for (const d of this.decals) {
+      this.scene.scene.remove(d.mesh);
+      d.mesh.geometry.dispose();
+      (d.mesh.material as THREE.Material).dispose();
+    }
+    this.decals = [];
+  }
+
+  private _decalsToRecords(): DecalRecord[] {
+    return this.decals.map((d) => ({
+      textureId: d.textureId,
+      position: {
+        x: d.mesh.position.x,
+        y: d.mesh.position.y,
+        z: d.mesh.position.z,
+      },
+      rotation: {
+        x: d.mesh.rotation.x,
+        y: d.mesh.rotation.y,
+        z: d.mesh.rotation.z,
+      },
+      scale: {
+        x: d.mesh.scale.x,
+        y: d.mesh.scale.y,
+        z: d.mesh.scale.z,
+      },
+    }));
+  }
+
+  restoreDecals(records: DecalRecord[]): void {
+    this.clearDecals();
+    for (const r of records) {
+      const tex = this.registry.textures().find((t) => t.id === r.textureId);
+      if (!tex?.url) continue;
+
+      const position = new THREE.Vector3(
+        r.position.x,
+        r.position.y,
+        r.position.z,
+      );
+      const half = this.SIZE / 2;
+      const col = Math.floor((position.x + half) / this.SIZE);
+      const row = Math.floor((position.z + half) / this.SIZE);
+      const tile = this.tiles.get(this.tileKey(col, row));
+      if (!tile) continue;
+
+      const orientation = new THREE.Euler(
+        r.rotation.x,
+        r.rotation.y,
+        r.rotation.z,
+      );
+      const size = new THREE.Vector3(
+        r.scale.x,
+        r.scale.y,
+        r.scale.z,
+      );
+
+      const decalGeo = new DecalGeometry(
+        tile.mesh,
+        position,
+        orientation,
+        size,
+      );
+      const decalMat = new THREE.MeshStandardMaterial({
+        map: this.getTexture(tex.url),
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+      });
+      const decalMesh = new THREE.Mesh(decalGeo, decalMat);
+      decalMesh.userData["isDecal"] = true;
+      decalMesh.userData["textureId"] = r.textureId;
+      this.scene.scene.add(decalMesh);
+      this.decals.push({ mesh: decalMesh, textureId: r.textureId });
     }
   }
 
@@ -934,6 +1088,7 @@ export class TerrainTilesService {
       (m.material as THREE.Material).dispose();
     }
     this.previewMeshes = [];
+    this.clearDecals();
     for (const t of this.texCache.values()) t.dispose();
     this.texCache.clear();
   }

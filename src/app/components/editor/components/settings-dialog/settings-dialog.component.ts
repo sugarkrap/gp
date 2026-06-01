@@ -3,9 +3,11 @@ import { AssetRegistryService } from "../../../../common/services/asset-registry
 import { WaterService } from "../../../../three/world/water.service";
 import { FogService } from "../../../../three/world/fog.service";
 import { CloudService } from "../../../../three/world/cloud.service";
+import { MoonService } from "../../../../three/world/moon.service";
 import { ValueSliderComponent } from "../value-slider/value-slider.component";
+import { GameTexture } from "../../../../common/models/texture.model";
 
-export type SettingsTab = "terrain" | "colors";
+export type SettingsTab = "terrain" | "moon" | "colors";
 
 @Component({
   selector: "app-settings-dialog",
@@ -19,6 +21,7 @@ export class SettingsDialogComponent {
   readonly waterSvc = inject(WaterService);
   readonly fogSvc = inject(FogService);
   readonly cloudSvc = inject(CloudService);
+  readonly moonSvc = inject(MoonService);
 
   currentSegments = input<number>(64);
 
@@ -44,6 +47,12 @@ export class SettingsDialogComponent {
 
   removeCustomColor(id: string): void {
     this.registry.removeCustomColor(id);
+  }
+
+  /** CSS background-image for a texture swatch (its map image, when present). */
+  swatchBg(tex: GameTexture): string {
+    const src = tex.url ?? tex.dataUrl;
+    return src ? `url('${src}')` : "none";
   }
 
   onBackdropClick(e: MouseEvent) {

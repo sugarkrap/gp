@@ -10,6 +10,7 @@ export class AssetRegistryService {
     { id: "tex-grass", name: "Grass", color: "#4caf50" },
     { id: "tex-dirt", name: "Dirt", color: "#795548", editorGenerated: true },
     { id: "tex-stone", name: "Stone", color: "#9e9e9e", editorGenerated: true },
+    { id: "tex-moon", name: "Moon", color: "#cfcfcf", url: "/textures/moon.webp" },
   ]);
 
   // Built-in procedural/light objects. Model objects are appended async from the API.

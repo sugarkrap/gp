@@ -77,6 +77,12 @@ export class MapLoaderService {
       cloudCoverage?: number;
       cloudDensity?: number;
       cloudSpeed?: number;
+      moonEnabled?: boolean;
+      moonTextureId?: string | null;
+      moonElevation?: number;
+      moonAzimuth?: number;
+      moonBloomEnabled?: boolean;
+      moonBloomStrength?: number;
       lodLevels: number[];
       tiles: Array<{
         col: number;
@@ -91,10 +97,12 @@ export class MapLoaderService {
       ? (JSON.parse(sceneJsonStr) as {
           objects: Record<string, unknown>[];
           spawners?: Record<string, unknown>[];
+          decals?: Record<string, unknown>[];
         })
       : null;
     const rawObjects: Record<string, unknown>[] = sceneJson?.objects ?? [];
     const rawSpawners: Record<string, unknown>[] = sceneJson?.spawners ?? [];
+    const rawDecals: Record<string, unknown>[] = sceneJson?.decals ?? [];
     // Normalise legacy maps: generate id/name if absent.
     const objects: ParsedMapObject[] = rawObjects.map((o) => ({
       id: (o["id"] as string | undefined) ?? crypto.randomUUID(),
@@ -155,6 +163,26 @@ export class MapLoaderService {
       rimLight: (s["rimLight"] as boolean | undefined) ?? false,
       rimColor: (s["rimColor"] as string | undefined) ?? "#ffffff",
       rimIntensity: (s["rimIntensity"] as number | undefined) ?? 0.8,
+    }));
+
+    // Normalise decals
+    const decals = rawDecals.map((d) => ({
+      textureId: (d["textureId"] as string) ?? "",
+      position: (d["position"] as { x: number; y: number; z: number }) ?? {
+        x: 0,
+        y: 0,
+        z: 0,
+      },
+      rotation: (d["rotation"] as { x: number; y: number; z: number }) ?? {
+        x: 0,
+        y: 0,
+        z: 0,
+      },
+      scale: (d["scale"] as { x: number; y: number; z: number }) ?? {
+        x: 1,
+        y: 1,
+        z: 1,
+      },
     }));
 
     // ── Tile data ────────────────────────────────────────────────────────────
@@ -227,9 +255,16 @@ export class MapLoaderService {
       cloudCoverage: mapJson.cloudCoverage ?? 0.4,
       cloudDensity: mapJson.cloudDensity ?? 0.4,
       cloudSpeed: mapJson.cloudSpeed ?? 0.0001,
+      moonEnabled: mapJson.moonEnabled ?? false,
+      moonTextureId: mapJson.moonTextureId ?? "tex-moon",
+      moonElevation: mapJson.moonElevation ?? 30,
+      moonAzimuth: mapJson.moonAzimuth ?? 180,
+      moonBloomEnabled: mapJson.moonBloomEnabled ?? false,
+      moonBloomStrength: mapJson.moonBloomStrength ?? 0.5,
       tiles,
       objects,
       spawners,
+      decals,
       bakedModelUrls,
     };
   }

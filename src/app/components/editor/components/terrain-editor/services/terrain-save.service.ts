@@ -14,6 +14,7 @@ import { TerrainSpawnersService } from "./terrain-spawners.service";
 import { WaterService } from "../../../../../three/world/water.service";
 import { FogService } from "../../../../../three/world/fog.service";
 import { CloudService } from "../../../../../three/world/cloud.service";
+import { MoonService } from "../../../../../three/world/moon.service";
 import type { PlacedObject } from "../terrain.types";
 
 @Injectable()
@@ -27,6 +28,7 @@ export class TerrainSaveService {
   private readonly waterSvc = inject(WaterService);
   private readonly fogSvc = inject(FogService);
   private readonly cloudSvc = inject(CloudService);
+  private readonly moonSvc = inject(MoonService);
 
   /** null = hidden, 0–100 = loading overlay visible */
   readonly loadingProgress = signal<number | null>(null);
@@ -56,6 +58,12 @@ export class TerrainSaveService {
     this.cloudSvc.coverage.set(map.cloudCoverage);
     this.cloudSvc.density.set(map.cloudDensity);
     this.cloudSvc.speed.set(map.cloudSpeed);
+    this.moonSvc.enabled.set(map.moonEnabled);
+    this.moonSvc.textureId.set(map.moonTextureId);
+    this.moonSvc.elevation.set(map.moonElevation);
+    this.moonSvc.azimuth.set(map.moonAzimuth);
+    this.moonSvc.bloomEnabled.set(map.moonBloomEnabled);
+    this.moonSvc.bloom.set(map.moonBloomStrength);
     this.tilesService.buildTileGrid(
       map.gridMinCol,
       map.gridMaxCol,
@@ -367,6 +375,7 @@ export class TerrainSaveService {
       }
     }
 
+    this.tilesService.restoreDecals(map.decals);
     this.tilesService.resetHistory();
     this.tilesService.pushSnapshot();
     this.objectsService.refreshPlacedList();
@@ -555,6 +564,10 @@ export class TerrainSaveService {
           cloudCoverage: this.cloudSvc.coverage(),
           cloudDensity: this.cloudSvc.density(),
           cloudSpeed: this.cloudSvc.speed(),
+          moonEnabled: this.moonSvc.enabled(),
+          moonTextureId: this.moonSvc.textureId(),
+          moonBloomEnabled: this.moonSvc.bloomEnabled(),
+          moonBloomStrength: this.moonSvc.bloom(),
           lodLevels: lods,
           tiles: mapTiles,
         },
@@ -578,7 +591,25 @@ export class TerrainSaveService {
       rimIntensity: parseFloat(s.rimIntensity.toFixed(3)),
     }));
 
-    zip.file("scene.json", JSON.stringify({ objects, spawners }, null, 2));
+    const decals = this.tilesService.decals.map((d) => ({
+      textureId: d.textureId,
+      position: {
+        x: parseFloat(d.mesh.position.x.toFixed(3)),
+        y: parseFloat(d.mesh.position.y.toFixed(3)),
+        z: parseFloat(d.mesh.position.z.toFixed(3)),
+      },
+      rotation: {
+        x: parseFloat(d.mesh.rotation.x.toFixed(4)),
+        y: parseFloat(d.mesh.rotation.y.toFixed(4)),
+        z: parseFloat(d.mesh.rotation.z.toFixed(4)),
+      },
+      scale: {
+        x: parseFloat(d.mesh.scale.x.toFixed(3)),
+        y: parseFloat(d.mesh.scale.y.toFixed(3)),
+        z: parseFloat(d.mesh.scale.z.toFixed(3)),
+      },
+    }));
+    zip.file("scene.json", JSON.stringify({ objects, spawners, decals }, null, 2));
 
     const buffer = await zip.generateAsync({
       type: "arraybuffer",
@@ -620,6 +651,11 @@ export class TerrainSaveService {
           x: parseFloat(info.rotation.x.toFixed(4)),
           y: parseFloat(info.rotation.y.toFixed(4)),
           z: parseFloat(info.rotation.z.toFixed(4)),
+        },
+        scale: {
+          x: parseFloat((info.scale?.x ?? 1).toFixed(4)),
+          y: parseFloat((info.scale?.y ?? 1).toFixed(4)),
+          z: parseFloat((info.scale?.z ?? 1).toFixed(4)),
         },
         color: info.color,
         textureId: info.textureId,
@@ -668,7 +704,25 @@ export class TerrainSaveService {
       rimColor: s.rimColor,
       rimIntensity: parseFloat(s.rimIntensity.toFixed(3)),
     }));
-    this.downloadJson({ objects, spawners }, "scene.json");
+    const decals = this.tilesService.decals.map((d) => ({
+      textureId: d.textureId,
+      position: {
+        x: parseFloat(d.mesh.position.x.toFixed(3)),
+        y: parseFloat(d.mesh.position.y.toFixed(3)),
+        z: parseFloat(d.mesh.position.z.toFixed(3)),
+      },
+      rotation: {
+        x: parseFloat(d.mesh.rotation.x.toFixed(4)),
+        y: parseFloat(d.mesh.rotation.y.toFixed(4)),
+        z: parseFloat(d.mesh.rotation.z.toFixed(4)),
+      },
+      scale: {
+        x: parseFloat(d.mesh.scale.x.toFixed(3)),
+        y: parseFloat(d.mesh.scale.y.toFixed(3)),
+        z: parseFloat(d.mesh.scale.z.toFixed(3)),
+      },
+    }));
+    this.downloadJson({ objects, spawners, decals }, "scene.json");
   }
 
   private downloadJson(data: unknown, filename: string): void {

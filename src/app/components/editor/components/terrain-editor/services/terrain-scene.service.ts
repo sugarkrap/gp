@@ -9,8 +9,11 @@ import { StylePipeline } from "../../../../../three/style-pipeline";
 import { WaterService } from "../../../../../three/world/water.service";
 import { FogService } from "../../../../../three/world/fog.service";
 import { CloudService } from "../../../../../three/world/cloud.service";
+import { MoonService } from "../../../../../three/world/moon.service";
 import { WaterMesh } from "../../../../../three/world/water-mesh";
+import { MoonMesh } from "../../../../../three/world/moon-mesh";
 import { createSky } from "../../../../../three/world/sky-helper";
+import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
 
 @Injectable()
 export class TerrainSceneService {
@@ -18,6 +21,8 @@ export class TerrainSceneService {
   readonly waterSvc = inject(WaterService);
   readonly fogSvc = inject(FogService);
   readonly cloudSvc = inject(CloudService);
+  readonly moonSvc = inject(MoonService);
+  private readonly registry = inject(AssetRegistryService);
 
   canvas!: HTMLCanvasElement;
   scene!: THREE.Scene;
@@ -27,6 +32,7 @@ export class TerrainSceneService {
   transformControls!: TransformControls;
   pipeline: StylePipeline | null = null;
   water: WaterMesh | null = null;
+  moon: MoonMesh | null = null;
   raycaster = new THREE.Raycaster();
 
   mouse = new THREE.Vector2();
@@ -113,6 +119,9 @@ export class TerrainSceneService {
 
     this.water = new WaterMesh(600, -0.3, sun);
     this.scene.add(this.water.mesh);
+
+    this.moon = new MoonMesh(this.registry);
+    this.scene.add(this.moon.group);
 
     window.addEventListener("resize", this._onResize);
   }
@@ -290,6 +299,16 @@ export class TerrainSceneService {
     this.cloudSvc.uCoverage.value = this.cloudSvc.coverage();
     this.cloudSvc.uDensity.value = this.cloudSvc.density();
     this.cloudSvc.uSpeed.value = this.cloudSvc.speed();
+    this.moon?.update({
+      enabled: this.moonSvc.enabled(),
+      camera: this.camera,
+      textureId: this.moonSvc.textureId(),
+      size: this.moonSvc.size(),
+      elevation: this.moonSvc.elevation(),
+      azimuth: this.moonSvc.azimuth(),
+      bloomEnabled: this.moonSvc.bloomEnabled(),
+      bloom: this.moonSvc.bloom(),
+    });
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }
@@ -300,6 +319,8 @@ export class TerrainSceneService {
     this.exitPropScene();
     this.transformControls?.detach();
     this.transformControls?.dispose();
+    this.moon?.dispose();
+    this.moon = null;
     this.pipeline?.dispose();
     this.renderer.dispose();
     this.controls.dispose();
