@@ -131,6 +131,8 @@
     <div class="prop-bottom-panel">
       @if (propActiveTool() === 'animate' && selectedHasRig()) {
         <app-animation-timeline [placed]="selectedPlacedObject()" />
+      } @else if (propActiveTool() === 'cameras') {
+        <app-prop-cameras />
       } @else {
         <div class="prop-panel-hint">
           @if (!selectedHasRig()) {

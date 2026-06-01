@@ -16,6 +16,7 @@ import { GizmoSelectorComponent } from "../gizmo-selector/gizmo-selector.compone
 import { TooltipDirective } from "../../../../common/directives/tooltip.directive";
 import { PropAnimationService } from "../terrain-editor/services/prop-animation.service";
 import { BoundsService } from "../terrain-editor/services/bounds.service";
+import { PropCamerasService } from "../terrain-editor/services/prop-cameras.service";
 import { EditorTool } from "../../editor.types";
 import { BrushMode } from "../terrain-editor/terrain.types";
 import {
@@ -36,6 +37,7 @@ export class EditorToolbarComponent {
   dragSpawn = inject(DragSpawnService);
   propSvc = inject(PropAnimationService);
   boundsSvc = inject(BoundsService);
+  camerasSvc = inject(PropCamerasService);
 
   /** Color-only textures paint as localized per-vertex decals. */
   readonly colorTextures = computed(() => this.registry.textures().filter((t) => !t.url));

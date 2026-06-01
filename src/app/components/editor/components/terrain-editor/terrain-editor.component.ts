@@ -28,10 +28,13 @@ import { TerrainSaveService } from "./services/terrain-save.service";
 import { StyleShaderService } from "../../../../three/style-shader.service";
 import { DragSpawnService } from "../../../../common/services/drag-spawn.service";
 import { AnimationTimelineComponent } from "../animation-timeline/animation-timeline.component";
+import { PropCamerasComponent } from "../prop-cameras/prop-cameras.component";
 import { PropAnimationService } from "./services/prop-animation.service";
 import { BoundsService } from "./services/bounds.service";
+import { PropCamerasService } from "./services/prop-cameras.service";
 import { SkeletonOverlay } from "./skeleton-overlay";
 import { BoundsOverlay } from "./bounds-overlay";
+import { CameraOverlay } from "./camera-overlay";
 import { BoneMatchDialogComponent } from "../bone-match-dialog/bone-match-dialog.component";
 import { loadFbxClip, autoMatchBones, buildPropAnimationFromFbx, normalizeBone, canonicalBone } from "../../../../three/fbx-anim";
 import type { FbxAnimData } from "../../../../three/fbx-anim";
@@ -40,7 +43,7 @@ import { TerrainGhostService } from "./services/terrain-ghost.service";
 @Component({
   selector: "app-terrain-editor",
   standalone: true,
-  imports: [LoadingOverlayComponent, PreviewDialogComponent, ContextMenuComponent, AnimationTimelineComponent, BoneMatchDialogComponent],
+  imports: [LoadingOverlayComponent, PreviewDialogComponent, ContextMenuComponent, AnimationTimelineComponent, BoneMatchDialogComponent, PropCamerasComponent],
   templateUrl: "./terrain-editor.component.html",
   styleUrl: "./terrain-editor.component.css",
   providers: [
@@ -64,6 +67,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly dragSpawnSvc = inject(DragSpawnService);
   readonly propSvc = inject(PropAnimationService);
   readonly boundsSvc = inject(BoundsService);
+  readonly camerasSvc = inject(PropCamerasService);
   readonly ghostSvc = inject(TerrainGhostService);
 
   // inputs from parent
@@ -216,6 +220,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         return;
       }
       if (tool === "bounding") this.activateBoundsOverlay();
+      else if (tool === "cameras") this.activateCamerasOverlay();
       else this.activateSkeletonOverlay();
     });
 
@@ -243,6 +248,28 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
     });
 
+    // Camera overlay: keep markers in sync with service cameras list.
+    effect(() => {
+      const cameras = this.camerasSvc.cameras();
+      this.camerasOverlay?.setMarkers(cameras);
+      this.syncCameraHolderToSelection();
+    });
+
+    // Camera overlay: drive gizmo + highlight from selection.
+    effect(() => {
+      const id = this.camerasSvc.selectedId();
+      this.camerasOverlay?.setSelected(id);
+      this.syncCameraHolderToSelection();
+    });
+
+    // Camera overlay: re-route gizmo mode when tool is active.
+    effect(() => {
+      const mode = this.camerasSvc.gizmoMode();
+      if (this.sceneSvc.propActive() && this.propActiveTool() === "cameras") {
+        this.sceneSvc.propTransform?.setMode(mode);
+      }
+    });
+
     // Register the Del-key bridge so the editor-level handler can delete the
     // currently-selected box without reaching into our internals.
     this.boundsSvc.editing = {
@@ -257,23 +284,33 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private boundsOverlay: BoundsOverlay | null = null;
   /** Empty Object3D the transform gizmo attaches to while editing a box. */
   private boundsHolder: THREE.Object3D | null = null;
+  private camerasOverlay: CameraOverlay | null = null;
+  /** Empty Object3D the gizmo attaches to while editing a camera mount. */
+  private cameraHolder: THREE.Object3D | null = null;
   private propModelRef: THREE.Group | null = null;
   private readonly onPropGizmoDrag = (e: { value: boolean }): void => {
-    // On drag end, write the bone's new pose as a keyframe at the playhead.
     if (e.value) {
       if (this.propActiveTool() === "bounding") {
-        // Hide the overlay mesh while the gizmo owns the transform.
         const sel = this.boundsSvc.selected();
         if (sel) this.boundsOverlay?.setVisible(sel.id, false);
+      } else if (this.propActiveTool() === "cameras") {
+        const sel = this.camerasSvc.selected();
+        if (sel) this.camerasOverlay?.setVisible(sel.id, false);
       }
       return;
     }
     if (this.propActiveTool() === "bounding") {
-      // Bounding tool: commit the holder's pose back to the selected shape
-      // and reveal the overlay mesh again.
       const sel = this.boundsSvc.selected();
       if (sel) this.boundsOverlay?.setVisible(sel.id, true);
       this.commitBoundsHolderToBox();
+      return;
+    }
+    if (this.propActiveTool() === "cameras") {
+      const sel = this.camerasSvc.selected();
+      if (sel) {
+        this.camerasOverlay?.setVisible(sel.id, true);
+        this.commitCameraHolder();
+      }
       return;
     }
     const bone = this.propSvc.selectedBone();
@@ -285,6 +322,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private readonly onPropGizmoChange = (): void => {
     if (this.propActiveTool() === "bounding") {
       this.updateBoundsOverlayFromHolder();
+    } else if (this.propActiveTool() === "cameras") {
+      this.updateCameraMarkerFromHolder();
     }
   };
 
@@ -369,9 +408,74 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  private activateCamerasOverlay(): void {
+    if (!this.propModelRef || !this.sceneSvc.propScene) return;
+    this.tearDownSkeletonOverlay();
+    this.tearDownBoundsOverlay();
+    if (!this.camerasOverlay) {
+      this.camerasOverlay = new CameraOverlay();
+      this.propModelRef.add(this.camerasOverlay.group);
+      this.cameraHolder = new THREE.Object3D();
+      this.cameraHolder.name = "camera-holder";
+      this.cameraHolder.visible = false;
+      this.propModelRef.add(this.cameraHolder);
+    }
+    const sel = this.selectedPlacedObject();
+    if (sel?.defId && this.camerasSvc.defId() !== sel.defId) {
+      void this.camerasSvc.load(sel.defId);
+    } else {
+      this.camerasOverlay.setMarkers(this.camerasSvc.cameras());
+    }
+    this.sceneSvc.propTransform?.setMode(this.camerasSvc.gizmoMode());
+    this.syncCameraHolderToSelection();
+  }
+
+  private tearDownCamerasOverlay(): void {
+    const tc = this.sceneSvc.propTransform;
+    if (tc) { tc.detach(); tc.getHelper().visible = false; }
+    if (this.cameraHolder?.parent) this.cameraHolder.parent.remove(this.cameraHolder);
+    this.cameraHolder = null;
+    if (this.camerasOverlay) {
+      this.camerasOverlay.dispose();
+      this.camerasOverlay = null;
+    }
+  }
+
+  private syncCameraHolderToSelection(): void {
+    if (!this.camerasOverlay || !this.cameraHolder) return;
+    const sel = this.camerasSvc.selected();
+    const tc = this.sceneSvc.propTransform;
+    if (!sel || !tc) {
+      tc?.detach();
+      if (tc) tc.getHelper().visible = false;
+      return;
+    }
+    this.cameraHolder.position.set(sel.position[0], sel.position[1], sel.position[2]);
+    this.cameraHolder.quaternion.identity();
+    this.cameraHolder.scale.setScalar(1);
+    tc.attach(this.cameraHolder);
+    tc.getHelper().visible = true;
+  }
+
+  private commitCameraHolder(): void {
+    const sel = this.camerasSvc.selected();
+    const holder = this.cameraHolder;
+    if (!sel || !holder) return;
+    this.camerasSvc.setFromObject(sel.id, holder);
+  }
+
+  private updateCameraMarkerFromHolder(): void {
+    const sel = this.camerasSvc.selected();
+    const holder = this.cameraHolder;
+    if (!sel || !holder || !this.camerasOverlay) return;
+    const mesh = this.camerasOverlay["meshes"].get(sel.id);
+    if (mesh) mesh.position.copy(holder.position);
+  }
+
   private tearDownOverlays(): void {
     this.tearDownSkeletonOverlay();
     this.tearDownBoundsOverlay();
+    this.tearDownCamerasOverlay();
   }
 
   /** Position/orient the holder at the selected shape; attach the gizmo to it. */

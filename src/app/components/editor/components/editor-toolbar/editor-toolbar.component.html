@@ -181,6 +181,12 @@
           title="Bounding boxes"
           (click)="propToolChange.emit(propActiveTool() === 'bounding' ? null : 'bounding')"
         >📦</button>
+        <button
+          class="tool-btn"
+          [class.active]="propActiveTool() === 'cameras'"
+          title="Camera mounts"
+          (click)="propToolChange.emit(propActiveTool() === 'cameras' ? null : 'cameras')"
+        >📷</button>
       </div>
       @if (!selectedHasRig() && propActiveTool() !== 'bounding') {
         <p class="hint">Select a rigged model to enable animation, or use Bounding for any model.</p>
@@ -219,6 +225,15 @@
         @if (boundsSvc.shapes().length === 0) {
           <p class="hint">No shapes yet — click + Box or + Pill to create one.</p>
         }
+      }
+      @if (propActiveTool() === 'cameras') {
+        <p class="section-label">Camera Gizmo</p>
+        <div class="section">
+          <app-gizmo-selector
+            [mode]="camerasSvc.gizmoMode()"
+            (modeChange)="camerasSvc.gizmoMode.set($event)"
+          />
+        </div>
       }
     }
   }

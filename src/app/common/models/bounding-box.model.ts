@@ -84,4 +84,14 @@ export interface CollisionFile {
   };
   /** User-defined shapes (boxes and/or capsules). Supersedes `bounds` at runtime. */
   boxes?: BoundingShape[];
+  /** Named camera positions in model-local space, authored in the prop-camera tool. */
+  cameras?: PropCamera[];
+}
+
+/** A named camera mount authored in the prop-camera tool. Position is model-local. */
+export interface PropCamera {
+  id: string;
+  name: string;
+  /** Model-local position [x, y, z]. */
+  position: [number, number, number];
 }
