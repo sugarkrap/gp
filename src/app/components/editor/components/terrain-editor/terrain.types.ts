@@ -42,7 +42,7 @@ export interface PlacedObject {
   shadowOpacity: number;
   shadowDistance: number;
   shadowBaked: boolean;
-  shadowMesh?: THREE.Mesh;
+  shadowType?: "simple" | "teardrop";
   shadowBlur: number;
   shadowAutoDirection?: boolean;
   shadowLightId?: string | null;

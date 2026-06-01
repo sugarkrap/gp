@@ -12,7 +12,8 @@
         <div class="file-dropdown">
           <button class="file-item" (click)="fileMenuOpen.set(false); openNew.emit()">📄 New</button>
           <div class="file-sep"></div>
-          <button class="file-item" (click)="fileMenuOpen.set(false); openLoad.emit()">📂 Open…</button>
+          <button class="file-item" (click)="fileMenuOpen.set(false); openLoad.emit()">📂 Open Map…</button>
+          <button class="file-item" (click)="fileMenuOpen.set(false); openLoadProp.emit()">📦 Open Prop…</button>
           <div class="file-sep"></div>
           <button class="file-item" (click)="fileMenuOpen.set(false); openSave.emit()">
             💾 Save <span class="file-shortcut">Ctrl+S</span>
@@ -131,6 +132,8 @@
     <div class="prop-bottom-panel">
       @if (propActiveTool() === 'animate' && selectedHasRig()) {
         <app-animation-timeline [placed]="selectedPlacedObject()" />
+      } @else if (propActiveTool() === 'cameras') {
+        <app-prop-cameras />
       } @else {
         <div class="prop-panel-hint">
           @if (!selectedHasRig()) {

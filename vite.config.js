@@ -16,7 +16,10 @@ export default defineConfig({
   },
   server: {
     hmr: { overlay: true },
-    watch: { usePolling: false },
+    watch: {
+      usePolling: false,
+      ignored: ['**/src/api/generated-asset-types.ts'],
+    },
     proxy: {
       "/api": "http://localhost:3001",
     },

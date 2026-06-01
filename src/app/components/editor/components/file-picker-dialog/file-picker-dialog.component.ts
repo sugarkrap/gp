@@ -9,8 +9,11 @@ import {
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { MapRegistryService } from "../../../../common/services/map-registry.service";
+import { AssetRegistryService } from "../../../../common/services/asset-registry.service";
+import { ModelPreviewService } from "../../../../three/model-preview.service";
+import type { GameObject } from "../../../../common/models/game-object.model";
 
-export type FilePickerMode = "load" | "save";
+export type FilePickerMode = "load" | "save" | "load-prop";
 
 const FILE_TYPES = [".zip"] as const;
 
@@ -23,6 +26,8 @@ const FILE_TYPES = [".zip"] as const;
 })
 export class FilePickerDialogComponent implements OnInit {
   private mapRegistry = inject(MapRegistryService);
+  protected readonly assetRegistry = inject(AssetRegistryService);
+  private readonly previewSvc = inject(ModelPreviewService);
 
   mode = input.required<FilePickerMode>();
   initialName = input<string>("");
@@ -35,27 +40,45 @@ export class FilePickerDialogComponent implements OnInit {
   protected readonly error = this.mapRegistry.error;
   protected readonly fileTypes = FILE_TYPES;
 
+  /** Model objects only — used in "load-prop" mode. */
+  protected readonly propObjects = computed(() =>
+    this.assetRegistry
+      .objects()
+      .filter((o) => o.kind === "mesh" && o.type === "model" && o.modelUrl),
+  );
+
   selectedName = signal("");
   fileType = signal<(typeof FILE_TYPES)[number]>(".zip");
 
-  readonly title = computed(() =>
-    this.mode() === "load" ? "Open Map" : "Save Map As",
-  );
+  readonly title = computed(() => {
+    if (this.mode() === "load-prop") return "Open Prop";
+    return this.mode() === "load" ? "Open Map" : "Save Map As";
+  });
   readonly confirmLabel = computed(() =>
-    this.mode() === "load" ? "Open" : "Save",
+    this.mode() === "load" || this.mode() === "load-prop" ? "Open" : "Save",
   );
   readonly canConfirm = computed(() => this.selectedName().trim().length > 0);
 
   ngOnInit(): void {
     this.selectedName.set(this.initialName());
-    void this.mapRegistry.refresh();
+    if (this.mode() !== "load-prop") void this.mapRegistry.refresh();
   }
 
   protected selectMap(name: string): void {
     this.selectedName.set(name);
-    if (this.mode() === "load") {
-      // double-click to open handled separately; single click just selects
+  }
+
+  protected selectProp(id: string): void {
+    this.selectedName.set(id);
+  }
+
+  protected getPreviewUrl(obj: GameObject): string {
+    if (obj.modelUrl) {
+      const url = this.previewSvc.previews().get(obj.modelUrl);
+      if (!url) this.previewSvc.request(obj.modelUrl);
+      return url ?? obj.previewUrl ?? "";
     }
+    return obj.previewUrl ?? "";
   }
 
   protected onConfirm(): void {

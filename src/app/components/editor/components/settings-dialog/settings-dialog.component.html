@@ -48,6 +48,26 @@
             (change)="waterSvc.enabled.set($any($event.target).checked)"
           />
         </div>
+        <div class="setting-row">
+          <label class="setting-label" for="fog-check">Fog</label>
+          <input
+            type="checkbox"
+            id="fog-check"
+            [checked]="fogSvc.enabled()"
+            (change)="fogSvc.enabled.set($any($event.target).checked)"
+          />
+        </div>
+        @if (fogSvc.enabled()) {
+          <div class="setting-row">
+            <label class="setting-label" for="fog-color">Fog Color</label>
+            <input
+              type="color"
+              id="fog-color"
+              [value]="fogSvc.color()"
+              (input)="fogSvc.color.set($any($event.target).value)"
+            />
+          </div>
+        }
       }
 
       @if (activeTab() === 'colors') {

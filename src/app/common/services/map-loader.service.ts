@@ -70,6 +70,8 @@ export class MapLoaderService {
       tileSize: number;
       sourceSegments: number;
       waterEnabled?: boolean;
+      fogEnabled?: boolean;
+      fogColor?: string;
       lodLevels: number[];
       tiles: Array<{
         col: number;
@@ -123,9 +125,13 @@ export class MapLoaderService {
       shadowBlur: (o["shadowBlur"] as number | undefined) ?? 0,
       animationId: (o["animationId"] as string | undefined) ?? undefined,
       animationClip: (o["animationClip"] as string | undefined) ?? undefined,
-      propAnimationId: (o["propAnimationId"] as string | undefined) ?? undefined,
-      fusedAnimationIds: (o["fusedAnimationIds"] as string[] | undefined) ?? undefined,
-      scale: (o["scale"] as { x: number; y: number; z: number } | undefined) ?? { x: 1, y: 1, z: 1 },
+      propAnimationId:
+        (o["propAnimationId"] as string | undefined) ?? undefined,
+      fusedAnimationIds:
+        (o["fusedAnimationIds"] as string[] | undefined) ?? undefined,
+      scale: (o["scale"] as
+        | { x: number; y: number; z: number }
+        | undefined) ?? { x: 1, y: 1, z: 1 },
     }));
 
     report(45);
@@ -209,6 +215,8 @@ export class MapLoaderService {
       tileSize: mapJson.tileSize,
       sourceSegments: mapJson.sourceSegments,
       waterEnabled: mapJson.waterEnabled ?? true,
+      fogEnabled: mapJson.fogEnabled ?? false,
+      fogColor: mapJson.fogColor ?? '#b0c8e0',
       tiles,
       objects,
       spawners,

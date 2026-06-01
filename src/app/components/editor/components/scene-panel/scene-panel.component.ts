@@ -62,6 +62,7 @@ export class ScenePanelComponent {
   rimIntensityChange = output<number>();
   lightTypeChange = output<"light-point" | "light-directional">();
   shadowChange = output<boolean>();
+  shadowTypeChange = output<"simple" | "teardrop">();
   shadowColorChange = output<string>();
   shadowDirectionChange = output<number>();
   shadowOpacityChange = output<number>();

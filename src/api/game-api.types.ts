@@ -1,3 +1,41 @@
+import type { EasingType as _EasingType } from "../app/common/models/prop-animation.model";
+import type { ControllerEvent as _ControllerEvent } from "../app/three/controller/controller-event";
+import type {
+  ModelName as _ModelName,
+  AnimationClipsFor as _AnimationClipsFor,
+  CameraPath as _CameraPath,
+} from "./generated-asset-types";
+
+export type { EasingType } from "../app/common/models/prop-animation.model";
+export type {
+  ControllerEvent,
+  ControllerMouseState,
+} from "../app/three/controller/controller-event";
+export {
+  CONTROLLER_EVENT_TYPE,
+  PLAYER_ACTION,
+} from "../app/three/controller/controller-event";
+export type {
+  ModelName,
+  RegistryClip,
+  PropAnimationClipMap,
+  AnimationClipsFor,
+  CameraPath,
+} from "./generated-asset-types";
+
+/**
+ * Interpolation curve for tweens. Matches the easing types used by
+ * the prop-animation editor so the same feel is available in scripts.
+ */
+
+/** Options for `api.tween()`. */
+export interface TweenOptions {
+  /** Duration in milliseconds. */
+  duration: number;
+  /** Interpolation curve. Defaults to `'linear'`. */
+  easing?: _EasingType;
+}
+
 /** A scene object as returned by the game API. */
 export interface SceneObject {
   id: string;
@@ -38,6 +76,90 @@ export interface GameOutputEvent {
   payload: unknown;
 }
 
+/**
+ * Settable player properties.
+ *
+ * - `'fps.controller.model'` — the name of a scene object whose Y rotation will
+ *   track the player's heading every frame (the model "follows" the camera).
+ *   Pass `null` to detach.
+ * - `'camera'` — a `'ModelName/CameraName'` path that mounts the player camera
+ *   into the named prop-camera mount on the named model.
+ *   Pass `null` to dismount.
+ */
+export type PlayerProps = {
+  "fps.controller.model": _ModelName | null;
+  camera: _CameraPath | null;
+};
+
+/**
+ * Fluent API for controlling the player avatar and camera.
+ *
+ * @example
+ * // single property
+ * api.player.set('fps.controller.model', 'Rose FBX');
+ * api.player.set('camera', 'Rose FBX/camera1');
+ *
+ * @example
+ * // batch (applied left to right)
+ * api.player.set({ 'fps.controller.model': 'Rose FBX', camera: 'Rose FBX/camera1' });
+ */
+/**
+ * Fine-grained control over which axes are tweened when switching cameras.
+ * `position: true` slides the camera from the old location to the new one.
+ * `rotation: false` (default) leaves yaw/pitch under player mouse-look control
+ * during the transition; `rotation: true` also lerps the view direction.
+ */
+export interface CameraTweenOptions {
+  position?: boolean;
+  rotation?: boolean;
+}
+
+export interface PlayerAPI {
+  set(key: "fps.controller.model", modelName: _ModelName | null): void;
+  /**
+   * Switch the active camera.
+   * @param tween  `true`  = tween both position and rotation (legacy shorthand).
+   *               Object  = fine-grained: `{ position?: boolean, rotation?: boolean }`.
+   */
+  set(
+    key: "camera",
+    path: _CameraPath | null,
+    options?: { tween?: CameraTweenOptions | boolean } | boolean,
+  ): void;
+  set(props: Partial<PlayerProps>): void;
+}
+
+/** Options for placing a model loaded via `loadModel()` or `PreloadAPI.loadModel()`. */
+export interface LoadModelOptions {
+  position?: { x: number; y: number; z: number };
+  rotation?: { x: number; y: number; z: number };
+}
+
+/**
+ * Passed to `GameScript.preload()` — a declarative surface for registering
+ * resources needed before `onLoad()` is called. Calls here are recorded, not
+ * executed immediately.
+ */
+export interface PreloadAPI {
+  /** Declare a model (or list of models) that must be loaded before `onLoad()` fires. */
+  loadModel(name: _ModelName | _ModelName[], options?: LoadModelOptions): void;
+  /**
+   * Declare an animation clip (or list of clips) that must be loaded and
+   * retargeted onto a model before `onLoad()` fires. The model must also be
+   * declared with `loadModel()`.
+   *
+   * @example
+   * preload(api) {
+   *   api.loadModel('Rose FBX');
+   *   api.loadAnimation('Rose FBX', ['Rose Idle', 'Rose Walking', 'Sneaky crouch']);
+   * }
+   */
+  loadAnimation<M extends _ModelName>(
+    modelName: M,
+    clipName: _AnimationClipsFor<M> | _AnimationClipsFor<M>[],
+  ): void;
+}
+
 /** API surface passed to each game script's update() callback. */
 export interface GameScriptAPI {
   getObjectByID(id: string): SceneObject | null;
@@ -46,13 +168,121 @@ export interface GameScriptAPI {
   output(event: UI, payload: unknown): void;
   freezeController(): void;
   unfreezeController(): void;
+  /** Suppress the automatic camera-Y offset that mirrors the eye-height drop
+   *  during crouch. Call this when a mounted script manages camera position
+   *  manually (e.g. a cinematic crouch or a ledge-hang animation).
+   *  Re-enable with `enableCrouchCamera()`. */
+  disableCrouchCamera(): void;
+  /** Re-enable the automatic crouch camera offset (default behaviour). */
+  enableCrouchCamera(): void;
+  /** Control the player avatar and camera mount. */
+  player: PlayerAPI;
+  /**
+   * Async delay. Use with `await` inside an `async` script method.
+   *
+   * @example
+   * async update(api) {
+   *   api.player.set('camera', 'intro');
+   *   await api.wait(2000);
+   *   api.player.set('camera', null);
+   * }
+   */
+  wait(ms: number): Promise<void>;
+  /**
+   * Dynamically load a model (or list of models) at runtime (after the preload phase).
+   * For upfront loading prefer declaring it in `preload()` instead.
+   */
+  loadModel(
+    name: _ModelName | _ModelName[],
+    options?: LoadModelOptions,
+  ): Promise<void>;
+  /**
+   * Play a named animation clip on a spawned model.
+   * Stops any currently playing animation on that model first.
+   *
+   * @example
+   * api.animate('Rose FBX', 'Rose Idle');
+   */
+  /**
+   * Play a named animation clip on a spawned model, optionally blending from
+   * the current animation.
+   *
+   * - `transition` omitted or `false` → hard cut (stops current immediately)
+   * - `transition: true` → linear blend with a 300 ms default
+   * - `transition: TweenOptions` → blend with custom duration + easing curve
+   *
+   * @example
+   * api.animate('Rose FBX', 'Rose Idle');                              // hard cut
+   * api.animate('Rose FBX', 'Rose Run', true);                         // 300ms linear
+   * api.animate('Rose FBX', 'Rose Run', { duration: 400, easing: 'bezier' });
+   */
+  animate<M extends _ModelName>(
+    modelName: M,
+    clipName: _AnimationClipsFor<M>,
+    transition?: boolean | TweenOptions,
+  ): void;
+  /**
+   * Animate a numeric value from `from` to `to` over `options.duration` ms,
+   * calling `onUpdate` every frame with the current interpolated value.
+   * Returns a Promise that resolves when the tween completes.
+   *
+   * Uses the same easing curves as the prop-animation editor.
+   *
+   * @example
+   * // fade in a UI element
+   * await api.tween(0, 1, { duration: 400, easing: 'bezier' }, v => setOpacity(v));
+   *
+   * @example
+   * // slide model from y=0 to y=2
+   * await api.tween(0, 2, { duration: 600, easing: 'easeOut' }, v => {
+   *   const obj = api.getObjectByName('Platform');
+   *   if (obj) obj.position.y = v;
+   * });
+   */
+  tween(
+    from: number,
+    to: number,
+    options: TweenOptions,
+    onUpdate: (value: number) => void,
+  ): Promise<void>;
 }
 
 /** Interface every game script must implement. */
 export interface GameScript {
-  update(api: GameScriptAPI): void;
+  /**
+   * Declare resources needed before the game starts. Called once synchronously
+   * as a dry-run — calls to `api.loadModel()` here are recorded, not executed.
+   * The engine loads everything in parallel and tracks progress before `onLoad()` fires.
+   */
+  preload?(api: PreloadAPI): void;
+  /**
+   * Called once after the map AND all preloaded resources are fully ready.
+   * Use this for one-time setup: mounting cameras, setting follow-models, etc.
+   * May be async — the engine will not block on the returned Promise.
+   */
+  onLoad?(api: GameScriptAPI): void | Promise<void>;
+  /** Called every other frame (~30 Hz). May be async — the engine will not block on the returned Promise. */
+  update(api: GameScriptAPI): void | Promise<void>;
   /** Called by ThreeService on keydown, only when the FPS controller is active (not frozen). */
-  onKeyPressed?(key: string, api: GameScriptAPI): void;
+  onKeyPressed?(key: string, api: GameScriptAPI): void | Promise<void>;
   /** Called by ThreeService when a UI component sends an input event (e.g. conversation close). */
-  onInputEvent?(action: GameInput, api: GameScriptAPI): void;
+  onInputEvent?(action: GameInput, api: GameScriptAPI): void | Promise<void>;
+  /**
+   * Called on every controller event: key presses, mouse input, and player
+   * action transitions (idle → walking, walking → jumping, etc.).
+   *
+   * @example
+   * onControllerEvent(api, event) {
+   *   if (event.type === CONTROLLER_EVENT_TYPE.ACTION_CHANGE) {
+   *     if (event.action === PLAYER_ACTION.WALKING)
+   *       api.animate('Rose FBX', 'Rose Walk', { duration: 200, easing: 'bezier' });
+   *     if (event.action === PLAYER_ACTION.IDLE)
+   *       api.animate('Rose FBX', 'Rose Idle', { duration: 300, easing: 'bezier' });
+   *   }
+   * }
+   */
+  onControllerEvent?(
+    event: _ControllerEvent,
+    api: GameScriptAPI,
+  ): void | Promise<void>;
 }

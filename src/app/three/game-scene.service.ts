@@ -4,6 +4,7 @@ import { WebGPURenderer } from "three/webgpu";
 import { StylePipeline } from "./style-pipeline";
 import { StyleShaderService } from "./style-shader.service";
 import { WaterService } from "./world/water.service";
+import { FogService } from "./world/fog.service";
 import { WaterMesh } from "./world/water-mesh";
 import { createSky } from "./world/sky-helper";
 
@@ -11,6 +12,7 @@ import { createSky } from "./world/sky-helper";
 export class GameSceneService {
   private readonly style = inject(StyleShaderService);
   readonly waterSvc = inject(WaterService);
+  readonly fogSvc = inject(FogService);
 
   scene!: THREE.Scene;
   camera!: THREE.PerspectiveCamera;
@@ -19,6 +21,8 @@ export class GameSceneService {
   water: WaterMesh | null = null;
   /** Sun direction vector, shared with world lights. */
   sun!: THREE.Vector3;
+
+  private readonly _onResize = this.onResize.bind(this);
 
   async init(canvas: HTMLCanvasElement): Promise<void> {
     const gpuAdapter = navigator.gpu
@@ -60,10 +64,18 @@ export class GameSceneService {
 
     const dirLight = new THREE.DirectionalLight(0x9999cc, 0.35);
     dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.top = 40;
+    dirLight.shadow.camera.right = 40;
+    dirLight.shadow.camera.bottom = -40;
+    dirLight.shadow.camera.left = -40;
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 200;
     this.scene.add(dirLight);
 
     this.sun = createSky(this.scene);
-    dirLight.position.copy(this.sun.clone().multiplyScalar(50));
+    dirLight.position.copy(this.sun.clone().multiplyScalar(100));
 
     this.water = new WaterMesh(400, -0.05, this.sun);
     this.scene.add(this.water.mesh);
@@ -75,7 +87,7 @@ export class GameSceneService {
       this.style,
     );
 
-    window.addEventListener("resize", this.onResize.bind(this));
+    window.addEventListener("resize", this._onResize);
   }
 
   render(now: number): void {
@@ -83,12 +95,15 @@ export class GameSceneService {
       this.water.mesh.visible = this.waterSvc.enabled();
       this.water.update(now / 1000);
     }
+    this.scene.fog = this.fogSvc.enabled()
+      ? new THREE.Fog(this.fogSvc.color(), 20, 200)
+      : null;
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }
 
   dispose(): void {
-    window.removeEventListener("resize", this.onResize.bind(this));
+    window.removeEventListener("resize", this._onResize);
     this.pipeline?.dispose();
     this.pipeline = null;
     if (this.water) {

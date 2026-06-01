@@ -5,6 +5,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { randomUUID } from "crypto";
+import { triggerRefresh } from "../dev-broadcast.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROP_ANIM_DIR = path.resolve(__dirname, "../../assets/prop-animations");
@@ -61,6 +62,7 @@ propAnimationsRouter.post("/", async (req: Request, res: Response) => {
   const anim = { ...body, id };
   try {
     await fs.writeFile(path.join(PROP_ANIM_DIR, `${id}.json`), JSON.stringify(anim, null, 2));
+    triggerRefresh();
     res.json({ ok: true, id });
   } catch (err) {
     res.status(500).json({ error: String(err) });
@@ -73,6 +75,7 @@ propAnimationsRouter.delete("/:id", async (req: Request, res: Response) => {
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   try {
     await fs.unlink(path.join(PROP_ANIM_DIR, `${id}.json`));
+    triggerRefresh();
     res.json({ ok: true });
   } catch {
     res.status(404).json({ error: "Not found" });

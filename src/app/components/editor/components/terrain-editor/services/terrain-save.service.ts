@@ -12,7 +12,7 @@ import { TerrainTilesService } from "./terrain-tiles.service";
 import { TerrainObjectsService } from "./terrain-objects.service";
 import { TerrainSpawnersService } from "./terrain-spawners.service";
 import { WaterService } from "../../../../../three/world/water.service";
-import { buildShadowMesh, updateShadowTransform } from "../object-builders";
+import { FogService } from "../../../../../three/world/fog.service";
 import type { PlacedObject } from "../terrain.types";
 
 @Injectable()
@@ -24,6 +24,7 @@ export class TerrainSaveService {
   private readonly registry = inject(AssetRegistryService);
   private readonly mapLoader = inject(MapLoaderService);
   private readonly waterSvc = inject(WaterService);
+  private readonly fogSvc = inject(FogService);
 
   /** null = hidden, 0–100 = loading overlay visible */
   readonly loadingProgress = signal<number | null>(null);
@@ -46,6 +47,8 @@ export class TerrainSaveService {
     this.spawnersService.disposeAllSpawners();
     this.tilesService.currentSegments = map.sourceSegments;
     this.waterSvc.enabled.set(map.waterEnabled);
+    this.fogSvc.enabled.set(map.fogEnabled);
+    this.fogSvc.color.set(map.fogColor);
     this.tilesService.buildTileGrid(
       map.gridMinCol,
       map.gridMaxCol,
@@ -78,7 +81,9 @@ export class TerrainSaveService {
 
       // Restore the tile's image-texture map, if one was saved.
       if (tileData.textureId) {
-        const tex = this.tilesService.registry.textures().find((t) => t.id === tileData.textureId);
+        const tex = this.tilesService.registry
+          .textures()
+          .find((t) => t.id === tileData.textureId);
         if (tex?.url) this.tilesService.applyTileTexture(tile, tex);
       }
     }
@@ -99,7 +104,12 @@ export class TerrainSaveService {
         const savedRange = obj.lightRange ?? 12;
         let light: THREE.Light;
         if (obj.type === "light-point") {
-          light = new THREE.PointLight(lightColor, savedIntensity, savedRange, 1.4);
+          light = new THREE.PointLight(
+            lightColor,
+            savedIntensity,
+            savedRange,
+            1.4,
+          );
           (light as THREE.Object3D).position.y = 1.2;
         } else {
           const dl = new THREE.DirectionalLight(lightColor, savedIntensity);
@@ -120,9 +130,13 @@ export class TerrainSaveService {
         );
         picker.position.copy((light as THREE.Object3D).position);
         root.add(picker);
-        const rimLightObj = (obj.rimLight ?? false)
-          ? this.buildRimLight(obj.rimColor ?? "#ffffff", obj.rimIntensity ?? 0.8)
-          : undefined;
+        const rimLightObj =
+          (obj.rimLight ?? false)
+            ? this.buildRimLight(
+                obj.rimColor ?? "#ffffff",
+                obj.rimIntensity ?? 0.8,
+              )
+            : undefined;
         if (rimLightObj) root.add(rimLightObj);
         this.sceneService.scene.add(root);
         this.objectsService.placed.push({
@@ -148,8 +162,14 @@ export class TerrainSaveService {
           shadowDirection: obj.shadowDirection ?? 0,
           shadowOpacity: obj.shadowOpacity ?? 0.5,
           shadowDistance: obj.shadowDistance ?? 1.5,
-          shadowBaked: obj.shadowBaked ?? false,
+          shadowType:
+            obj.shadowType === "shadow-mapping"
+              ? "teardrop"
+              : (obj.shadowType as "simple" | "teardrop" | undefined),
           shadowBlur: obj.shadowBlur ?? 0,
+          shadowBaked: obj.shadowBaked ?? false,
+          shadowAutoDirection: obj.shadowAutoDirection ?? false,
+          shadowLightId: obj.shadowLightId ?? null,
           animationId: obj.animationId,
           animationClip: obj.animationClip,
           propAnimationId: obj.propAnimationId,
@@ -169,9 +189,13 @@ export class TerrainSaveService {
         );
         picker.position.y = 0.5;
         root.add(picker);
-        const rimLightObj = (obj.rimLight ?? false)
-          ? this.buildRimLight(obj.rimColor ?? "#ffffff", obj.rimIntensity ?? 0.8)
-          : undefined;
+        const rimLightObj =
+          (obj.rimLight ?? false)
+            ? this.buildRimLight(
+                obj.rimColor ?? "#ffffff",
+                obj.rimIntensity ?? 0.8,
+              )
+            : undefined;
         if (rimLightObj) root.add(rimLightObj);
         this.sceneService.scene.add(root);
         const placed = {
@@ -196,15 +220,23 @@ export class TerrainSaveService {
           shadowDirection: obj.shadowDirection ?? 0,
           shadowOpacity: obj.shadowOpacity ?? 0.5,
           shadowDistance: obj.shadowDistance ?? 1.5,
-          shadowBaked: obj.shadowBaked ?? false,
+          shadowType:
+            obj.shadowType === "shadow-mapping"
+              ? "teardrop"
+              : (obj.shadowType as "simple" | "teardrop" | undefined),
           shadowBlur: obj.shadowBlur ?? 0,
+          shadowBaked: obj.shadowBaked ?? false,
+          shadowAutoDirection: obj.shadowAutoDirection ?? false,
+          shadowLightId: obj.shadowLightId ?? null,
           animationId: obj.animationId,
           animationClip: obj.animationClip,
           propAnimationId: obj.propAnimationId,
           fusedAnimationIds: obj.fusedAnimationIds,
         };
         this.objectsService.placed.push(placed);
-        modelLoadPromises.push(this.objectsService.loadGltfIntoPlaced(placed, modelUrl));
+        modelLoadPromises.push(
+          this.objectsService.loadGltfIntoPlaced(placed, modelUrl),
+        );
       } else if (obj.kind === "mesh") {
         const size = 0.6;
         const geo =
@@ -217,11 +249,15 @@ export class TerrainSaveService {
         });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.position.y = size / 2;
-        mesh.castShadow = true;
+        mesh.castShadow = obj.shadow ?? false;
         root.add(mesh);
-        const rimLightObj = (obj.rimLight ?? false)
-          ? this.buildRimLight(obj.rimColor ?? "#ffffff", obj.rimIntensity ?? 0.8)
-          : undefined;
+        const rimLightObj =
+          (obj.rimLight ?? false)
+            ? this.buildRimLight(
+                obj.rimColor ?? "#ffffff",
+                obj.rimIntensity ?? 0.8,
+              )
+            : undefined;
         if (rimLightObj) root.add(rimLightObj);
         this.sceneService.scene.add(root);
         this.objectsService.placed.push({
@@ -246,15 +282,74 @@ export class TerrainSaveService {
           shadowDirection: obj.shadowDirection ?? 0,
           shadowOpacity: obj.shadowOpacity ?? 0.5,
           shadowDistance: obj.shadowDistance ?? 1.5,
-          shadowBaked: obj.shadowBaked ?? false,
+          shadowType:
+            obj.shadowType === "shadow-mapping"
+              ? "teardrop"
+              : (obj.shadowType as "simple" | "teardrop" | undefined),
           shadowBlur: obj.shadowBlur ?? 0,
+          shadowBaked: obj.shadowBaked ?? false,
+          shadowAutoDirection: obj.shadowAutoDirection ?? false,
+          shadowLightId: obj.shadowLightId ?? null,
+        });
+      } else if (obj.kind === "camera") {
+        const camColor = new THREE.Color(obj.color ?? "#44ccff");
+        const bodyGeo = new THREE.BoxGeometry(0.28, 0.18, 0.36);
+        const lensGeo = new THREE.ConeGeometry(0.09, 0.22, 6);
+        lensGeo.rotateX(Math.PI / 2);
+        lensGeo.translate(0, 0, -0.29);
+        const mat = new THREE.MeshBasicMaterial({
+          color: camColor,
+          transparent: true,
+          opacity: 0.85,
+          depthTest: false,
+        });
+        const body = new THREE.Mesh(bodyGeo, mat);
+        body.renderOrder = 999;
+        const lens = new THREE.Mesh(lensGeo, mat.clone());
+        lens.renderOrder = 999;
+        root.add(body);
+        root.add(lens);
+        const picker = new THREE.Mesh(
+          new THREE.SphereGeometry(0.25, 12, 8),
+          new THREE.MeshBasicMaterial({
+            color: camColor,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.5,
+          }),
+        );
+        picker.layers.enable(1);
+        root.add(picker);
+        this.sceneService.scene.add(root);
+        this.objectsService.placed.push({
+          id: obj.id,
+          defId: obj.defId,
+          type: obj.type as GameObjectType,
+          category: obj.category as GameObjectCategory,
+          kind: obj.kind as GameObjectKind,
+          name: obj.name,
+          root,
+          picker,
+          color: obj.color ?? "#44ccff",
+          textureId: null,
+          intensity: 1,
+          rimLight: false,
+          rimColor: "#ffffff",
+          rimIntensity: 0.8,
+          shadow: false,
+          shadowColor: "#000000",
+          shadowDirection: 0,
+          shadowOpacity: 0.5,
+          shadowDistance: 1.5,
+          shadowBaked: false,
+          shadowBlur: 0,
         });
       }
     }
 
     await Promise.all(modelLoadPromises);
 
-    // Restore rotation, scale, and shadow meshes after all models are loaded
+    // Restore rotation, scale after all models are loaded
     const objMap = new Map(map.objects.map((o) => [o.id, o]));
     for (const p of this.objectsService.placed) {
       const src = objMap.get(p.id);
@@ -262,12 +357,6 @@ export class TerrainSaveService {
         p.root.rotation.set(src.rotation.x, src.rotation.y, src.rotation.z);
         const sc = src.scale ?? { x: 1, y: 1, z: 1 };
         p.root.scale.set(sc.x, sc.y, sc.z);
-      }
-      if (p.shadow && !p.shadowBaked && p.kind === "mesh") {
-        if (p.shadowMesh) { p.root.remove(p.shadowMesh); }
-        p.shadowMesh = buildShadowMesh(p);
-        p.root.add(p.shadowMesh);
-        updateShadowTransform(p, (x, z) => this.tilesService.getTerrainHeight(x, z));
       }
     }
 
@@ -279,9 +368,10 @@ export class TerrainSaveService {
       const { group, picker } = this.spawnersService.buildSpawnerMarker();
       group.position.set(sp.position.x, sp.position.y, sp.position.z);
       group.rotation.y = sp.rotationY;
-      const rimLightObj = (sp.rimLight ?? false)
-        ? this.buildRimLight(sp.rimColor ?? "#ffffff", sp.rimIntensity ?? 0.8)
-        : undefined;
+      const rimLightObj =
+        (sp.rimLight ?? false)
+          ? this.buildRimLight(sp.rimColor ?? "#ffffff", sp.rimIntensity ?? 0.8)
+          : undefined;
       if (rimLightObj) group.add(rimLightObj);
       this.sceneService.scene.add(group);
       this.spawnersService.placedSpawners.push({
@@ -341,7 +431,8 @@ export class TerrainSaveService {
           heights: this.float32ToBase64(heights),
         };
         if (seg === srcSeg && srcColors) payload["colors"] = srcColors;
-        if (tile.mesh.userData["textureId"]) payload["textureId"] = tile.mesh.userData["textureId"];
+        if (tile.mesh.userData["textureId"])
+          payload["textureId"] = tile.mesh.userData["textureId"];
         zip.file(filename, JSON.stringify(payload));
         lodFiles[seg] = filename;
       }
@@ -413,11 +504,24 @@ export class TerrainSaveService {
         shadowDirection: info.shadowDirection,
         shadowOpacity: parseFloat(info.shadowOpacity.toFixed(3)),
         shadowDistance: parseFloat(info.shadowDistance.toFixed(3)),
-        shadowBaked: info.shadowBaked,
+        ...(info.shadowType ? { shadowType: info.shadowType } : {}),
+        ...(info.shadowAutoDirection != null
+          ? { shadowAutoDirection: info.shadowAutoDirection }
+          : {}),
+        ...(info.shadowLightId != null
+          ? { shadowLightId: info.shadowLightId }
+          : {}),
+        ...(info.shadowBlur
+          ? { shadowBlur: parseFloat(info.shadowBlur.toFixed(3)) }
+          : {}),
         ...(info.animationId ? { animationId: info.animationId } : {}),
         ...(info.animationClip ? { animationClip: info.animationClip } : {}),
-        ...(info.propAnimationId ? { propAnimationId: info.propAnimationId } : {}),
-        ...(info.fusedAnimationIds?.length ? { fusedAnimationIds: info.fusedAnimationIds } : {}),
+        ...(info.propAnimationId
+          ? { propAnimationId: info.propAnimationId }
+          : {}),
+        ...(info.fusedAnimationIds?.length
+          ? { fusedAnimationIds: info.fusedAnimationIds }
+          : {}),
         ...(wasBaked
           ? { modelUrl: `models/${p.id}.glb` }
           : def?.modelUrl
@@ -437,6 +541,8 @@ export class TerrainSaveService {
           tileSize: SIZE,
           sourceSegments: srcSeg,
           waterEnabled: this.waterSvc.enabled(),
+          fogEnabled: this.fogSvc.enabled(),
+          fogColor: this.fogSvc.color(),
           lodLevels: lods,
           tiles: mapTiles,
         },
@@ -515,11 +621,24 @@ export class TerrainSaveService {
         shadowDirection: info.shadowDirection,
         shadowOpacity: parseFloat(info.shadowOpacity.toFixed(3)),
         shadowDistance: parseFloat(info.shadowDistance.toFixed(3)),
-        shadowBaked: info.shadowBaked,
+        ...(info.shadowType ? { shadowType: info.shadowType } : {}),
+        ...(info.shadowAutoDirection != null
+          ? { shadowAutoDirection: info.shadowAutoDirection }
+          : {}),
+        ...(info.shadowLightId != null
+          ? { shadowLightId: info.shadowLightId }
+          : {}),
+        ...(info.shadowBlur
+          ? { shadowBlur: parseFloat(info.shadowBlur.toFixed(3)) }
+          : {}),
         ...(info.animationId ? { animationId: info.animationId } : {}),
         ...(info.animationClip ? { animationClip: info.animationClip } : {}),
-        ...(info.propAnimationId ? { propAnimationId: info.propAnimationId } : {}),
-        ...(info.fusedAnimationIds?.length ? { fusedAnimationIds: info.fusedAnimationIds } : {}),
+        ...(info.propAnimationId
+          ? { propAnimationId: info.propAnimationId }
+          : {}),
+        ...(info.fusedAnimationIds?.length
+          ? { fusedAnimationIds: info.fusedAnimationIds }
+          : {}),
         ...(def?.modelUrl ? { modelUrl: def.modelUrl } : {}),
       };
     });
@@ -625,7 +744,8 @@ export class TerrainSaveService {
     }
 
     try {
-      const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
+      const { GLTFExporter } =
+        await import("three/examples/jsm/exporters/GLTFExporter.js");
       const exporter = new GLTFExporter();
       const glb = await exporter.parseAsync(bakedRoot, { binary: true });
       return glb as ArrayBuffer;
@@ -635,7 +755,10 @@ export class TerrainSaveService {
     }
   }
 
-  private buildRimLight(color: string, intensity: number): THREE.DirectionalLight {
+  private buildRimLight(
+    color: string,
+    intensity: number,
+  ): THREE.DirectionalLight {
     const light = new THREE.DirectionalLight(new THREE.Color(color), intensity);
     // Sit at the model's middle-bottom (local origin) and aim straight up into it.
     light.position.set(0, 0, 0);

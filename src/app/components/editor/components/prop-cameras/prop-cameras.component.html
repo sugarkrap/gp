@@ -1,0 +1,63 @@
+<div class="cameras-root">
+
+  <div class="cameras-toolbar">
+    <span class="title">Cameras</span>
+    <div class="spacer"></div>
+    <button class="ctrl-btn" title="Add camera" (click)="svc.addCamera()">+ Camera</button>
+    <button
+      class="ctrl-btn danger"
+      title="Delete selected camera"
+      [disabled]="!svc.selectedId()"
+      (click)="svc.deleteSelected()"
+    >🗑</button>
+    @if (svc.saveStatus(); as status) {
+      <span class="save-status">{{ status }}</span>
+    }
+  </div>
+
+  @if (svc.cameras().length === 0) {
+    <div class="cameras-empty">
+      No cameras yet — click <strong>+ Camera</strong> to create one.
+    </div>
+  } @else {
+    <div class="cameras-list">
+      @for (cam of svc.cameras(); track cam.id) {
+        <div
+          class="camera-row"
+          [class.selected]="svc.selectedId() === cam.id"
+          (click)="selectCamera(cam.id)"
+          (contextmenu)="openContextMenu($event, cam.id)"
+          (dblclick)="startRename(cam.id, cam.name, $event)"
+        >
+          <span class="cam-icon">📷</span>
+          @if (editingId() === cam.id) {
+            <input
+              #nameInput
+              class="cam-name-input"
+              [(ngModel)]="editingText"
+              (blur)="commitRename()"
+              (keydown)="onRenameKeyDown($event)"
+              (click)="$event.stopPropagation()"
+            />
+          } @else {
+            <span class="cam-name">{{ cam.name }}</span>
+          }
+          <span class="cam-pos">
+            pos ({{ cam.position[0].toFixed(2) }}, {{ cam.position[1].toFixed(2) }}, {{ cam.position[2].toFixed(2) }})
+          </span>
+        </div>
+      }
+    </div>
+  }
+
+</div>
+
+@if (contextMenuVisible()) {
+  <app-context-menu
+    [x]="contextMenuX()"
+    [y]="contextMenuY()"
+    [items]="contextMenuItems"
+    (select)="onContextMenuSelect($event)"
+    (close)="contextMenuVisible.set(false)"
+  />
+}

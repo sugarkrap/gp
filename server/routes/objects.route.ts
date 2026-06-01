@@ -4,6 +4,7 @@ import express from "express";
 import { promises as fs } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { triggerRefresh } from "../dev-broadcast.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OBJECTS_FILE = path.resolve(__dirname, "../../assets/objects.json");
@@ -136,6 +137,37 @@ objectsRouter.post("/:id/bounds", async (req: Request, res: Response) => {
   const next = { ...existing, boxes: body.boxes };
   try {
     await fs.writeFile(collisionPath, JSON.stringify(next, null, 2) + "\n");
+    triggerRefresh();
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+/**
+ * POST /api/objects/:id/cameras — write the user-edited `cameras` array into
+ * the model's `.collision.json`, leaving all other fields intact.
+ */
+objectsRouter.post("/:id/cameras", async (req: Request, res: Response) => {
+  const id = req.params["id"];
+  if (!id) { res.status(400).json({ error: "Missing id" }); return; }
+  const body = req.body as { cameras?: unknown };
+  if (!Array.isArray(body.cameras)) {
+    res.status(400).json({ error: "Body must be { cameras: [...] }" });
+    return;
+  }
+  const gltfPath = await resolveModelGltfPath(id);
+  if (!gltfPath) { res.status(404).json({ error: "Object or model not found" }); return; }
+
+  const collisionPath = gltfPath.replace(/\.gltf$/, ".collision.json");
+  let existing: Record<string, unknown> = {};
+  try {
+    existing = JSON.parse(await fs.readFile(collisionPath, "utf-8"));
+  } catch { /* first write */ }
+  const next = { ...existing, cameras: body.cameras };
+  try {
+    await fs.writeFile(collisionPath, JSON.stringify(next, null, 2) + "\n");
+    triggerRefresh();
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });

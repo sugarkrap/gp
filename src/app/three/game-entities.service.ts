@@ -2,14 +2,46 @@ import { Injectable, inject } from "@angular/core";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { retargetClip } from "./animation-retarget";
-import { propAnimationToClip, fetchPropAnimation } from "./prop-clip";
+import { propAnimationToClip, fetchPropAnimation, ease } from "./prop-clip";
+import type { EasingType } from "../common/models/prop-animation.model";
+import type { PropAnimation } from "../common/models/prop-animation.model";
 import { GameSceneService } from "./game-scene.service";
 import { AssetRegistryService } from "../common/services/asset-registry.service";
-import type { ParsedMapObject, ParsedMapSpawner } from "../common/models/map.model";
+import type {
+  ParsedMapObject,
+  ParsedMapSpawner,
+} from "../common/models/map.model";
 import { IntelligentCubeEntity } from "./entities/intelligent-cube.entity";
 import { StaticEntity } from "./entities/static-entity";
 import { worldObbsFromCollision, type WorldShape } from "./static-bounds";
-import type { CollisionFile } from "../common/models/bounding-box.model";
+import type {
+  CollisionFile,
+  PropCamera,
+} from "../common/models/bounding-box.model";
+
+/**
+ * A camera mount point for a spawned model, usable by the FPS controller.
+ * `cam` holds the model-local position/quaternion authored in the prop-camera tool.
+ */
+export interface MountPoint {
+  cam: PropCamera;
+  modelRoot: THREE.Group;
+  spawnId: string;
+}
+
+/**
+ * A standalone scene camera placed via the editor Spawn→Camera tool.
+ * Referenced by name alone (no model prefix) in game scripts.
+ */
+export interface SceneCamera {
+  /** The unique name given by the author (the object's `name` field). */
+  name: string;
+  /** World position of the camera viewpoint. */
+  position: THREE.Vector3;
+  /** World orientation — forward is −Z. */
+  quaternion: THREE.Quaternion;
+  spawnId: string;
+}
 
 /** Minimal contract shared by all entity types. */
 export interface GameEntity {
@@ -54,11 +86,46 @@ export class GameEntitiesService {
    * `boxes[]` when present, otherwise the auto-generated AABB fallback.
    */
   private _staticBounds: WorldShape[] = [];
+  /**
+   * All camera mounts authored in the prop-camera tool, across all loaded
+   * models. Used to find mount candidates near the player.
+   */
+  private _mountPoints: MountPoint[] = [];
+  /**
+   * Standalone scene cameras placed via the editor Spawn→Camera tool.
+   * Referenced by name alone (no model prefix) by game scripts.
+   */
+  private _sceneCameras: SceneCamera[] = [];
+  /**
+   * IDs of models spawned via spawnByName (script-managed). These are
+   * character models that track the player, so their collision bounds
+   * must not be registered as static obstacles.
+   */
+  private _scriptSpawnIds = new Set<string>();
+  private static readonly _tmpMountPos = new THREE.Vector3();
 
-  get spawnEntries(): readonly SpawnEntry[] { return this._spawnEntries; }
-  get entityEntries(): readonly EntityEntry[] { return this._entityEntries; }
-  get entities(): readonly GameEntity[] { return this._entities; }
-  get staticBounds(): readonly WorldShape[] { return this._staticBounds; }
+  get animationsReady(): Promise<void> {
+    return this.registry.animationsReady;
+  }
+
+  get spawnEntries(): readonly SpawnEntry[] {
+    return this._spawnEntries;
+  }
+  get entityEntries(): readonly EntityEntry[] {
+    return this._entityEntries;
+  }
+  get entities(): readonly GameEntity[] {
+    return this._entities;
+  }
+  get staticBounds(): readonly WorldShape[] {
+    return this._staticBounds;
+  }
+  get mountPoints(): readonly MountPoint[] {
+    return this._mountPoints;
+  }
+  get sceneCameras(): readonly SceneCamera[] {
+    return this._sceneCameras;
+  }
 
   async spawnObjects(objects: ParsedMapObject[]): Promise<void> {
     const texLoader = new THREE.TextureLoader();
@@ -79,10 +146,19 @@ export class GameEntitiesService {
         if (!modelUrl) continue;
         root.userData["spawnId"] = obj.id;
         this.sceneSvc.scene.add(root);
-        this._spawnEntries.push({ id: obj.id, name: obj.name, type: obj.type, color: obj.color, group: root });
+        this._spawnEntries.push({
+          id: obj.id,
+          name: obj.name,
+          type: obj.type,
+          color: obj.color,
+          group: root,
+        });
         modelPromises.push(
           new Promise<void>((resolve) => {
-            const encodedUrl = modelUrl.split("/").map((s) => encodeURIComponent(s)).join("/");
+            const encodedUrl = modelUrl
+              .split("/")
+              .map((s) => encodeURIComponent(s))
+              .join("/");
             gltfLoader.load(
               encodedUrl,
               (gltf) => {
@@ -95,6 +171,15 @@ export class GameEntitiesService {
                 });
                 this.fixMaterialTransparency(gltf.scene);
                 root.add(gltf.scene);
+                // Keep a reference to the GLTF scene for animation mixer creation.
+                root.userData["gltfScene"] = gltf.scene;
+                // Cache an AABB for cheap ray-box intersection in getFacingObject.
+                root.userData["bbox"] = new THREE.Box3().setFromObject(root);
+                // Cache clips so scripts can play them by name via api.animate().
+                if (gltf.animations?.length) {
+                  root.userData["clips"] =
+                    gltf.animations as THREE.AnimationClip[];
+                }
 
                 if (useBaked) {
                   // Baked model already has rotation/scale in geometry;
@@ -103,7 +188,11 @@ export class GameEntitiesService {
                   root.scale.set(1, 1, 1);
                 } else {
                   // Apply saved transforms to original model
-                  root.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
+                  root.rotation.set(
+                    obj.rotation.x,
+                    obj.rotation.y,
+                    obj.rotation.z,
+                  );
                   const sc = obj.scale ?? { x: 1, y: 1, z: 1 };
                   root.scale.set(sc.x, sc.y, sc.z);
                 }
@@ -113,10 +202,15 @@ export class GameEntitiesService {
                 if (!useBaked && obj.fusedAnimationIds?.length) {
                   const mixer = new THREE.AnimationMixer(gltf.scene);
                   root.userData["mixer"] = mixer;
-                  void Promise.all(obj.fusedAnimationIds.map((id) => fetchPropAnimation(id))).then((anims) => {
+                  void Promise.all(
+                    obj.fusedAnimationIds.map((id) => fetchPropAnimation(id)),
+                  ).then((anims) => {
                     for (const anim of anims) {
                       if (!anim) continue;
-                      mixer.clipAction(propAnimationToClip(anim)).setLoop(THREE.LoopRepeat, Infinity).play();
+                      mixer
+                        .clipAction(propAnimationToClip(anim))
+                        .setLoop(THREE.LoopRepeat, Infinity)
+                        .play();
                     }
                   });
                 } else if (!useBaked && obj.propAnimationId) {
@@ -129,8 +223,15 @@ export class GameEntitiesService {
                       .play();
                     root.userData["mixer"] = mixer;
                   });
-                } else if (!useBaked && obj.animationClip && gltf.animations && gltf.animations.length > 0) {
-                  const clip = gltf.animations.find((a) => a.name === obj.animationClip);
+                } else if (
+                  !useBaked &&
+                  obj.animationClip &&
+                  gltf.animations &&
+                  gltf.animations.length > 0
+                ) {
+                  const clip = gltf.animations.find(
+                    (a) => a.name === obj.animationClip,
+                  );
                   if (clip) {
                     const mixer = new THREE.AnimationMixer(gltf.scene);
                     // Retarget remaps bone names and drops Z-up position/scale tracks.
@@ -140,22 +241,50 @@ export class GameEntitiesService {
                   }
                 }
 
-                // Load collision bounds → world-space shapes.
-                const collisionUrl = encodedUrl.replace(/\.gltf$/, ".collision.json");
+                // Load collision bounds → world-space shapes + camera mounts.
+                // Await this as part of the model-load promise so that mount
+                // points are registered before spawnObjects/spawnByName resolves.
+                const collisionUrl = encodedUrl.replace(
+                  /\.gltf$/,
+                  ".collision.json",
+                );
                 fetch(collisionUrl)
-                  .then((r) => r.ok ? r.json() as Promise<CollisionFile> : null)
+                  .then((r) =>
+                    r.ok ? (r.json() as Promise<CollisionFile>) : null,
+                  )
                   .then((data) => {
                     root.updateWorldMatrix(true, false);
-                    for (const shape of worldObbsFromCollision(data, root.matrixWorld)) {
-                      this._staticBounds.push(shape);
+                    // Only add static collision bounds for map objects, not
+                    // script-spawned character models that follow the player.
+                    if (!this._scriptSpawnIds.has(obj.id)) {
+                      for (const shape of worldObbsFromCollision(
+                        data,
+                        root.matrixWorld,
+                      )) {
+                        this._staticBounds.push(shape);
+                      }
                     }
+                    // Always register camera mounts (needed for api.player.set('camera', ...)).
+                    if (data?.cameras?.length) {
+                      for (const cam of data.cameras) {
+                        this._mountPoints.push({
+                          cam,
+                          modelRoot: root,
+                          spawnId: obj.id,
+                        });
+                      }
+                    }
+                    resolve();
                   })
-                  .catch(() => { /* no collision file — skip */ });
-
-                resolve();
+                  .catch(() => {
+                    resolve(); // no collision file — still resolve
+                  });
               },
               undefined,
-              (err) => { console.warn("[Game] Failed to load model", modelUrl, err); resolve(); },
+              (err) => {
+                console.warn("[Game] Failed to load model", modelUrl, err);
+                resolve();
+              },
             );
           }),
         );
@@ -171,13 +300,17 @@ export class GameEntitiesService {
           roughness: 0.5,
         });
         if (obj.textureId) {
-          const texDef = this.registry.textures().find((t) => t.id === obj.textureId);
+          const texDef = this.registry
+            .textures()
+            .find((t) => t.id === obj.textureId);
           if (texDef?.url) {
             mat.map = texLoader.load(texDef.url, (t: THREE.Texture) => {
               t.wrapS = t.wrapT = THREE.RepeatWrapping;
             });
-            if (texDef.normalUrl) mat.normalMap = texLoader.load(texDef.normalUrl);
-            if (texDef.roughnessUrl) mat.roughnessMap = texLoader.load(texDef.roughnessUrl);
+            if (texDef.normalUrl)
+              mat.normalMap = texLoader.load(texDef.normalUrl);
+            if (texDef.roughnessUrl)
+              mat.roughnessMap = texLoader.load(texDef.roughnessUrl);
           }
         }
         const mesh = new THREE.Mesh(geo, mat);
@@ -188,11 +321,19 @@ export class GameEntitiesService {
       } else if (obj.kind === "light") {
         const lightColor = new THREE.Color(obj.color);
         if (obj.type === "light-point") {
-          const light = new THREE.PointLight(lightColor, obj.intensity ?? 1.5, obj.lightRange ?? 12, 1.4);
+          const light = new THREE.PointLight(
+            lightColor,
+            obj.intensity ?? 1.5,
+            obj.lightRange ?? 12,
+            1.4,
+          );
           light.position.y = 1.2;
           root.add(light);
         } else {
-          const dl = new THREE.DirectionalLight(lightColor, obj.intensity ?? 1.0);
+          const dl = new THREE.DirectionalLight(
+            lightColor,
+            obj.intensity ?? 1.0,
+          );
           dl.position.set(0, 3, 0);
           const target = new THREE.Object3D();
           target.position.set(0, 0, 0);
@@ -210,17 +351,42 @@ export class GameEntitiesService {
         }
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-        root.add(new THREE.Points(geo, new THREE.PointsMaterial({
-          color: new THREE.Color(obj.color),
-          size: 0.08,
-          transparent: true,
-          opacity: 0.85,
-          depthWrite: false,
-        })));
+        root.add(
+          new THREE.Points(
+            geo,
+            new THREE.PointsMaterial({
+              color: new THREE.Color(obj.color),
+              size: 0.08,
+              transparent: true,
+              opacity: 0.85,
+              depthWrite: false,
+            }),
+          ),
+        );
+      } else if (obj.kind === "camera") {
+        // Standalone scene camera — register as a teleport waypoint; invisible at runtime.
+        const camPos = root.position.clone();
+        const euler = new THREE.Euler(
+          obj.rotation.x,
+          obj.rotation.y,
+          obj.rotation.z,
+          "YXZ",
+        );
+        const camQuat = new THREE.Quaternion().setFromEuler(euler);
+        this._sceneCameras.push({
+          name: obj.name,
+          position: camPos,
+          quaternion: camQuat,
+          spawnId: obj.id,
+        });
+        // Don't add the root to the scene — no visible mesh needed at runtime.
+        continue;
       }
 
       root.userData["spawnId"] = obj.id;
-      root.traverse((child: THREE.Object3D) => { child.userData["spawnId"] = obj.id; });
+      root.traverse((child: THREE.Object3D) => {
+        child.userData["spawnId"] = obj.id;
+      });
 
       if (obj.rimLight) {
         const rimLight = new THREE.DirectionalLight(
@@ -234,14 +400,16 @@ export class GameEntitiesService {
         root.add(rimLight);
       }
 
-      if (obj.shadow && !obj.shadowBaked && obj.kind === "mesh") {
-        const shadowMesh = this.buildShadowMesh(obj, obj.position);
-        this.sceneSvc.scene.add(shadowMesh);
-        root.userData["shadowMesh"] = shadowMesh;
-      }
-
       this.sceneSvc.scene.add(root);
-      this._spawnEntries.push({ id: obj.id, name: obj.name, type: obj.type, color: obj.color, group: root });
+      // Cache an AABB for cheap ray-box intersection in getFacingObject.
+      root.userData["bbox"] = new THREE.Box3().setFromObject(root);
+      this._spawnEntries.push({
+        id: obj.id,
+        name: obj.name,
+        type: obj.type,
+        color: obj.color,
+        group: root,
+      });
     }
 
     await Promise.all(modelPromises);
@@ -251,14 +419,21 @@ export class GameEntitiesService {
     this.disposeEntities();
 
     for (const sp of spawners) {
-      const pos = new THREE.Vector3(sp.position.x, sp.position.y, sp.position.z);
+      const pos = new THREE.Vector3(
+        sp.position.x,
+        sp.position.y,
+        sp.position.z,
+      );
       let entity: GameEntity | null = null;
-      if (sp.entityType === "intelligent-cube") entity = new IntelligentCubeEntity(pos);
+      if (sp.entityType === "intelligent-cube")
+        entity = new IntelligentCubeEntity(pos);
       else if (sp.entityType === "static") entity = new StaticEntity(pos);
       if (!entity) continue;
 
       entity.group.rotation.y = sp.rotationY;
-      entity.group.traverse((child: THREE.Object3D) => { child.userData["entityId"] = sp.id; });
+      entity.group.traverse((child: THREE.Object3D) => {
+        child.userData["entityId"] = sp.id;
+      });
 
       if (sp.rimLight) {
         const rimLight = new THREE.DirectionalLight(
@@ -274,7 +449,12 @@ export class GameEntitiesService {
 
       this.sceneSvc.scene.add(entity.group);
       this._entities.push(entity);
-      this._entityEntries.push({ id: sp.id, name: sp.name, type: sp.entityType, group: entity.group });
+      this._entityEntries.push({
+        id: sp.id,
+        name: sp.name,
+        type: sp.entityType,
+        group: entity.group,
+      });
     }
   }
 
@@ -309,18 +489,265 @@ export class GameEntitiesService {
     }
   }
 
+  /**
+   * Find the nearest camera mount to `worldPos` within `maxDist` metres.
+   * Returns null when no mount is in range.
+   */
+  findNearestMount(
+    worldPos: THREE.Vector3,
+    maxDist: number,
+  ): MountPoint | null {
+    let best: MountPoint | null = null;
+    let bestDistSq = maxDist * maxDist;
+    const tmp = GameEntitiesService._tmpMountPos;
+    for (const mp of this._mountPoints) {
+      tmp.set(mp.cam.position[0], mp.cam.position[1], mp.cam.position[2]);
+      tmp.applyMatrix4(mp.modelRoot.matrixWorld);
+      const distSq = worldPos.distanceToSquared(tmp);
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        best = mp;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Find a specific mount by model display name and camera name.
+   * Used by `api.player.set('camera', 'ModelName/CameraName')`.
+   */
+  findMountByPath(modelName: string, cameraName: string): MountPoint | null {
+    const entry = this._spawnEntries.find((e) => e.name === modelName);
+    if (!entry) return null;
+    return (
+      this._mountPoints.find(
+        (mp) => mp.spawnId === entry.id && mp.cam.name === cameraName,
+      ) ?? null
+    );
+  }
+
+  /**
+   * Find a standalone scene camera by name.
+   * Used by `api.player.set('camera', 'camera1')` (no model prefix).
+   */
+  findSceneCamera(name: string): SceneCamera | null {
+    return this._sceneCameras.find((c) => c.name === name) ?? null;
+  }
+
+  /**
+   * Find the THREE.Group of a spawned object by display name.
+   * Used by `api.player.set('fps.controller.model', 'ModelName')`.
+   */
+  findGroupByName(name: string): THREE.Group | null {
+    return this._spawnEntries.find((e) => e.name === name)?.group ?? null;
+  }
+
+  /**
+   * Play a named animation clip on a spawned model.
+   * Stops all currently playing actions on that model first.
+   * Throws if the model or clip is not found.
+   */
+  playAnimation(
+    modelName: string,
+    clipName: string,
+    transition?: boolean | { duration: number; easing?: EasingType },
+  ): void {
+    const group = this.findGroupByName(modelName);
+    if (!group) {
+      throw new Error(`[animate] Model '${modelName}' not found in the scene.`);
+    }
+    const clips = group.userData["clips"] as THREE.AnimationClip[] | undefined;
+    if (!clips?.length) {
+      throw new Error(`[animate] Model '${modelName}' has no animations.`);
+    }
+    const clip = clips.find((c) => c.name === clipName);
+    if (!clip) {
+      const available = clips.map((c) => `'${c.name}'`).join(", ");
+      throw new Error(
+        `[animate] Clip '${clipName}' not found on '${modelName}'. Available: ${available}`,
+      );
+    }
+
+    // Resolve mixer (bound to gltfScene so retargeted tracks bind correctly).
+    const gltfScene =
+      (group.userData["gltfScene"] as THREE.Object3D | undefined) ?? group;
+    let mixer = group.userData["mixer"] as THREE.AnimationMixer | undefined;
+    if (!mixer) {
+      mixer = new THREE.AnimationMixer(gltfScene);
+      group.userData["mixer"] = mixer;
+    }
+
+    const newAction = mixer
+      .clipAction(clip)
+      .setLoop(THREE.LoopRepeat, Infinity);
+    const prevAction = group.userData["currentAction"] as
+      | THREE.AnimationAction
+      | undefined;
+
+    // Resolve transition options.
+    const opts =
+      transition === true
+        ? { duration: 300, easing: "linear" as EasingType }
+        : transition && typeof transition === "object"
+          ? transition
+          : null;
+
+    if (opts && prevAction && prevAction !== newAction) {
+      // Easing-driven weight crossfade via RAF.
+      newAction.reset().setEffectiveWeight(0).setEffectiveTimeScale(1).play();
+      const startTime = performance.now();
+      const { duration, easing } = opts;
+      const tick = (): void => {
+        const t = Math.min((performance.now() - startTime) / duration, 1);
+        const w = ease(easing, t);
+        prevAction.setEffectiveWeight(1 - w);
+        newAction.setEffectiveWeight(w);
+        if (t < 1) requestAnimationFrame(tick);
+        else {
+          prevAction.stop();
+          newAction.setEffectiveWeight(1);
+        }
+      };
+      requestAnimationFrame(tick);
+    } else {
+      mixer.stopAllAction();
+      newAction.reset().play();
+    }
+
+    group.userData["currentAction"] = newAction;
+  }
+
+  /**
+   * Load a model from the asset registry by display name and spawn it into
+   * the scene. Used by the preload pipeline and `api.loadModel()`.
+   * Throws if the name is not found in the registry.
+   */
+  /**
+   * Load animation clips from the registry for a named model.
+   * Searches all animation entries for one that contains `clipName`,
+   * fetches the GLTF, retargets the clip, and caches it on the group.
+   * Safe to call multiple times — skips if the clip is already cached.
+   */
+  async loadAnimationForModel(
+    modelName: string,
+    clipName: string,
+  ): Promise<void> {
+    const group = this.findGroupByName(modelName);
+    if (!group) {
+      throw new Error(
+        `[preload] Model '${modelName}' not found — declare it with loadModel() before loadAnimation().`,
+      );
+    }
+    const existing = group.userData["clips"] as
+      | THREE.AnimationClip[]
+      | undefined;
+    if (existing?.find((c) => c.name === clipName)) return; // already cached
+
+    // ── Priority 1: prop animations ─────────────────────────────────────────
+    const def = this.registry.objects().find((o) => o.name === modelName);
+    if (def) {
+      const r = await fetch(
+        `/api/prop-animations?objectId=${encodeURIComponent(def.id)}`,
+      );
+      if (r.ok) {
+        const data = (await r.json()) as { animations: PropAnimation[] };
+        const propAnim = data.animations.find((a) => a.name === clipName);
+        if (propAnim) {
+          const clip = propAnimationToClip(propAnim);
+          const cached =
+            (group.userData["clips"] as THREE.AnimationClip[] | undefined) ??
+            [];
+          cached.push(clip);
+          group.userData["clips"] = cached;
+          return;
+        }
+      }
+    }
+
+    // ── Fallback: registry GLTF animations ──────────────────────────────────
+    const entry = this.registry
+      .animations()
+      .find((a) => a.clips.includes(clipName));
+    if (!entry) {
+      throw new Error(
+        `[preload] Animation clip '${clipName}' not found in prop animations or registry.`,
+      );
+    }
+    const gltf = await new Promise<{ animations: THREE.AnimationClip[] }>(
+      (resolve, reject) => {
+        new GLTFLoader().load(entry.url, resolve as never, undefined, reject);
+      },
+    );
+    const rawClip = gltf.animations.find((a) => a.name === clipName);
+    if (!rawClip) {
+      throw new Error(
+        `[preload] Clip '${clipName}' not found in '${entry.url}'.`,
+      );
+    }
+    const gltfScene =
+      (group.userData["gltfScene"] as THREE.Object3D | undefined) ?? group;
+    const retargeted = retargetClip(
+      gltfScene as THREE.Object3D & { skeleton?: unknown },
+      rawClip,
+    );
+    const cached =
+      (group.userData["clips"] as THREE.AnimationClip[] | undefined) ?? [];
+    cached.push(retargeted);
+    group.userData["clips"] = cached;
+  }
+
+  async spawnByName(
+    name: string,
+    options?: {
+      position?: { x: number; y: number; z: number };
+      rotation?: { x: number; y: number; z: number };
+    },
+  ): Promise<void> {
+    const def = this.registry.objects().find((o) => o.name === name);
+    if (!def) {
+      throw new Error(
+        `[loadModel] '${name}' not found in the asset registry. Check the name matches exactly what appears in the editor.`,
+      );
+    }
+    const pos = options?.position ?? { x: 0, y: 0, z: 0 };
+    const rot = options?.rotation ?? { x: 0, y: 0, z: 0 };
+    const spawnId = `script_${name}_${Date.now()}`;
+    // Mark this id so spawnObjects skips registering its collision bounds.
+    this._scriptSpawnIds.add(spawnId);
+    await this.spawnObjects([
+      {
+        id: spawnId,
+        defId: def.id,
+        type: def.type,
+        category: def.category,
+        kind: def.kind,
+        name,
+        position: pos,
+        rotation: rot,
+        color: def.defaultColor ?? "#ffffff",
+        textureId: def.textureId ?? null,
+        modelUrl: def.modelUrl,
+        intensity: 1,
+        rimLight: false,
+        rimColor: "#ffffff",
+        rimIntensity: 0.8,
+        shadow: false,
+        shadowColor: "#000000",
+        shadowDirection: 0,
+        shadowOpacity: 0.5,
+        shadowDistance: 1.5,
+        shadowBaked: false,
+        shadowBlur: 0,
+      },
+    ]);
+  }
+
   disposeObjects(): void {
     this._staticBounds = [];
+    this._mountPoints = [];
+    this._sceneCameras = [];
     for (const entry of this._spawnEntries) {
       this.sceneSvc.scene?.remove(entry.group);
-      const shadowMesh = entry.group.userData["shadowMesh"] as THREE.Mesh | undefined;
-      if (shadowMesh) {
-        this.sceneSvc.scene?.remove(shadowMesh);
-        shadowMesh.geometry?.dispose();
-        const mat = shadowMesh.material;
-        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-        else (mat as THREE.Material)?.dispose();
-      }
       entry.group.traverse((child: THREE.Object3D) => {
         if ((child as THREE.Mesh).isMesh) {
           (child as THREE.Mesh).geometry?.dispose();
@@ -342,65 +769,12 @@ export class GameEntitiesService {
     this._entityEntries = [];
   }
 
-  private buildShadowMesh(obj: ParsedMapObject, basePos: { x: number; y: number; z: number }): THREE.Mesh {
-    const blur = obj.shadowBlur ?? 0;
-    const canvasSize = 128;
-    const blurPx = Math.round(blur * 48);
-    const paddedSize = canvasSize + blurPx * 2;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = paddedSize;
-    canvas.height = paddedSize;
-    const ctx = canvas.getContext("2d")!;
-
-    if (blurPx > 0) {
-      ctx.filter = `blur(${blurPx}px)`;
-    }
-
-    if (blur === 0) {
-      ctx.fillStyle = `rgba(0,0,0,${1 - blur * 0.6})`;
-      ctx.fillRect(0, 0, paddedSize, paddedSize);
-    } else {
-      const center = paddedSize / 2;
-      const radius = canvasSize / 2;
-      const grad = ctx.createRadialGradient(center, center, 0, center, center, radius);
-      const maxOpacity = 1 - blur * 0.6;
-      grad.addColorStop(0, `rgba(0,0,0,${maxOpacity})`);
-      grad.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, paddedSize, paddedSize);
-    }
-
-    const tex = new THREE.CanvasTexture(canvas);
-    const mat = new THREE.MeshBasicMaterial({
-      map: tex,
-      color: new THREE.Color(obj.shadowColor ?? "#000000"),
-      transparent: true,
-      opacity: obj.shadowOpacity ?? 0.5,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.name = "shadow";
-
-    const dist = obj.shadowDistance ?? 1.5;
-    const rad = ((obj.shadowDirection ?? 0) * Math.PI) / 180;
-    // World-space shadow position
-    mesh.position.set(
-      basePos.x - Math.sin(rad) * dist * 0.3,
-      basePos.y + 0.02,
-      basePos.z - Math.cos(rad) * dist * 0.3,
-    );
-    mesh.scale.set(dist * 0.8, dist * 1.2, 1);
-    mesh.rotation.z = -rad;
-
-    return mesh;
-  }
-
   /** Update animation mixers on all spawned objects. Call once per frame. */
   updateAnimations(delta: number): void {
     for (const entry of this._spawnEntries) {
-      const mixer = entry.group.userData["mixer"] as THREE.AnimationMixer | undefined;
+      const mixer = entry.group.userData["mixer"] as
+        | THREE.AnimationMixer
+        | undefined;
       if (mixer) {
         mixer.update(delta);
       }
@@ -429,10 +803,17 @@ export class GameEntitiesService {
     model.traverse((node) => {
       const mesh = node as THREE.Mesh;
       if (mesh.isMesh && mesh.material) {
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const mats = Array.isArray(mesh.material)
+          ? mesh.material
+          : [mesh.material];
         for (const mat of mats) {
           const std = mat as THREE.MeshStandardMaterial;
-          if (std.isMeshStandardMaterial && std.map && std.alphaTest === 0 && std.opacity >= 1) {
+          if (
+            std.isMeshStandardMaterial &&
+            std.map &&
+            std.alphaTest === 0 &&
+            std.opacity >= 1
+          ) {
             std.transparent = false;
             std.depthWrite = true;
             std.alphaTest = 0.5;

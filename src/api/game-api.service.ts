@@ -3,7 +3,16 @@ import * as THREE from "three";
 import { ThreeService } from "../app/three/three.service";
 import type { SpawnEntry, EntityEntry } from "../app/three/three.service";
 import { GameBridgeService } from "./game-bridge.service";
-import type { SceneObject, UI } from "./game-api.types";
+import type {
+  SceneObject,
+  UI,
+  PlayerAPI,
+  PlayerProps,
+  CameraTweenOptions,
+  LoadModelOptions,
+  TweenOptions,
+  EasingType,
+} from "./game-api.types";
 
 /**
  * Public game API — available to Angular components, game scripts,
@@ -13,6 +22,40 @@ import type { SceneObject, UI } from "./game-api.types";
 export class GameApiService {
   private readonly three = inject(ThreeService);
   private readonly bridge = inject(GameBridgeService);
+
+  /** Player avatar / camera control API. */
+  readonly player: PlayerAPI = {
+    set: (
+      keyOrProps: keyof PlayerProps | Partial<PlayerProps>,
+      value?: string | null,
+      rawOptions?: { tween?: CameraTweenOptions | boolean } | boolean,
+    ): void => {
+      if (typeof keyOrProps === "string") {
+        // Normalise the third argument into tweenPos / tweenRot booleans.
+        let tweenPos = false;
+        let tweenRot = false;
+        if (rawOptions === true) {
+          tweenPos = tweenRot = true;
+        } else if (rawOptions && typeof rawOptions === "object") {
+          const t = rawOptions.tween;
+          if (t === true) {
+            tweenPos = tweenRot = true;
+          } else if (t && typeof t === "object") {
+            tweenPos = t.position ?? false;
+            tweenRot = t.rotation ?? false;
+          }
+        }
+        this._applyPlayerProp(keyOrProps, value ?? null, tweenPos, tweenRot);
+      } else {
+        for (const [k, v] of Object.entries(keyOrProps) as [
+          keyof PlayerProps,
+          string | null,
+        ][]) {
+          this._applyPlayerProp(k, v ?? null, false, false);
+        }
+      }
+    },
+  } as PlayerAPI;
 
   /** Look up a spawned object or entity by its unique ID (case-sensitive). */
   getObjectByID(id: string): SceneObject | null {
@@ -33,6 +76,7 @@ export class GameApiService {
   /**
    * Raycast forward from the camera and return the first spawned object
    * within `distance` metres, or null if none.
+   * Uses cached AABBs (O(n) box tests) instead of triangle intersection.
    */
   getFacingObject(distance = 2): SceneObject | null {
     const camera = this.three.getCameraRef();
@@ -40,45 +84,48 @@ export class GameApiService {
     const entityEntries = this.three.getEntityEntries();
     if (!camera || (!entries.length && !entityEntries.length)) return null;
 
-    const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(
-      camera.quaternion,
-    );
-    const raycaster = new THREE.Raycaster(
-      camera.position,
-      direction,
-      0.1,
-      distance,
-    );
+    const followId = this.three.followModelId;
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const ray = new THREE.Ray(camera.position, dir);
+    const tmpPt = new THREE.Vector3();
 
-    // Collect all collidable meshes from placed objects and entities.
-    const meshes: THREE.Mesh[] = [];
+    let bestDist = distance;
+    let bestEntry: SpawnEntry | EntityEntry | null = null;
+    let bestIsEntity = false;
+
+    // Test spawn entries against their cached AABBs — O(n) box tests, no triangle math.
     for (const entry of entries) {
-      entry.group.traverse((child: THREE.Object3D) => {
-        if ((child as THREE.Mesh).isMesh) meshes.push(child as THREE.Mesh);
-      });
+      const bbox = entry.group.userData["bbox"] as THREE.Box3 | undefined;
+      if (
+        !(followId && entry.id === followId) &&
+        bbox &&
+        !bbox.isEmpty() &&
+        ray.intersectBox(bbox, tmpPt)
+      ) {
+        const d = camera.position.distanceTo(tmpPt);
+        if (d >= 0.1 && d < bestDist) {
+          bestDist = d;
+          bestEntry = entry;
+          bestIsEntity = false;
+        }
+      }
     }
+    // Entities move every frame — compute their AABB on the fly (simple procedural geometry).
     for (const entry of entityEntries) {
-      entry.group.traverse((child: THREE.Object3D) => {
-        if ((child as THREE.Mesh).isMesh) meshes.push(child as THREE.Mesh);
-      });
+      const bbox = new THREE.Box3().setFromObject(entry.group);
+      if (ray.intersectBox(bbox, tmpPt)) {
+        const d = camera.position.distanceTo(tmpPt);
+        if (d >= 0.1 && d < bestDist) {
+          bestDist = d;
+          bestEntry = entry;
+          bestIsEntity = true;
+        }
+      }
     }
 
-    const hits = raycaster.intersectObjects(meshes, false);
-    if (!hits.length) return null;
-
-    const hitObj = hits[0].object;
-    // Placed objects are tagged with spawnId; entities with entityId.
-    const spawnId = hitObj.userData["spawnId"] as string | undefined;
-    if (spawnId) {
-      const entry = entries.find((e) => e.id === spawnId);
-      if (entry) return this.toSceneObject(entry);
-    }
-    const entityId = hitObj.userData["entityId"] as string | undefined;
-    if (entityId) {
-      const entity = entityEntries.find((e) => e.id === entityId);
-      if (entity) return this.entityToSceneObject(entity);
-    }
-    return null;
+    if (!bestEntry) return null;
+    if (!bestIsEntity) return this.toSceneObject(bestEntry as SpawnEntry);
+    return this.entityToSceneObject(bestEntry as EntityEntry);
   }
 
   /** Emit a UI event from a game script to Angular subscribers. */
@@ -96,20 +143,131 @@ export class GameApiService {
     this.three.unfreezeController();
   }
 
-  /**
-   * Expose the full API on window.gameAPI for dev-console debugging.
-   * Called once by ThreeService after game initialisation.
-   */
+  disableCrouchCamera(): void {
+    this.three.disableCrouchCamera();
+  }
+
+  enableCrouchCamera(): void {
+    this.three.enableCrouchCamera();
+  }
+
+  /** Async delay — use with `await` in an async script method. */
+  wait(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /** Dynamically load a model from the asset registry into the live scene. */
+  async loadModel(
+    name: string | string[],
+    options?: LoadModelOptions,
+  ): Promise<void> {
+    const names = Array.isArray(name) ? name : [name];
+    await Promise.all(names.map((n) => this.three.loadModel(n, options)));
+  }
+
+  /** Play a named animation clip on a spawned model. */
+  animate(
+    modelName: string,
+    clipName: string,
+    transition?: boolean | TweenOptions,
+  ): void {
+    this.three.playAnimation(modelName, clipName, transition);
+  }
+
+  /** Tween a number from `from` to `to` over `options.duration` ms. */
+  tween(
+    from: number,
+    to: number,
+    options: TweenOptions,
+    onUpdate: (value: number) => void,
+  ): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const start = performance.now();
+      const { duration, easing = "linear" } = options;
+      const tick = (now: number): void => {
+        const t = Math.min((now - start) / duration, 1);
+        onUpdate(from + (to - from) * tweenEase(easing, t));
+        if (t < 1) requestAnimationFrame(tick);
+        else resolve();
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  /** Expose the full API on window.gameAPI for dev-console debugging. */
   exposeOnWindow(): void {
     (window as unknown as Record<string, unknown>)["gameAPI"] = {
       getObjectByID: (id: string) => this.getObjectByID(id),
       getObjectByName: (name: string) => this.getObjectByName(name),
       getFacingObject: (distance?: number) => this.getFacingObject(distance),
       output: (event: UI, payload: unknown) => this.output(event, payload),
+      player: this.player,
+      wait: (ms: number) => this.wait(ms),
+      loadModel: (name: string, options?: LoadModelOptions) =>
+        this.loadModel(name, options),
+      animate: (
+        modelName: string,
+        clipName: string,
+        transition?: boolean | TweenOptions,
+      ) => this.animate(modelName, clipName, transition),
+      tween: (
+        from: number,
+        to: number,
+        options: TweenOptions,
+        onUpdate: (v: number) => void,
+      ) => this.tween(from, to, options, onUpdate),
+      debugCollision: () => this.three.debugCollision(),
     };
   }
 
   // ── helpers ──────────────────────────────────────────────────────────────
+
+  /** Apply a single `PlayerProps` key/value pair. Throws on any bad key or reference. */
+  private _applyPlayerProp(
+    key: string,
+    value: string | null,
+    tweenPos = false,
+    tweenRot = false,
+  ): void {
+    if (key !== "fps.controller.model" && key !== "camera") {
+      throw new Error(
+        `[player.set] Unknown property '${key}'. Valid properties: 'fps.controller.model', 'camera'.`,
+      );
+    }
+    if (key === "fps.controller.model") {
+      this.three.setFollowModel(value);
+    } else if (key === "camera") {
+      if (!value) {
+        this.three.dismountCamera();
+        return;
+      }
+      const slash = value.indexOf("/");
+      if (slash < 0) {
+        // No slash → standalone scene camera (placed via Spawn→Camera tool)
+        if (!this.three.teleportToSceneCamera(value, tweenPos, tweenRot)) {
+          throw new Error(
+            `[player.set] Scene camera '${value}' not found. Place a Camera object with this name in the editor (Spawn → Camera).`,
+          );
+        }
+        return;
+      }
+      const modelName = value.slice(0, slash);
+      const camName = value.slice(slash + 1);
+      if (!this.three.mountCamera(modelName, camName, tweenPos, tweenRot)) {
+        const knownModel = this.three
+          .getSpawnEntries()
+          .some((e) => e.name === modelName);
+        if (!knownModel) {
+          throw new Error(
+            `[player.set] Model '${modelName}' not found in the scene.`,
+          );
+        }
+        throw new Error(
+          `[player.set] Camera mount '${camName}' not found on model '${modelName}'. Use the Prop Camera tool to add mounts.`,
+        );
+      }
+    }
+  }
 
   private toSceneObject(entry: SpawnEntry): SceneObject {
     return {
@@ -147,5 +305,19 @@ export class GameApiService {
       },
       color: "",
     };
+  }
+}
+
+/** Easing function matching the prop-animation editor curves. */
+function tweenEase(type: EasingType, t: number): number {
+  switch (type) {
+    case "easeIn":
+      return t * t;
+    case "easeOut":
+      return 1 - (1 - t) * (1 - t);
+    case "bezier":
+      return t * t * (3 - 2 * t); // smoothstep
+    default:
+      return t; // linear
   }
 }

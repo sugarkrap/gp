@@ -16,6 +16,7 @@ import { GizmoSelectorComponent } from "../gizmo-selector/gizmo-selector.compone
 import { TooltipDirective } from "../../../../common/directives/tooltip.directive";
 import { PropAnimationService } from "../terrain-editor/services/prop-animation.service";
 import { BoundsService } from "../terrain-editor/services/bounds.service";
+import { PropCamerasService } from "../terrain-editor/services/prop-cameras.service";
 import { EditorTool } from "../../editor.types";
 import { BrushMode } from "../terrain-editor/terrain.types";
 import {
@@ -26,7 +27,12 @@ import {
 @Component({
   selector: "app-editor-toolbar",
   standalone: true,
-  imports: [RouterLink, BrushControlsComponent, GizmoSelectorComponent, TooltipDirective],
+  imports: [
+    RouterLink,
+    BrushControlsComponent,
+    GizmoSelectorComponent,
+    TooltipDirective,
+  ],
   templateUrl: "./editor-toolbar.component.html",
   styleUrl: "./editor-toolbar.component.css",
 })
@@ -36,11 +42,16 @@ export class EditorToolbarComponent {
   dragSpawn = inject(DragSpawnService);
   propSvc = inject(PropAnimationService);
   boundsSvc = inject(BoundsService);
+  camerasSvc = inject(PropCamerasService);
 
   /** Color-only textures paint as localized per-vertex decals. */
-  readonly colorTextures = computed(() => this.registry.textures().filter((t) => !t.url));
+  readonly colorTextures = computed(() =>
+    this.registry.textures().filter((t) => !t.url),
+  );
   /** Image textures apply as the tile's material map (whole-tile). */
-  readonly imageTextures = computed(() => this.registry.textures().filter((t) => !!t.url));
+  readonly imageTextures = computed(() =>
+    this.registry.textures().filter((t) => !!t.url),
+  );
 
   activeTool = input.required<EditorTool>();
   viewMode = input<"scene" | "prop">("scene");
@@ -66,11 +77,16 @@ export class EditorToolbarComponent {
   redoClick = output<void>();
   fillAll = output<void>();
 
-  readonly tools: { id: EditorTool; label: string; icon: string; shortcut: string }[] = [
-    { id: "select",  label: "Select",  icon: "🖱", shortcut: "V" },
-    { id: "sculpt",  label: "Sculpt",  icon: "⛰️", shortcut: "S" },
-    { id: "paint",   label: "Paint",   icon: "🎨", shortcut: "P" },
-    { id: "spawn",   label: "Spawn",   icon: "📦", shortcut: "O" },
+  readonly tools: {
+    id: EditorTool;
+    label: string;
+    icon: string;
+    shortcut: string;
+  }[] = [
+    { id: "select", label: "Select", icon: "🖱", shortcut: "V" },
+    { id: "sculpt", label: "Sculpt", icon: "⛰️", shortcut: "S" },
+    { id: "paint", label: "Paint", icon: "🎨", shortcut: "P" },
+    { id: "spawn", label: "Spawn", icon: "📦", shortcut: "O" },
     { id: "spawner", label: "Spawner", icon: "🧿", shortcut: "E" },
   ];
 
@@ -78,17 +94,19 @@ export class EditorToolbarComponent {
     "static",
     "particle",
     "light",
+    "camera",
   ];
   readonly categoryLabels: Record<GameObjectCategory, string> = {
     static: "📦 Static",
     particle: "✨ Particle",
     light: "💡 Light",
+    camera: "📷 Camera",
   };
 
   /** Flat list of subgroups — avoids nested @for reconciliation issues. */
   readonly flatSubgroups = computed(() => {
     const out: Array<{
-      key: string;              // unique track key: "category/subcategory"
+      key: string; // unique track key: "category/subcategory"
       categoryLabel: string;
       firstInCategory: boolean;
       subcategory: string;
@@ -131,7 +149,10 @@ export class EditorToolbarComponent {
         if (obj.modelUrl) {
           this.previewSvc.request(obj.modelUrl);
         } else {
-          this.previewSvc.requestPrimitive(obj.type, obj.defaultColor ?? "#ffffff");
+          this.previewSvc.requestPrimitive(
+            obj.type,
+            obj.defaultColor ?? "#ffffff",
+          );
         }
       }
     });
@@ -140,13 +161,17 @@ export class EditorToolbarComponent {
     effect(() => {
       if (this.activeTool() !== "paint") return;
       this.textureSyncing.set(true);
-      void this.registry.syncTextures().finally(() => this.textureSyncing.set(false));
+      void this.registry
+        .syncTextures()
+        .finally(() => this.textureSyncing.set(false));
     });
   }
 
   async refreshTextures(): Promise<void> {
     this.textureSyncing.set(true);
-    await this.registry.syncTextures().finally(() => this.textureSyncing.set(false));
+    await this.registry
+      .syncTextures()
+      .finally(() => this.textureSyncing.set(false));
   }
 
   getPreviewUrl(obj: GameObject): string {
@@ -156,7 +181,11 @@ export class EditorToolbarComponent {
       return map.get(obj.modelUrl) ?? obj.previewUrl ?? "";
     }
     // Primitive objects → procedural render.
-    return map.get(this.previewSvc.primitiveKey(obj.type, obj.defaultColor ?? "#ffffff")) ?? "";
+    return (
+      map.get(
+        this.previewSvc.primitiveKey(obj.type, obj.defaultColor ?? "#ffffff"),
+      ) ?? ""
+    );
   }
 
   onThumbMouseDown(e: MouseEvent, obj: GameObject): void {
@@ -171,26 +200,28 @@ export class EditorToolbarComponent {
     this.deleteObjectRequest.emit(id);
   }
 
-
-  collisionStatus = signal<'idle' | 'running' | 'done' | 'error'>('idle');
-  collisionLog = signal('');
+  collisionStatus = signal<"idle" | "running" | "done" | "error">("idle");
+  collisionLog = signal("");
 
   async generateCollisions(): Promise<void> {
-    this.collisionStatus.set('running');
-    this.collisionLog.set('');
+    this.collisionStatus.set("running");
+    this.collisionLog.set("");
     try {
-      const r = await fetch('/api/tools/generate-collision', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
+      const r = await fetch("/api/tools/generate-collision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
       });
-      const data = await r.json() as { ok: boolean; stdout: string; stderr: string };
-      this.collisionLog.set(data.stdout || data.stderr || 'Done.');
-      this.collisionStatus.set(data.ok ? 'done' : 'error');
+      const data = (await r.json()) as {
+        ok: boolean;
+        stdout: string;
+        stderr: string;
+      };
+      this.collisionLog.set(data.stdout || data.stderr || "Done.");
+      this.collisionStatus.set(data.ok ? "done" : "error");
     } catch (e) {
       this.collisionLog.set(String(e));
-      this.collisionStatus.set('error');
+      this.collisionStatus.set("error");
     }
   }
-
 }

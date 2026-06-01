@@ -59,6 +59,7 @@ export class BoundsOverlay {
     // Remove meshes whose shapes have been deleted.
     for (const [id, mesh] of [...this.meshes]) {
       if (seen.has(id)) continue;
+      this.group.remove(mesh);
       this.disposeMesh(mesh);
       this.meshes.delete(id);
     }

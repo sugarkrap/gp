@@ -18,7 +18,8 @@
     "generate-collision:all": "node tools/generate-collision.js --all",
     "generate-models": "node tools/generate-models-registry.js",
     "import-fbx": "node tools/batch-import-fbx.js",
-    "extract-animations": "node tools/extract-animations.js"
+    "extract-animations": "node tools/extract-animations.js",
+    "generate-api-types": "node tools/generate-api-types.js"
   },
   "dependencies": {
     "@angular/common": "^21.2.14",

@@ -222,11 +222,15 @@
           <span>Enable</span>
         </label>
         @if (obj.shadow) {
-          <label class="toggle-row">
-            <input type="checkbox" [checked]="obj.shadowBaked"
-              (change)="shadowBakedChange.emit($any($event.target).checked)">
-            <span>Bake into terrain</span>
-          </label>
+          <div class="row">
+            <span class="row-label">Type</span>
+            <select class="light-type-select"
+              (change)="shadowTypeChange.emit($any($event.target).value)"
+            >
+              <option value="simple" [selected]="!obj.shadowType || obj.shadowType === 'simple'">Simple</option>
+              <option value="teardrop" [selected]="obj.shadowType === 'teardrop'">Teardrop</option>
+            </select>
+          </div>
           <label class="toggle-row">
             <input type="checkbox" [checked]="obj.shadowAutoDirection"
               (change)="shadowAutoDirectionChange.emit($any($event.target).checked)">
@@ -247,16 +251,16 @@
               </select>
             </div>
           }
-          <div class="row">
-            <span class="row-label">Color</span>
-            <input type="color" [value]="obj.shadowColor" (input)="shadowColorChange.emit($any($event.target).value)">
-          </div>
-          @if (!obj.shadowAutoDirection) {
+          @if (!obj.shadowAutoDirection || !obj.shadowLightId) {
             <div class="row">
               <span class="row-label">Direction°</span>
               <input type="number" step="5" [value]="obj.shadowDirection" (change)="onShadowDir($event)">
             </div>
           }
+          <div class="row">
+            <span class="row-label">Color</span>
+            <input type="color" [value]="obj.shadowColor" (input)="shadowColorChange.emit($any($event.target).value)">
+          </div>
           <div class="row">
             <span class="row-label">Opacity</span>
             <app-value-slider
@@ -277,6 +281,14 @@
               [value]="obj.shadowBlur" [min]="0" [max]="1" [step]="0.05" [decimals]="2"
               (valueChange)="shadowBlurChange.emit($event)"
             />
+          </div>
+        }
+
+        @if (obj.shadowType === 'teardrop' && obj.shadowDebugSrc) {
+          <div class="row">
+            <span class="row-label">Debug</span>
+            <img [src]="obj.shadowDebugSrc"
+              style="width:64px;height:64px;image-rendering:pixelated;border:1px solid #555;display:block;margin-top:2px">
           </div>
         }
 

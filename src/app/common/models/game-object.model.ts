@@ -1,7 +1,7 @@
-export type GameObjectCategory = "static" | "particle" | "light";
+export type GameObjectCategory = "static" | "particle" | "light" | "camera";
 
 /** What kind of Three.js construct backs the object. */
-export type GameObjectKind = "mesh" | "particle" | "light";
+export type GameObjectKind = "mesh" | "particle" | "light" | "camera";
 
 export type GameObjectType =
   | "cube"
@@ -9,6 +9,7 @@ export type GameObjectType =
   | "particle-basic"
   | "light-point"
   | "light-directional"
+  | "camera"
   | "model";
 
 /** A spawnable object definition stored in the registry. */
@@ -50,7 +51,8 @@ export interface PlacedObjectInfo {
   shadowDirection: number;
   shadowOpacity: number;
   shadowDistance: number;
-  shadowBaked: boolean;
+  shadowBaked?: boolean;
+  shadowType?: "simple" | "teardrop";
   shadowBlur: number;
   shadowAutoDirection?: boolean;
   shadowLightId?: string | null;
@@ -64,6 +66,7 @@ export interface PlacedObjectInfo {
   fusedAnimationIds?: string[];
   /** Available animation clips on this placed model. */
   modelAnimations?: string[];
+  /** Data-URL of the raw shadow canvas, for the debug view in the scene panel. */
   /** Whether the loaded model contains bones / a rig. */
   hasRig?: boolean;
   scale?: { x: number; y: number; z: number };

@@ -109,6 +109,10 @@ export class EditorComponent implements HasUnsavedChanges {
     this.filePickerMode.set("load");
   }
 
+  onOpenLoadProp(): void {
+    this.filePickerMode.set("load-prop");
+  }
+
   onOpenSave(): void {
     const name = this.currentMapName();
     if (name) {
@@ -131,6 +135,8 @@ export class EditorComponent implements HasUnsavedChanges {
     } else if (mode === "save") {
       this.currentMapName.set(name);
       void this.terrain?.saveMesh(name);
+    } else if (mode === "load-prop") {
+      void this.terrain?.openPropByDefId(name);
     }
   }
 
@@ -195,6 +201,9 @@ export class EditorComponent implements HasUnsavedChanges {
   }
   onShadowChange(enabled: boolean): void {
     this.terrain?.updateSelectedShadow(enabled);
+  }
+  onShadowTypeChange(type: "simple" | "teardrop"): void {
+    this.terrain?.updateSelectedShadowType(type);
   }
   onShadowColorChange(hex: string): void {
     this.terrain?.updateSelectedShadowColor(hex);

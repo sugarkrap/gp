@@ -11,6 +11,13 @@ export class ModelPreviewService {
 
   private readonly cache = new Map<string, string>();
   private readonly pending = new Set<string>();
+  /** Keys rendered this session that haven't been flushed to the server yet. */
+  private readonly dirty = new Set<string>();
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    this.loadPersistedCache();
+  }
 
   /** Request a preview for the given modelUrl. No-op if already cached or in progress. */
   request(modelUrl: string): void {
@@ -21,6 +28,7 @@ export class ModelPreviewService {
       if (dataUrl) {
         this.cache.set(modelUrl, dataUrl);
         this.previews.set(new Map(this.cache));
+        this.markDirty(modelUrl);
       }
     });
   }
@@ -40,6 +48,7 @@ export class ModelPreviewService {
     if (dataUrl) {
       this.cache.set(key, dataUrl);
       this.previews.set(new Map(this.cache));
+      this.markDirty(key);
     }
   }
 
@@ -47,11 +56,64 @@ export class ModelPreviewService {
     return this.cache.get(key) ?? null;
   }
 
+  // ── Persistence ─────────────────────────────────────────────────────────────
+
+  private loadPersistedCache(): void {
+    fetch("/api/thumbnails")
+      .then((r) => r.json())
+      .then((db: Record<string, string>) => {
+        let added = 0;
+        for (const [key, dataUrl] of Object.entries(db)) {
+          if (typeof dataUrl === "string" && !this.cache.has(key)) {
+            this.cache.set(key, dataUrl);
+            added++;
+          }
+        }
+        if (added > 0) this.previews.set(new Map(this.cache));
+      })
+      .catch(() => {
+        /* server not running (Electron static build) — silently ignore */
+      });
+  }
+
+  private markDirty(key: string): void {
+    this.dirty.add(key);
+    if (this.flushTimer !== null) return;
+    // Batch writes: flush 3 seconds after the last new thumbnail.
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      this.flushDirty();
+    }, 3000);
+  }
+
+  private flushDirty(): void {
+    if (this.dirty.size === 0) return;
+    const payload: Record<string, string> = {};
+    for (const key of this.dirty) {
+      const v = this.cache.get(key);
+      if (v) payload[key] = v;
+    }
+    this.dirty.clear();
+    fetch("/api/thumbnails", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).catch(() => {
+      /* not critical */
+    });
+  }
+
+  // ── Render helpers ───────────────────────────────────────────────────────────
+
   private renderPrimitive(type: string, colorHex: string): string | null {
     const canvas = document.createElement("canvas");
     canvas.width = SIZE;
     canvas.height = SIZE;
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+    });
     renderer.setSize(SIZE, SIZE);
     renderer.setClearColor(0xd4d0c8);
 
@@ -82,16 +144,28 @@ export class ModelPreviewService {
         case "light-point": {
           obj = new THREE.Mesh(
             new THREE.SphereGeometry(0.45, 24, 16),
-            new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.8, roughness: 0.3 }),
+            new THREE.MeshStandardMaterial({
+              color,
+              emissive: color,
+              emissiveIntensity: 0.8,
+              roughness: 0.3,
+            }),
           );
           break;
         }
         case "light-directional": {
           const g = new THREE.Group();
-          g.add(new THREE.Mesh(
-            new THREE.SphereGeometry(0.4, 24, 16),
-            new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9, roughness: 0.3 }),
-          ));
+          g.add(
+            new THREE.Mesh(
+              new THREE.SphereGeometry(0.4, 24, 16),
+              new THREE.MeshStandardMaterial({
+                color,
+                emissive: color,
+                emissiveIntensity: 0.9,
+                roughness: 0.3,
+              }),
+            ),
+          );
           // simple rays
           for (let i = 0; i < 6; i++) {
             const ray = new THREE.Mesh(
@@ -116,7 +190,10 @@ export class ModelPreviewService {
           }
           const geo = new THREE.BufferGeometry();
           geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-          obj = new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 0.12 }));
+          obj = new THREE.Points(
+            geo,
+            new THREE.PointsMaterial({ color, size: 0.12 }),
+          );
           break;
         }
         default:
@@ -143,7 +220,11 @@ export class ModelPreviewService {
     canvas.width = SIZE;
     canvas.height = SIZE;
 
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+    });
     renderer.setSize(SIZE, SIZE);
     renderer.setClearColor(0xd4d0c8);
 
@@ -156,7 +237,10 @@ export class ModelPreviewService {
     scene.add(sun);
 
     try {
-      const encodedUrl = modelUrl.split("/").map((seg) => encodeURIComponent(seg)).join("/");
+      const encodedUrl = modelUrl
+        .split("/")
+        .map((seg) => encodeURIComponent(seg))
+        .join("/");
       const gltf = await new GLTFLoader().loadAsync(encodedUrl);
       const model = gltf.scene;
       scene.add(model);

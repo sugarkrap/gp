@@ -62,3 +62,5 @@ export class CubeTalkingScript implements GameScript {
     this._prevFacingName = "__reset__";
   }
 }
+
+export default CubeTalkingScript;

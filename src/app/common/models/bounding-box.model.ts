@@ -84,4 +84,22 @@ export interface CollisionFile {
   };
   /** User-defined shapes (boxes and/or capsules). Supersedes `bounds` at runtime. */
   boxes?: BoundingShape[];
+  /** Named camera positions in model-local space, authored in the prop-camera tool. */
+  cameras?: PropCamera[];
+}
+
+/** A named camera mount authored in the prop-camera tool. Position and orientation are model-local. */
+export interface PropCamera {
+  id: string;
+  name: string;
+  /** Model-local position [x, y, z]. */
+  position: [number, number, number];
+  /**
+   * Model-local orientation quaternion [x, y, z, w].
+   * The camera "looks" along its local −Z axis; +Z is the back of the mount.
+   * The FPS controller should align the model so that its front (−Z) matches
+   * this direction when the player occupies this camera.
+   * Defaults to identity [0, 0, 0, 1] when absent (legacy records).
+   */
+  quaternion?: [number, number, number, number];
 }

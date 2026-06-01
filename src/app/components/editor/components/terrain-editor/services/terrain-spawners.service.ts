@@ -70,7 +70,8 @@ export class TerrainSpawnersService {
     );
   }
 
-  tryPickSpawner(mouse: THREE.Vector2, camera: THREE.Camera, raycaster: THREE.Raycaster): string | null {
+  tryPickSpawner(mouse: THREE.Vector2, camera: THREE.Camera | undefined, raycaster: THREE.Raycaster): string | null {
+    if (!camera) return null;
     raycaster.setFromCamera(mouse, camera);
     const pickers = this.placedSpawners.map((s) => s.picker);
     const hits = raycaster.intersectObjects(pickers, false);

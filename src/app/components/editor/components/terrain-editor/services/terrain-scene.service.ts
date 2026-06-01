@@ -3,9 +3,11 @@ import * as THREE from "three";
 import { WebGPURenderer } from "three/webgpu";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
+import { XpcdTransformControls } from "../xpcd-transform-controls";
 import { StyleShaderService } from "../../../../../three/style-shader.service";
 import { StylePipeline } from "../../../../../three/style-pipeline";
 import { WaterService } from "../../../../../three/world/water.service";
+import { FogService } from "../../../../../three/world/fog.service";
 import { WaterMesh } from "../../../../../three/world/water-mesh";
 import { createSky } from "../../../../../three/world/sky-helper";
 
@@ -13,6 +15,7 @@ import { createSky } from "../../../../../three/world/sky-helper";
 export class TerrainSceneService {
   private readonly style = inject(StyleShaderService);
   readonly waterSvc = inject(WaterService);
+  readonly fogSvc = inject(FogService);
 
   canvas!: HTMLCanvasElement;
   scene!: THREE.Scene;
@@ -36,15 +39,13 @@ export class TerrainSceneService {
   propTransform: TransformControls | null = null;
   private propModel: THREE.Group | null = null;
   private propRestore: {
-    parent: THREE.Object3D;
+    parent: THREE.Object3D | null; // null when model was loaded directly (no prior parent)
     position: THREE.Vector3;
     quaternion: THREE.Quaternion;
     scale: THREE.Vector3;
   } | null = null;
 
-  get propActive(): boolean {
-    return this.propScene !== null;
-  }
+  readonly propActive = signal(false);
 
   private resizeObserver!: ResizeObserver;
 
@@ -75,7 +76,7 @@ export class TerrainSceneService {
     this.controls.enableZoom = false;
     this.controls.enabled = false;
 
-    this.transformControls = new TransformControls(this.camera, canvas);
+    this.transformControls = new XpcdTransformControls(this.camera, canvas);
     this.transformControls.setMode("translate");
     this.transformControls.setSize(1.1);
     this.transformControls.setSpace("local");
@@ -83,9 +84,28 @@ export class TerrainSceneService {
     gizmoHelper.visible = false;
     this.scene.add(gizmoHelper);
 
-    this.pipeline = new StylePipeline(this.renderer, this.scene, this.camera, this.style);
+    this.pipeline = new StylePipeline(
+      this.renderer,
+      this.scene,
+      this.camera,
+      this.style,
+    );
 
     const sun = createSky(this.scene);
+
+    const dirLight = new THREE.DirectionalLight(0x9999cc, 0.35);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.top = 40;
+    dirLight.shadow.camera.right = 40;
+    dirLight.shadow.camera.bottom = -40;
+    dirLight.shadow.camera.left = -40;
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 200;
+    dirLight.position.copy(sun.clone().multiplyScalar(100));
+    this.scene.add(dirLight);
+
     this.water = new WaterMesh(600, -0.3, sun);
     this.scene.add(this.water.mesh);
   }
@@ -126,8 +146,10 @@ export class TerrainSceneService {
     scene.add(fill);
 
     // Remember where the model lived so we can restore it exactly on exit.
+    // parent may be null when the model was loaded directly (File > Open Prop)
+    // and hasn't been added to any scene yet.
     this.propRestore = {
-      parent: modelGroup.parent!,
+      parent: modelGroup.parent,
       position: modelGroup.position.clone(),
       quaternion: modelGroup.quaternion.clone(),
       scale: modelGroup.scale.clone(),
@@ -160,15 +182,17 @@ export class TerrainSceneService {
     controls.target.set(0, targetY, 0);
     controls.update();
 
-    const transform = new TransformControls(cam, this.canvas);
+    // Cast to TransformControls (which resolves as `any`) so all TC methods
+    // are accessible without explicit declaration in the subclass.
+    const transform = new XpcdTransformControls(
+      cam,
+      this.canvas,
+    ) as unknown as TransformControls;
     transform.setMode("rotate");
     transform.setSpace("local");
-    transform.addEventListener(
-      "dragging-changed",
-      (e: { value: boolean }) => {
-        controls.enabled = !e.value;
-      },
-    );
+    transform.addEventListener("dragging-changed", (e: { value: boolean }) => {
+      controls.enabled = !e.value;
+    });
     const helper = transform.getHelper();
     helper.visible = false;
     scene.add(helper);
@@ -181,6 +205,7 @@ export class TerrainSceneService {
     this.propCamera = cam;
     this.propControls = controls;
     this.propTransform = transform;
+    this.propActive.set(true);
   }
 
   /** Tear down the prop scene and return the model to the terrain scene. */
@@ -188,10 +213,25 @@ export class TerrainSceneService {
     if (!this.propScene) return;
 
     if (this.propModel && this.propRestore) {
-      this.propRestore.parent.add(this.propModel);
-      this.propModel.position.copy(this.propRestore.position);
-      this.propModel.quaternion.copy(this.propRestore.quaternion);
-      this.propModel.scale.copy(this.propRestore.scale);
+      if (this.propRestore.parent) {
+        // Return the model to its original scene location.
+        this.propRestore.parent.add(this.propModel);
+        this.propModel.position.copy(this.propRestore.position);
+        this.propModel.quaternion.copy(this.propRestore.quaternion);
+        this.propModel.scale.copy(this.propRestore.scale);
+      } else {
+        // Orphaned model (File > Open Prop) — was never part of the terrain scene,
+        // so dispose its GPU resources instead of trying to restore it.
+        this.propModel.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.geometry?.dispose();
+            const mat = mesh.material;
+            if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+            else if (mat) (mat as THREE.Material).dispose();
+          }
+        });
+      }
     }
 
     this.propTransform?.detach();
@@ -204,6 +244,7 @@ export class TerrainSceneService {
     this.propTransform = null;
     this.propModel = null;
     this.propRestore = null;
+    this.propActive.set(false);
 
     // Restore terrain gizmo handling (orbit stays off until nav-mode re-enables it).
     this.transformControls.enabled = true;
@@ -225,6 +266,9 @@ export class TerrainSceneService {
       this.renderer.render(this.propScene, this.propCamera);
       return;
     }
+    this.scene.fog = this.fogSvc.enabled()
+      ? new THREE.Fog(this.fogSvc.color(), 20, 200)
+      : null;
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }

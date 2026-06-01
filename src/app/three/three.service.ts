@@ -2,10 +2,15 @@ import { Injectable, signal, inject, Injector } from "@angular/core";
 import * as THREE from "three";
 import { Subscription } from "rxjs";
 import { MapLoaderService } from "../common/services/map-loader.service";
-import type { GameScript, GameScriptAPI } from "../../api/game-api.types";
+import type {
+  GameScript,
+  GameScriptAPI,
+  PreloadAPI,
+  LoadModelOptions,
+} from "../../api/game-api.types";
 import { UI } from "../../api/game-api.types";
 import { FpsController } from "./controller/fps-controller";
-import { CubeTalkingScript } from "../../gamescripts/cube-talking";
+import type { MountConfig } from "./controller/fps-controller";
 import { GameBridgeService } from "../../api/game-bridge.service";
 import { GameSceneService } from "./game-scene.service";
 import { GameWorldService } from "./game-world.service";
@@ -25,10 +30,18 @@ export class ThreeService {
 
   readonly fps = signal<number | null>(null);
   readonly loadingProgress = signal<number | null>(null);
+  /** True while the player is sitting in a camera mount. */
+  readonly isMounted = signal(false);
 
   private fpsController: FpsController | null = null;
-  private fpsRimLight: THREE.PointLight | null = null;
-  private readonly scripts: GameScript[] = [new CubeTalkingScript()];
+  private readonly scripts: GameScript[] = Object.values(
+    import.meta.glob<{ default: new () => GameScript }>(
+      "../../gamescripts/*.ts",
+      { eager: true },
+    ),
+  )
+    .filter((m) => typeof m.default === "function")
+    .map((m) => new m.default());
   private scriptAPI: GameScriptAPI | null = null;
   private scriptFrameToggle = false;
   private prevFrameTime = performance.now();
@@ -37,10 +50,35 @@ export class ThreeService {
   private rafId = 0;
   private _prevCrouching = false;
   private _inputSub: Subscription | null = null;
+  /**
+   * Optional model whose Y rotation tracks the player heading each frame.
+   * Set via `api.player.set('fps.controller.model', name)`.
+   */
+  private _followModel: THREE.Group | null = null;
+
+  /** Active camera lerp tween (null when inactive). */
+  private _cameraTween: {
+    fromPos: THREE.Vector3;
+    /**
+     * Target position for the lerp.  `null` when tweening a mounted camera:
+     * each frame we lerp toward wherever `_updateMounted` just placed the
+     * camera, so the target naturally tracks a moving model.
+     */
+    toPos: THREE.Vector3 | null;
+    tweenPosition: boolean;
+    tweenRotation: boolean;
+    fromYaw: number;
+    toYaw: number;
+    fromPitch: number;
+    toPitch: number;
+    elapsed: number;
+    duration: number;
+  } | null = null;
 
   private readonly _onDocKeyDown = (e: KeyboardEvent): void => {
     if (!this.scriptAPI || this.fpsController?.frozen) return;
-    for (const s of this.scripts) s.onKeyPressed?.(e.code, this.scriptAPI);
+    for (const s of this.scripts)
+      this._runScript(s, () => s.onKeyPressed?.(e.code, this.scriptAPI!));
   };
 
   async init(canvas: HTMLCanvasElement): Promise<void> {
@@ -49,20 +87,28 @@ export class ThreeService {
     await this.sceneSvc.init(canvas);
 
     this.fpsController = new FpsController(this.sceneSvc.camera, canvas);
-
-    this.fpsRimLight = new THREE.PointLight(0xfff5e0, 0.3, 6, 2);
-    this.sceneSvc.scene.add(this.fpsRimLight);
+    this.fpsController.onEvent = (event) => {
+      if (!this.scriptAPI) return;
+      for (const s of this.scripts)
+        this._runScript(s, () => s.onControllerEvent?.(event, this.scriptAPI!));
+    };
 
     this.loadingProgress.set(0);
     try {
       const map = await this.mapLoader.load("/maps/test.zip", (pct) =>
         this.loadingProgress.set(pct),
       );
+      this.sceneSvc.waterSvc.enabled.set(map.waterEnabled);
+      this.sceneSvc.fogSvc.enabled.set(map.fogEnabled);
+      this.sceneSvc.fogSvc.color.set(map.fogColor);
       this.worldSvc.buildFromTiles(map.tiles);
       await this.entitiesSvc.spawnObjects(map.objects);
       this.entitiesSvc.spawnEntities(map.spawners);
     } catch (err) {
-      console.warn("[ThreeService] Could not load default map, using fallback ground.", err);
+      console.warn(
+        "[ThreeService] Could not load default map, using fallback ground.",
+        err,
+      );
       this.worldSvc.buildFallbackGround();
     } finally {
       this.loadingProgress.set(null);
@@ -71,15 +117,88 @@ export class ThreeService {
     document.addEventListener("keydown", this._onDocKeyDown);
     this._inputSub = this.bridge.gameInput$.subscribe((evt) => {
       if (!this.scriptAPI) return;
-      for (const s of this.scripts) s.onInputEvent?.(evt.action, this.scriptAPI);
+      for (const s of this.scripts)
+        this._runScript(s, () => s.onInputEvent?.(evt.action, this.scriptAPI!));
     });
     this.animate();
 
-    void import("../../api/game-api.service").then(({ GameApiService }) => {
-      const api = this.injector.get(GameApiService);
-      this.scriptAPI = api;
-      api.exposeOnWindow();
-    });
+    void import("../../api/game-api.service").then(
+      async ({ GameApiService }) => {
+        const api = this.injector.get(GameApiService);
+
+        // ── Phase 1: dry-run preload() on every script to collect the manifest ──
+        const manifest: Array<{ name: string; options?: LoadModelOptions }> =
+          [];
+        const animManifest: Array<{ modelName: string; clipName: string }> = [];
+        const seen = new Set<string>();
+        const seenAnim = new Set<string>();
+        const preloadAPI: PreloadAPI = {
+          loadModel: (name, options?) => {
+            const names = Array.isArray(name) ? name : [name];
+            for (const n of names) {
+              if (!seen.has(n)) {
+                seen.add(n);
+                manifest.push({ name: n, options });
+              }
+            }
+          },
+          loadAnimation: (modelName, clipName) => {
+            const clips = Array.isArray(clipName) ? clipName : [clipName];
+            for (const c of clips) {
+              const key = `${modelName}::${c}`;
+              if (!seenAnim.has(key)) {
+                seenAnim.add(key);
+                animManifest.push({ modelName, clipName: c });
+              }
+            }
+          },
+        };
+        for (const s of this.scripts) s.preload?.(preloadAPI);
+
+        // ── Phase 2: load all declared models in parallel, tracking progress ────
+        if (manifest.length > 0) {
+          let done = 0;
+          this.loadingProgress.set(0);
+          await Promise.all(
+            manifest.map(async (entry) => {
+              try {
+                await this.entitiesSvc.spawnByName(entry.name, entry.options);
+              } catch (err) {
+                console.error(`[Preload] Failed to load '${entry.name}':`, err);
+              }
+              this.loadingProgress.set(
+                Math.round((++done / manifest.length) * 100),
+              );
+            }),
+          );
+          this.loadingProgress.set(null);
+        }
+
+        // ── Phase 2.5: load declared animation clips (prop-first, registry fallback) ─
+        if (animManifest.length > 0) {
+          await Promise.all(
+            animManifest.map(async ({ modelName, clipName }) => {
+              try {
+                await this.entitiesSvc.loadAnimationForModel(
+                  modelName,
+                  clipName,
+                );
+              } catch (err) {
+                console.error(
+                  `[Preload] Failed to load animation '${clipName}' for '${modelName}':`,
+                  err,
+                );
+              }
+            }),
+          );
+        }
+
+        // ── Phase 3: API ready → call onLoad on all scripts ─────────────────────
+        this.scriptAPI = api;
+        api.exposeOnWindow();
+        for (const s of this.scripts) this._runScript(s, () => s.onLoad?.(api));
+      },
+    );
   }
 
   getCameraRef(): THREE.PerspectiveCamera {
@@ -94,12 +213,199 @@ export class ThreeService {
     return this.entitiesSvc.entityEntries;
   }
 
+  /** The spawnId of the current follow model, or null when none is set. */
+  get followModelId(): string | null {
+    return (
+      (this._followModel?.userData["spawnId"] as string | undefined) ?? null
+    );
+  }
+
   freezeController(): void {
     this.fpsController?.freeze();
   }
 
   unfreezeController(): void {
     this.fpsController?.unfreeze();
+  }
+
+  disableCrouchCamera(): void {
+    if (this.fpsController) this.fpsController.crouchCameraEnabled = false;
+  }
+
+  enableCrouchCamera(): void {
+    if (this.fpsController) this.fpsController.crouchCameraEnabled = true;
+  }
+
+  /**
+   * Mount the player camera into the named prop-camera on the named model.
+   * Returns true on success, false when the mount path is not found.
+   */
+  mountCamera(modelName: string, cameraName: string, tweenPos = false, tweenRot = false): boolean {
+    const mp = this.entitiesSvc.findMountByPath(modelName, cameraName);
+    if (!mp || !this.fpsController) return false;
+
+    const config: MountConfig = {
+      localPosition: mp.cam.position,
+      localQuaternion: mp.cam.quaternion ?? [0, 0, 0, 1],
+      modelRoot: mp.modelRoot,
+    };
+
+    // When already mounted, preserve the player's current look direction —
+    // only the delta between the two mounts' canonical forwards is applied.
+    const preserveLook = this.fpsController.isMounted;
+
+    if (tweenPos || tweenRot) {
+      const fromPos = this.fpsController.position.clone();
+      const fromYaw = this.fpsController.heading;
+      const fromPitch = (this.fpsController as unknown as { pitch: number }).pitch;
+      this.fpsController.mountOn(config, true); // always preserve look during tween
+      this.isMounted.set(true);
+      const toYaw = this.fpsController.heading; // = fromYaw + delta (may be 0)
+      const toPitch = (this.fpsController as unknown as { pitch: number }).pitch;
+      // For mounted tweens, toPos = null: each frame we lerp toward wherever
+      // _updateMounted places the camera, so a moving model is tracked live.
+      this._cameraTween = {
+        fromPos,
+        toPos: null,
+        tweenPosition: tweenPos,
+        tweenRotation: tweenRot,
+        fromYaw,
+        toYaw,
+        fromPitch,
+        toPitch,
+        elapsed: 0,
+        duration: 0.5,
+      };
+      // Only restore yaw/pitch if we're tweening rotation; otherwise leave
+      // the controller at its new values so mouse-look works immediately.
+      if (tweenRot) {
+        (this.fpsController as unknown as { yaw: number }).yaw = fromYaw;
+        (this.fpsController as unknown as { pitch: number }).pitch = fromPitch;
+      }
+    } else {
+      this.fpsController.mountOn(config, preserveLook);
+      this.isMounted.set(true);
+    }
+    return true;
+  }
+
+  /** Load a model from the asset registry by name into the live scene. */
+  async loadModel(name: string, options?: LoadModelOptions): Promise<void> {
+    await this.entitiesSvc.spawnByName(name, options);
+  }
+
+  /** Play a named animation clip on a spawned model. */
+  playAnimation(
+    modelName: string,
+    clipName: string,
+    transition?: boolean | { duration: number; easing?: string },
+  ): void {
+    this.entitiesSvc.playAnimation(modelName, clipName, transition as never);
+  }
+
+  /** Dismount the player camera and return to free-roaming FPS. */
+  dismountCamera(): void {
+    this.fpsController?.mountOff();
+    this.isMounted.set(false);
+  }
+
+  /**
+   * Teleport the player to a standalone scene camera (placed via Spawn→Camera).
+   * Sets the player's position and look direction to the camera's world transform.
+   * Returns `false` if the camera is not found.
+   */
+  teleportToSceneCamera(name: string, tweenPos = false, tweenRot = false): boolean {
+    const sc = this.entitiesSvc.findSceneCamera(name);
+    if (!sc || !this.fpsController) return false;
+    if (tweenPos || tweenRot) {
+      const fromPos = this.fpsController.position.clone();
+      const fromYaw = this.fpsController.heading;
+      const fromPitch = (this.fpsController as unknown as { pitch: number }).pitch;
+      this.fpsController.mountOff();
+      this.isMounted.set(false);
+      const euler = new THREE.Euler().setFromQuaternion(sc.quaternion, "YXZ");
+      this._cameraTween = {
+        fromPos,
+        toPos: sc.position.clone(),
+        tweenPosition: tweenPos,
+        tweenRotation: tweenRot,
+        fromYaw,
+        toYaw: euler.y,
+        fromPitch,
+        toPitch: euler.x,
+        elapsed: 0,
+        duration: 0.5,
+      };
+      if (tweenRot) {
+        this.fpsController.position.copy(fromPos);
+        (this.fpsController as unknown as { yaw: number }).yaw = fromYaw;
+        (this.fpsController as unknown as { pitch: number }).pitch = fromPitch;
+      }
+    } else {
+      // Dismount if currently mounted
+      this.fpsController.mountOff();
+      this.isMounted.set(false);
+      // Extract yaw and pitch from the scene camera quaternion
+      const euler = new THREE.Euler().setFromQuaternion(sc.quaternion, "YXZ");
+      this.fpsController.teleportTo(sc.position, euler.y, euler.x);
+    }
+    return true;
+  }
+
+  /**
+   * Assign a follow-model by display name. While assigned (and not mounted),
+   * the model's XZ position and Y rotation mirror the player every frame.
+   * Pass `null` to detach.
+   */
+  setFollowModel(name: string | null): void {
+    this._followModel = name
+      ? (this.entitiesSvc.findGroupByName(name) ?? null)
+      : null;
+  }
+
+  debugCollision(): void {
+    const ctrl = this.fpsController;
+    const bounds = this.entitiesSvc.staticBounds;
+    const fmt = (v: number) => +v.toFixed(2);
+    const playerPos = ctrl?.position ?? new THREE.Vector3();
+    const feetY = playerPos.y - (ctrl?.eyeHeight ?? 1.6);
+    const headY = playerPos.y + 0.2;
+    const r = 0.3;
+    console.group("[DebugCollision]");
+    console.log("Player pos:", playerPos.toArray().map(fmt));
+    console.log("Frozen:", ctrl?.frozen, " | Mounted:", ctrl?.isMounted);
+    console.log("Static bounds count:", bounds.length);
+    bounds.forEach((b, i) => {
+      if (b.kind === "obb") {
+        const localPos = new THREE.Vector3();
+        b.worldToLocal(playerPos, localPos);
+        const hx = b.halfExtents.x + r,
+          hz = b.halfExtents.z + r,
+          hy = b.halfExtents.y;
+        const inside =
+          Math.abs(localPos.x) < hx &&
+          Math.abs(localPos.z) < hz &&
+          feetY < b.center.y + hy &&
+          headY > b.center.y - hy;
+        if (inside)
+          console.warn(
+            `  [${i}] OBB OVERLAPS PLAYER center:`,
+            b.center.toArray().map(fmt),
+            "half:",
+            b.halfExtents.toArray().map(fmt),
+          );
+        else
+          console.log(
+            `  [${i}] OBB ok  center:`,
+            b.center.toArray().map(fmt),
+            "half:",
+            b.halfExtents.toArray().map(fmt),
+          );
+      } else {
+        console.log(`  [${i}] capsule  p0:`, b.p0.toArray().map(fmt));
+      }
+    });
+    console.groupEnd();
   }
 
   private animate(): void {
@@ -115,16 +421,37 @@ export class ThreeService {
       this.entitiesSvc.staticBounds,
     );
 
-    if (this.fpsController && this.fpsRimLight) {
-      this.fpsRimLight.position.copy(this.fpsController.position);
+    // Follow-model: keep the assigned model's heading in sync with the player.
+    if (
+      this._followModel &&
+      this.fpsController &&
+      !this.fpsController.isMounted
+    ) {
+      const pos = this.fpsController.position;
+      this._followModel.position.set(
+        pos.x,
+        pos.y - this.fpsController.eyeHeight,
+        pos.z,
+      );
+      this._followModel.rotation.y = this.fpsController.heading;
     }
 
     if (this.fpsController && this.entitiesSvc.entities.length > 0) {
-      const playerPos = this.fpsController.position;
+      // Use bodyPosition so entity push logic operates on the model feet,
+      // not the camera/eye position, when the player is mounted.
+      const playerPos = this.fpsController.bodyPosition;
       for (const e of this.entitiesSvc.entities) {
-        e.update(delta, (x, z) => this.worldSvc.getFloorHeight(x, z), playerPos);
+        e.update(
+          delta,
+          (x, z) => this.worldSvc.getFloorHeight(x, z),
+          playerPos,
+        );
       }
-      this.sceneSvc.camera.position.copy(playerPos);
+      // Only sync camera from player pos in free-FPS mode; mounted mode has
+      // already placed the camera at the head bone in _updateMounted.
+      if (!this.fpsController.isMounted) {
+        this.sceneSvc.camera.position.copy(playerPos);
+      }
     }
 
     this.entitiesSvc.updateAnimations(delta);
@@ -138,7 +465,8 @@ export class ThreeService {
 
     this.scriptFrameToggle = !this.scriptFrameToggle;
     if (this.scriptFrameToggle && this.scriptAPI) {
-      for (const s of this.scripts) s.update(this.scriptAPI);
+      for (const s of this.scripts)
+        this._runScript(s, () => s.update(this.scriptAPI!));
     }
 
     this.frames++;
@@ -148,7 +476,59 @@ export class ThreeService {
       this.lastTime = now;
     }
 
+    // ── Camera lerp tween ───────────────────────────────────────────────────
+    if (this._cameraTween && this.fpsController) {
+      const tw = this._cameraTween;
+      tw.elapsed += delta;
+      const t = Math.min(tw.elapsed / tw.duration, 1);
+      const e = t * t * (3 - 2 * t); // smooth step
+
+      if (tw.tweenPosition) {
+        // For mounted tweens toPos is null: each frame _updateMounted has
+        // already placed camera at the mount world position — lerp toward that.
+        // For teleport tweens toPos is a fixed target.
+        const targetPos = tw.toPos ?? this.sceneSvc.camera.position;
+        const lerpedPos = new THREE.Vector3().lerpVectors(tw.fromPos, targetPos, e);
+        this.sceneSvc.camera.position.copy(lerpedPos);
+        this.fpsController.position.copy(lerpedPos);
+      }
+
+      if (tw.tweenRotation) {
+        // Lock yaw/pitch to the lerped values, overriding mouse look.
+        const lerpedYaw = tw.fromYaw + (tw.toYaw - tw.fromYaw) * e;
+        const lerpedPitch = tw.fromPitch + (tw.toPitch - tw.fromPitch) * e;
+        (this.fpsController as unknown as { yaw: number }).yaw = lerpedYaw;
+        (this.fpsController as unknown as { pitch: number }).pitch = lerpedPitch;
+        this.sceneSvc.camera.rotation.set(lerpedPitch, lerpedYaw, 0, "YXZ");
+      }
+
+      if (t >= 1) this._cameraTween = null;
+    }
+
     this.sceneSvc.render(now);
+  }
+
+  /**
+   * Call a game-script method inside a safety net that catches both synchronous
+   * throws and async Promise rejections, logging a clear error without crashing
+   * the engine's render loop.
+   */
+  private _runScript(
+    script: { constructor: { name: string } },
+    fn: () => void | Promise<void> | undefined,
+  ): void {
+    let result: void | Promise<void> | undefined;
+    try {
+      result = fn();
+    } catch (err) {
+      console.error(`[GameScript:${script.constructor.name}]`, err);
+      return;
+    }
+    if (result instanceof Promise) {
+      result.catch((err) =>
+        console.error(`[GameScript:${script.constructor.name}]`, err),
+      );
+    }
   }
 
   private disposeAll(): void {
@@ -161,10 +541,6 @@ export class ThreeService {
     this._inputSub = null;
     this.fpsController?.dispose();
     this.fpsController = null;
-    if (this.fpsRimLight) {
-      this.sceneSvc.scene?.remove(this.fpsRimLight);
-      this.fpsRimLight = null;
-    }
     this.worldSvc.disposeTerrain();
     this.entitiesSvc.dispose();
     this.scriptAPI = null;

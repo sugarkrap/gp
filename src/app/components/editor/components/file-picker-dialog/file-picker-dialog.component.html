@@ -13,54 +13,84 @@
       <span class="path-label">Where:</span>
       <div class="path-popup">
         <span class="path-icon">🗂</span>
-        <span class="path-text">assets / maps</span>
+        <span class="path-text">{{ mode() === 'load-prop' ? 'assets / models' : 'assets / maps' }}</span>
         <span class="path-arrow">▾</span>
       </div>
     </div>
 
-    <!-- File grid -->
-    <div class="file-grid-wrap">
-      @if (loading()) {
-        <div class="grid-empty">Loading…</div>
-      } @else if (error()) {
-        <div class="grid-empty grid-error">⚠ Could not reach map server</div>
-      } @else if (maps().length === 0) {
-        <div class="grid-empty">No maps saved yet.</div>
-      } @else {
-        <div class="file-grid">
-          @for (m of maps(); track m.name) {
-            <button
-              class="file-tile"
-              [class.selected]="selectedName() === m.name"
-              (click)="selectMap(m.name)"
-              (dblclick)="selectedName.set(m.name); onConfirm()"
-              [title]="m.name + '.zip'"
-            >
-              <span class="file-icon">🗺</span>
-              <span class="file-name">{{ m.name }}</span>
-            </button>
-          }
-        </div>
-      }
-    </div>
+    <!-- File grid — maps -->
+    @if (mode() !== 'load-prop') {
+      <div class="file-grid-wrap">
+        @if (loading()) {
+          <div class="grid-empty">Loading…</div>
+        } @else if (error()) {
+          <div class="grid-empty grid-error">⚠ Could not reach map server</div>
+        } @else if (maps().length === 0) {
+          <div class="grid-empty">No maps saved yet.</div>
+        } @else {
+          <div class="file-grid">
+            @for (m of maps(); track m.name) {
+              <button
+                class="file-tile"
+                [class.selected]="selectedName() === m.name"
+                (click)="selectMap(m.name)"
+                (dblclick)="selectedName.set(m.name); onConfirm()"
+                [title]="m.name + '.zip'"
+              >
+                <span class="file-icon">🗺</span>
+                <span class="file-name">{{ m.name }}</span>
+              </button>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- File grid — props -->
+    @if (mode() === 'load-prop') {
+      <div class="file-grid-wrap">
+        @if (propObjects().length === 0) {
+          <div class="grid-empty">No models in catalog yet.</div>
+        } @else {
+          <div class="model-grid">
+            @for (obj of propObjects(); track obj.id) {
+              <div
+                class="model-thumb"
+                [class.selected]="selectedName() === obj.id"
+                [title]="obj.name"
+                [style.--preview-url]="'url(' + getPreviewUrl(obj) + ')'"
+                (click)="selectProp(obj.id)"
+                (dblclick)="selectProp(obj.id); onConfirm()"
+              >
+                <span class="model-thumb-name">{{ obj.name }}</span>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
 
     <!-- Footer -->
     <div class="dialog-footer">
       <div class="filename-row">
-        <label class="filename-label">{{ mode() === 'load' ? 'Open:' : 'Save As:' }}</label>
+        <label class="filename-label">{{ mode() === 'save' ? 'Save As:' : 'Open:' }}</label>
         <input
           class="filename-input"
           type="text"
-          [(ngModel)]="selectedName"
-          [readonly]="mode() === 'load'"
-          placeholder="{{ mode() === 'load' ? 'Select a file above' : 'untitled' }}"
+          [ngModel]="selectedName()"
+          [readonly]="true"
+          placeholder="Select a file above"
           (keydown.enter)="onConfirm()"
         />
-        <select class="filetype-select" [(ngModel)]="fileType">
-          @for (t of fileTypes; track t) {
-            <option [value]="t">{{ t }}</option>
-          }
-        </select>
+        @if (mode() !== 'load-prop') {
+          <select class="filetype-select" [(ngModel)]="fileType">
+            @for (t of fileTypes; track t) {
+              <option [value]="t">{{ t }}</option>
+            }
+          </select>
+        } @else {
+          <span class="filetype-select filetype-label">.gltf</span>
+        }
       </div>
       <div class="button-row">
         <button class="btn btn-cancel" (click)="cancel.emit()">Cancel</button>

@@ -28,19 +28,37 @@ import { TerrainSaveService } from "./services/terrain-save.service";
 import { StyleShaderService } from "../../../../three/style-shader.service";
 import { DragSpawnService } from "../../../../common/services/drag-spawn.service";
 import { AnimationTimelineComponent } from "../animation-timeline/animation-timeline.component";
+import { PropCamerasComponent } from "../prop-cameras/prop-cameras.component";
 import { PropAnimationService } from "./services/prop-animation.service";
 import { BoundsService } from "./services/bounds.service";
+import { PropCamerasService } from "./services/prop-cameras.service";
 import { SkeletonOverlay } from "./skeleton-overlay";
 import { BoundsOverlay } from "./bounds-overlay";
+import { CameraOverlay } from "./camera-overlay";
 import { BoneMatchDialogComponent } from "../bone-match-dialog/bone-match-dialog.component";
-import { loadFbxClip, autoMatchBones, buildPropAnimationFromFbx, normalizeBone, canonicalBone } from "../../../../three/fbx-anim";
+import {
+  loadFbxClip,
+  autoMatchBones,
+  buildPropAnimationFromFbx,
+  normalizeBone,
+  canonicalBone,
+} from "../../../../three/fbx-anim";
 import type { FbxAnimData } from "../../../../three/fbx-anim";
 import { TerrainGhostService } from "./services/terrain-ghost.service";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { AssetRegistryService } from "../../../../common/services/asset-registry.service";
 
 @Component({
   selector: "app-terrain-editor",
   standalone: true,
-  imports: [LoadingOverlayComponent, PreviewDialogComponent, ContextMenuComponent, AnimationTimelineComponent, BoneMatchDialogComponent],
+  imports: [
+    LoadingOverlayComponent,
+    PreviewDialogComponent,
+    ContextMenuComponent,
+    AnimationTimelineComponent,
+    BoneMatchDialogComponent,
+    PropCamerasComponent,
+  ],
   templateUrl: "./terrain-editor.component.html",
   styleUrl: "./terrain-editor.component.css",
   providers: [
@@ -62,8 +80,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly saveSvc = inject(TerrainSaveService);
   readonly styleSvc = inject(StyleShaderService);
   readonly dragSpawnSvc = inject(DragSpawnService);
+  private readonly assetRegistry = inject(AssetRegistryService);
   readonly propSvc = inject(PropAnimationService);
   readonly boundsSvc = inject(BoundsService);
+  readonly camerasSvc = inject(PropCamerasService);
   readonly ghostSvc = inject(TerrainGhostService);
 
   // inputs from parent
@@ -76,6 +96,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   // file menu outputs
   openNew = output<void>();
   openLoad = output<void>();
+  openLoadProp = output<void>();
   openSave = output<void>();
   openSaveAs = output<void>();
   openSettings = output<void>();
@@ -112,7 +133,6 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     return [16, 32, 64, 128, 256].filter((n) => n <= seg && seg % n === 0);
   });
 
-
   // forwarded signals
   readonly hasChanges = this.sceneSvc.hasChanges;
   readonly placedList = this.objectsSvc.placedList;
@@ -144,7 +164,17 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   // View tabs: scene / prop
   readonly activeViewTab = signal<"scene" | "prop">("scene");
-  readonly hasSelection = computed(() => this.selectedId() !== null || this.selectedSpawnerId() !== null);
+  /** A model loaded directly into the prop scene (no map placement). */
+  private readonly _directPropEntry = signal<{
+    model: THREE.Group;
+    defId: string;
+  } | null>(null);
+  readonly hasSelection = computed(
+    () =>
+      this.selectedId() !== null ||
+      this.selectedSpawnerId() !== null ||
+      this._directPropEntry() !== null,
+  );
   /** Set once the WebGPU scene has finished init (prop-scene effect guards on it). */
   private readonly sceneReady = signal(false);
 
@@ -167,7 +197,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       if (!this.sceneReady()) return;
       const onProp = this.activeViewTab() === "prop";
-      const model = this.selectedPlacedObject()?.modelGroup;
+      const direct = this._directPropEntry();
+      const model = direct?.model ?? this.selectedPlacedObject()?.modelGroup;
       if (onProp && model) this.enterProp(model);
       else this.exitProp();
     });
@@ -202,7 +233,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     // Apply the bone-gizmo mode (selector / Tab cycle) to the prop gizmo.
     effect(() => {
       const mode = this.propSvc.boneGizmoMode();
-      if (this.sceneSvc.propActive && this.propActiveTool() !== "bounding") {
+      if (this.sceneSvc.propActive() && this.propActiveTool() !== "bounding") {
         this.sceneSvc.propTransform?.setMode(mode);
       }
     });
@@ -211,11 +242,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     // by `propActiveTool` and re-runs after `enterProp` flips `propActive`.
     effect(() => {
       const tool = this.propActiveTool();
-      if (!this.sceneSvc.propActive || !this.propModelRef) {
+      if (!this.sceneSvc.propActive() || !this.propModelRef) {
         this.tearDownOverlays();
         return;
       }
       if (tool === "bounding") this.activateBoundsOverlay();
+      else if (tool === "cameras") this.activateCamerasOverlay();
       else this.activateSkeletonOverlay();
     });
 
@@ -238,7 +270,29 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     // Bounding overlay: re-route the gizmo mode signal when the tool is active.
     effect(() => {
       const mode = this.boundsSvc.gizmoMode();
-      if (this.sceneSvc.propActive && this.propActiveTool() === "bounding") {
+      if (this.sceneSvc.propActive() && this.propActiveTool() === "bounding") {
+        this.sceneSvc.propTransform?.setMode(mode);
+      }
+    });
+
+    // Camera overlay: keep markers in sync with service cameras list.
+    effect(() => {
+      const cameras = this.camerasSvc.cameras();
+      this.camerasOverlay?.setMarkers(cameras);
+      this.syncCameraHolderToSelection();
+    });
+
+    // Camera overlay: drive gizmo + highlight from selection.
+    effect(() => {
+      const id = this.camerasSvc.selectedId();
+      this.camerasOverlay?.setSelected(id);
+      this.syncCameraHolderToSelection();
+    });
+
+    // Camera overlay: re-route gizmo mode when tool is active.
+    effect(() => {
+      const mode = this.camerasSvc.gizmoMode();
+      if (this.sceneSvc.propActive() && this.propActiveTool() === "cameras") {
         this.sceneSvc.propTransform?.setMode(mode);
       }
     });
@@ -257,23 +311,33 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private boundsOverlay: BoundsOverlay | null = null;
   /** Empty Object3D the transform gizmo attaches to while editing a box. */
   private boundsHolder: THREE.Object3D | null = null;
+  private camerasOverlay: CameraOverlay | null = null;
+  /** Empty Object3D the gizmo attaches to while editing a camera mount. */
+  private cameraHolder: THREE.Object3D | null = null;
   private propModelRef: THREE.Group | null = null;
   private readonly onPropGizmoDrag = (e: { value: boolean }): void => {
-    // On drag end, write the bone's new pose as a keyframe at the playhead.
     if (e.value) {
       if (this.propActiveTool() === "bounding") {
-        // Hide the overlay mesh while the gizmo owns the transform.
         const sel = this.boundsSvc.selected();
         if (sel) this.boundsOverlay?.setVisible(sel.id, false);
+      } else if (this.propActiveTool() === "cameras") {
+        const sel = this.camerasSvc.selected();
+        if (sel) this.camerasOverlay?.setVisible(sel.id, false);
       }
       return;
     }
     if (this.propActiveTool() === "bounding") {
-      // Bounding tool: commit the holder's pose back to the selected shape
-      // and reveal the overlay mesh again.
       const sel = this.boundsSvc.selected();
       if (sel) this.boundsOverlay?.setVisible(sel.id, true);
       this.commitBoundsHolderToBox();
+      return;
+    }
+    if (this.propActiveTool() === "cameras") {
+      const sel = this.camerasSvc.selected();
+      if (sel) {
+        this.camerasOverlay?.setVisible(sel.id, true);
+        this.commitCameraHolder();
+      }
       return;
     }
     const bone = this.propSvc.selectedBone();
@@ -285,6 +349,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private readonly onPropGizmoChange = (): void => {
     if (this.propActiveTool() === "bounding") {
       this.updateBoundsOverlayFromHolder();
+    } else if (this.propActiveTool() === "cameras") {
+      this.updateCameraMarkerFromHolder();
     }
   };
 
@@ -293,15 +359,28 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.exitProp(); // switch models cleanly if a different one was active
     this.propModelRef = model;
     this.sceneSvc.enterPropScene(model);
-    this.sceneSvc.propTransform?.addEventListener("dragging-changed", this.onPropGizmoDrag);
-    this.sceneSvc.propTransform?.addEventListener("objectChange", this.onPropGizmoChange);
+    this.sceneSvc.propTransform?.addEventListener(
+      "dragging-changed",
+      this.onPropGizmoDrag,
+    );
+    this.sceneSvc.propTransform?.addEventListener(
+      "objectChange",
+      this.onPropGizmoChange,
+    );
     // The tool effect (`propActiveTool`) decides which overlay to mount.
   }
 
   private exitProp(): void {
-    if (!this.propModelRef && !this.sceneSvc.propActive) return;
-    this.sceneSvc.propTransform?.removeEventListener("dragging-changed", this.onPropGizmoDrag);
-    this.sceneSvc.propTransform?.removeEventListener("objectChange", this.onPropGizmoChange);
+    this._directPropEntry.set(null);
+    if (!this.propModelRef && !this.sceneSvc.propActive()) return;
+    this.sceneSvc.propTransform?.removeEventListener(
+      "dragging-changed",
+      this.onPropGizmoDrag,
+    );
+    this.sceneSvc.propTransform?.removeEventListener(
+      "objectChange",
+      this.onPropGizmoChange,
+    );
     this.tearDownOverlays();
     this.propModelRef = null;
     this.propSvc.selectedBone.set(null);
@@ -310,6 +389,31 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.sceneSvc.exitPropScene();
     // Restore terrain orbit state (prop entry forced it off).
     this.sceneSvc.controls.enabled = this.navMode();
+  }
+
+  /**
+   * Load a model directly into the prop editor without placing it on the map.
+   * Called by File > Open Prop.
+   */
+  async openPropByDefId(defId: string): Promise<void> {
+    const def = this.assetRegistry.objects().find((o) => o.id === defId);
+    if (!def?.modelUrl) return;
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(def.modelUrl);
+    const model = gltf.scene as THREE.Group;
+    // Fix materials mis-flagged as transparent by the FBX→glTF pipeline
+    // (without this, textured meshes render with dark Z-fighting artifacts).
+    this.objectsSvc.fixModelMaterials(model);
+    // Enter the prop scene BEFORE setting _directPropEntry.
+    // enterProp() calls exitProp() internally to clean up any previous prop,
+    // and exitProp() unconditionally clears _directPropEntry.  By entering
+    // first (while _directPropEntry is still null) we avoid having the value
+    // we're about to set get cleared immediately.
+    this.enterProp(model);
+    // Now commit the state — effects and hasSelection() will see both signals
+    // in their final state, keeping the Prop tab active.
+    this._directPropEntry.set({ model, defId });
+    this.activeViewTab.set("prop");
   }
 
   // ── Overlay activation ──────────────────────────────────────────────────────
@@ -326,7 +430,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     const radius = Math.max(Math.max(size.x, size.y, size.z) * 0.012, 0.01);
     this.propOverlay = new SkeletonOverlay(bones, radius);
     this.sceneSvc.propScene.add(this.propOverlay.group);
-    this.propTick = () => this.propOverlay?.update(this.sceneSvc.propCamera ?? undefined);
+    this.propTick = () =>
+      this.propOverlay?.update(this.sceneSvc.propCamera ?? undefined);
     this.sceneSvc.propTransform?.setMode(this.propSvc.boneGizmoMode());
   }
 
@@ -335,15 +440,16 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tearDownSkeletonOverlay();
     if (!this.boundsOverlay) {
       this.boundsOverlay = new BoundsOverlay();
-      this.sceneSvc.propScene.add(this.boundsOverlay.group);
+      this.propModelRef.add(this.boundsOverlay.group);
       this.propModelRef.add((this.boundsHolder = new THREE.Object3D()));
       this.boundsHolder.name = "bounds-holder";
       this.boundsHolder.visible = false; // invisible carrier for the gizmo
     }
     // Push the current model's boxes into the overlay; load if first time.
-    const sel = this.selectedPlacedObject();
-    if (sel?.defId && this.boundsSvc.defId() !== sel.defId) {
-      void this.boundsSvc.load(sel.defId);
+    const defId =
+      this._directPropEntry()?.defId ?? this.selectedPlacedObject()?.defId;
+    if (defId && this.boundsSvc.defId() !== defId) {
+      void this.boundsSvc.load(defId);
     } else {
       this.boundsOverlay.setShapes(this.boundsSvc.shapes());
     }
@@ -360,8 +466,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   private tearDownBoundsOverlay(): void {
     const tc = this.sceneSvc.propTransform;
-    if (tc) { tc.detach(); tc.getHelper().visible = false; }
-    if (this.boundsHolder?.parent) this.boundsHolder.parent.remove(this.boundsHolder);
+    if (tc) {
+      tc.detach();
+      tc.getHelper().visible = false;
+    }
+    if (this.boundsHolder?.parent)
+      this.boundsHolder.parent.remove(this.boundsHolder);
     this.boundsHolder = null;
     if (this.boundsOverlay) {
       this.boundsOverlay.dispose();
@@ -369,9 +479,95 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  private activateCamerasOverlay(): void {
+    if (!this.propModelRef || !this.sceneSvc.propScene) return;
+    this.tearDownSkeletonOverlay();
+    this.tearDownBoundsOverlay();
+    if (!this.camerasOverlay) {
+      this.camerasOverlay = new CameraOverlay();
+      this.propModelRef.add(this.camerasOverlay.group);
+      this.cameraHolder = new THREE.Object3D();
+      this.cameraHolder.name = "camera-holder";
+      this.cameraHolder.visible = false;
+      this.propModelRef.add(this.cameraHolder);
+    }
+    const defId2 =
+      this._directPropEntry()?.defId ?? this.selectedPlacedObject()?.defId;
+    if (defId2 && this.camerasSvc.defId() !== defId2) {
+      void this.camerasSvc.load(defId2);
+    } else {
+      this.camerasOverlay.setMarkers(this.camerasSvc.cameras());
+    }
+    this.sceneSvc.propTransform?.setMode(this.camerasSvc.gizmoMode());
+    this.syncCameraHolderToSelection();
+  }
+
+  private tearDownCamerasOverlay(): void {
+    const tc = this.sceneSvc.propTransform;
+    if (tc) {
+      tc.detach();
+      tc.getHelper().visible = false;
+    }
+    if (this.cameraHolder?.parent)
+      this.cameraHolder.parent.remove(this.cameraHolder);
+    this.cameraHolder = null;
+    if (this.camerasOverlay) {
+      this.camerasOverlay.dispose();
+      this.camerasOverlay = null;
+    }
+  }
+
+  private syncCameraHolderToSelection(): void {
+    if (!this.camerasOverlay || !this.cameraHolder) return;
+    const sel = this.camerasSvc.selected();
+    const tc = this.sceneSvc.propTransform;
+    if (!sel || !tc) {
+      tc?.detach();
+      if (tc) tc.getHelper().visible = false;
+      return;
+    }
+    this.cameraHolder.position.set(
+      sel.position[0],
+      sel.position[1],
+      sel.position[2],
+    );
+    if (sel.quaternion) {
+      this.cameraHolder.quaternion.set(
+        sel.quaternion[0],
+        sel.quaternion[1],
+        sel.quaternion[2],
+        sel.quaternion[3],
+      );
+    } else {
+      this.cameraHolder.quaternion.identity();
+    }
+    this.cameraHolder.scale.setScalar(1);
+    tc.attach(this.cameraHolder);
+    tc.getHelper().visible = true;
+  }
+
+  private commitCameraHolder(): void {
+    const sel = this.camerasSvc.selected();
+    const holder = this.cameraHolder;
+    if (!sel || !holder) return;
+    this.camerasSvc.setFromObject(sel.id, holder);
+  }
+
+  private updateCameraMarkerFromHolder(): void {
+    const sel = this.camerasSvc.selected();
+    const holder = this.cameraHolder;
+    if (!sel || !holder || !this.camerasOverlay) return;
+    const mesh = this.camerasOverlay["meshes"].get(sel.id);
+    if (mesh) {
+      mesh.position.copy(holder.position);
+      mesh.quaternion.copy(holder.quaternion);
+    }
+  }
+
   private tearDownOverlays(): void {
     this.tearDownSkeletonOverlay();
     this.tearDownBoundsOverlay();
+    this.tearDownCamerasOverlay();
   }
 
   /** Position/orient the holder at the selected shape; attach the gizmo to it. */
@@ -386,7 +582,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     }
     this.boundsHolder.position.set(sel.center[0], sel.center[1], sel.center[2]);
     this.boundsHolder.quaternion.set(
-      sel.quaternion[0], sel.quaternion[1], sel.quaternion[2], sel.quaternion[3],
+      sel.quaternion[0],
+      sel.quaternion[1],
+      sel.quaternion[2],
+      sel.quaternion[3],
     );
     if (sel.type === "capsule") {
       // Capsule scale semantics: x = radius, y = half-height, z = radius (mirrors x).
@@ -421,31 +620,40 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     const holder = this.boundsHolder;
     if (!sel || !holder || !this.boundsOverlay) return;
 
-    const center: [number, number, number] = [holder.position.x, holder.position.y, holder.position.z];
+    const center: [number, number, number] = [
+      holder.position.x,
+      holder.position.y,
+      holder.position.z,
+    ];
     const quaternion: [number, number, number, number] = [
-      holder.quaternion.x, holder.quaternion.y, holder.quaternion.z, holder.quaternion.w,
+      holder.quaternion.x,
+      holder.quaternion.y,
+      holder.quaternion.z,
+      holder.quaternion.w,
     ];
 
     if (sel.type === "capsule") {
-      const shape: import("../../../../common/models/bounding-box.model").BoundingCapsuleData = {
-        ...sel,
-        center,
-        quaternion,
-        radius: Math.max(0.01, Math.abs(holder.scale.x)),
-        height: Math.max(0.01, Math.abs(holder.scale.y)) * 2,
-      };
+      const shape: import("../../../../common/models/bounding-box.model").BoundingCapsuleData =
+        {
+          ...sel,
+          center,
+          quaternion,
+          radius: Math.max(0.01, Math.abs(holder.scale.x)),
+          height: Math.max(0.01, Math.abs(holder.scale.y)) * 2,
+        };
       this.boundsOverlay.updateShapeMesh(sel.id, shape);
     } else {
-      const shape: import("../../../../common/models/bounding-box.model").BoundingBoxData = {
-        ...sel,
-        center,
-        quaternion,
-        halfExtents: [
-          Math.max(0.01, Math.abs(holder.scale.x)),
-          Math.max(0.01, Math.abs(holder.scale.y)),
-          Math.max(0.01, Math.abs(holder.scale.z)),
-        ],
-      };
+      const shape: import("../../../../common/models/bounding-box.model").BoundingBoxData =
+        {
+          ...sel,
+          center,
+          quaternion,
+          halfExtents: [
+            Math.max(0.01, Math.abs(holder.scale.x)),
+            Math.max(0.01, Math.abs(holder.scale.y)),
+            Math.max(0.01, Math.abs(holder.scale.z)),
+          ],
+        };
       this.boundsOverlay.updateShapeMesh(sel.id, shape);
     }
   }
@@ -456,7 +664,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly boneMatchClipBones = signal<string[]>([]);
   readonly boneMatchInitial = signal<Record<string, string>>({});
   readonly boneMatchClipName = signal("");
-  private pendingFbx: { data: FbxAnimData; defId: string; model: THREE.Group } | null = null;
+  private pendingFbx: {
+    data: FbxAnimData;
+    defId: string;
+    model: THREE.Group;
+  } | null = null;
 
   /** Drop an FBX (Maximo etc.) on a rigged model in the Prop tab → import its clip. */
   private async importFbxAnimation(file: File): Promise<void> {
@@ -466,14 +678,22 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.requestPropTool.emit("animate");
 
     const data = await loadFbxClip(file);
-    if (!data) { this.showSaveStatus("No animation in FBX"); return; }
+    if (!data) {
+      this.showSaveStatus("No animation in FBX");
+      return;
+    }
 
-    const rigBones = this.propSvc.collectBones(sel.modelGroup).map((b) => b.name);
+    const rigBones = this.propSvc
+      .collectBones(sel.modelGroup)
+      .map((b) => b.name);
     this.pendingFbx = { data, defId: sel.defId, model: sel.modelGroup };
 
     // 1) A remembered mapping for this model wins outright.
     const remembered = this.loadBoneMap(sel.defId);
-    if (remembered) { this.finishFbxImport(remembered); return; }
+    if (remembered) {
+      this.finishFbxImport(remembered);
+      return;
+    }
 
     // 2) Auto-match (exact names + canonical humanoid mapping across conventions).
     const auto = autoMatchBones(rigBones, data.boneNames);
@@ -481,7 +701,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     const rigNorm = new Set(rigBones.map(normalizeBone));
     const sameRig =
       auto.size > 0 &&
-      data.boneNames.every((b) => rigNorm.has(normalizeBone(b)) || canonicalBone(b) === null);
+      data.boneNames.every(
+        (b) => rigNorm.has(normalizeBone(b)) || canonicalBone(b) === null,
+      );
     if (sameRig) {
       void this.finishFbxImport(Object.fromEntries(auto));
       return;
@@ -506,7 +728,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.pendingFbx = null;
   }
 
-  private async finishFbxImport(rigToFbx: Record<string, string>): Promise<void> {
+  private async finishFbxImport(
+    rigToFbx: Record<string, string>,
+  ): Promise<void> {
     const ctx = this.pendingFbx;
     this.pendingFbx = null;
     if (!ctx) return;
@@ -538,17 +762,26 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     try {
       const raw = localStorage.getItem(this.boneMapKey(defId));
       return raw ? (JSON.parse(raw) as Record<string, string>) : null;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   }
   private saveBoneMap(defId: string, map: Record<string, string>): void {
-    try { localStorage.setItem(this.boneMapKey(defId), JSON.stringify(map)); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(this.boneMapKey(defId), JSON.stringify(map));
+    } catch {
+      /* ignore */
+    }
   }
 
   /** Prop scene: hover-highlight the joint or bounding box under the cursor. */
   private onPropMouseMove(e: MouseEvent): void {
     if (!this.sceneSvc.propCamera) return;
     this.sceneSvc.setMouse(e);
-    this.sceneSvc.raycaster.setFromCamera(this.sceneSvc.mouse, this.sceneSvc.propCamera);
+    this.sceneSvc.raycaster.setFromCamera(
+      this.sceneSvc.mouse,
+      this.sceneSvc.propCamera,
+    );
 
     if (this.propActiveTool() === "bounding") {
       const id = this.boundsOverlay?.pick(this.sceneSvc.raycaster) ?? null;
@@ -567,13 +800,22 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (e.button !== 0) return;
     if (!this.sceneSvc.propCamera) return;
     this.sceneSvc.setMouse(e);
-    this.sceneSvc.raycaster.setFromCamera(this.sceneSvc.mouse, this.sceneSvc.propCamera);
+    this.sceneSvc.raycaster.setFromCamera(
+      this.sceneSvc.mouse,
+      this.sceneSvc.propCamera,
+    );
 
     if (this.propActiveTool() === "bounding") {
       // If the user clicked on the gizmo handle, don't treat it as a deselect.
+      // Only check when the helper is visible — Three.js intersectObject recurses
+      // into children regardless of the parent's visible flag, so invisible gizmo
+      // children would falsely eat the click otherwise.
       const gizmoHelper = this.sceneSvc.propTransform?.getHelper();
-      if (gizmoHelper) {
-        const gizmoHits = this.sceneSvc.raycaster.intersectObject(gizmoHelper, true);
+      if (gizmoHelper?.visible) {
+        const gizmoHits = this.sceneSvc.raycaster.intersectObject(
+          gizmoHelper,
+          true,
+        );
         if (gizmoHits.length > 0) return;
       }
       const id = this.boundsOverlay?.pick(this.sceneSvc.raycaster) ?? null;
@@ -618,7 +860,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
           const selSpawner = this.spawnersSvc.selectedSpawnerId();
           if (selObj) this.objectsSvc.updateGizmoAttachment(selObj, null);
           else if (selSpawner) {
-            const sp = this.spawnersSvc.placedSpawners.find((s) => s.id === selSpawner);
+            const sp = this.spawnersSvc.placedSpawners.find(
+              (s) => s.id === selSpawner,
+            );
             if (sp) {
               this.sceneSvc.transformControls.attach(sp.marker);
               this.sceneSvc.transformControls.getHelper().visible = true;
@@ -647,7 +891,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
               this.objectsSvc.refreshPlacedList();
               this.spawnersSvc.refreshSpawnerList();
               this.sceneSvc.hasChanges.set(true);
-              this.tilesSvc.pushSnapshot();  // gizmo move/rotate/scale
+              this.tilesSvc.pushSnapshot(); // gizmo move/rotate/scale
             }
           },
         );
@@ -668,9 +912,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
           this.spawnersSvc.selectedSpawnerId.set(null);
         };
 
-        this.sceneSvc.watchResize(
-          this.canvasRef.nativeElement.parentElement!,
-        );
+        this.sceneSvc.watchResize(this.canvasRef.nativeElement.parentElement!);
         this.objectsSvc.spawnDefaultLight();
         this.sceneReady.set(true);
         this.animate();
@@ -737,7 +979,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   newTerrain(): boolean {
-    if (this.hasChanges() && !window.confirm("Discard unsaved changes and start a new map?")) {
+    if (
+      this.hasChanges() &&
+      !window.confirm("Discard unsaved changes and start a new map?")
+    ) {
       return false;
     }
     this.objectsSvc.disposeAllPlaced();
@@ -775,10 +1020,15 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       return;
     }
     const obj = this.objectsSvc.pickPlacedAt(e);
-    if (obj) { this.hoverLabel.set(obj.name); return; }
+    if (obj) {
+      this.hoverLabel.set(obj.name);
+      return;
+    }
     this.sceneSvc.setMouse(e);
     const spId = this.spawnersSvc.tryPickSpawner(
-      this.sceneSvc.mouse, this.sceneSvc.camera, this.sceneSvc.raycaster,
+      this.sceneSvc.mouse,
+      this.sceneSvc.camera,
+      this.sceneSvc.raycaster,
     );
     if (spId) {
       const sp = this.spawnersSvc.placedSpawners.find((s) => s.id === spId);
@@ -790,11 +1040,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   private updateArrowTooltip(e: MouseEvent): void {
     const worldPos = this.tilesSvc.updateArrowHover(e);
-    if (!worldPos) { this.arrowTipVisible.set(false); return; }
+    if (!worldPos) {
+      this.arrowTipVisible.set(false);
+      return;
+    }
     const canvas = this.canvasRef.nativeElement;
     const ndc = worldPos.clone().project(this.sceneSvc.camera);
-    const x = (ndc.x + 1) / 2 * canvas.offsetWidth;
-    const y = (1 - ndc.y) / 2 * canvas.offsetHeight;
+    const x = ((ndc.x + 1) / 2) * canvas.offsetWidth;
+    const y = ((1 - ndc.y) / 2) * canvas.offsetHeight;
     this.arrowTipX.set(x);
     this.arrowTipY.set(y);
     this.arrowTipVisible.set(true);
@@ -807,7 +1060,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       return;
     }
     const hit = this.objectsSvc.raycastTerrain(e);
-    if (!hit) { this.tilesSvc.hideBrushRing(); return; }
+    if (!hit) {
+      this.tilesSvc.hideBrushRing();
+      return;
+    }
     this.tilesSvc.showBrushRing(hit);
   }
 
@@ -954,6 +1210,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tilesSvc.pushSnapshot();
   }
 
+  updateSelectedShadowType(type: "simple" | "teardrop"): void {
+    this.objectsSvc.updateSelectedShadowType(type);
+    this.tilesSvc.pushSnapshot();
+  }
+
   updateSelectedShadowColor(hex: string): void {
     this.objectsSvc.updateSelectedShadowColor(hex);
     this.tilesSvc.pushSnapshot();
@@ -1013,7 +1274,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   selectSpawner(id: string | null): void {
     this.spawnersSvc.selectSpawner(id);
-    const spawner = id ? this.spawnersSvc.placedSpawners.find((s) => s.id === id) : null;
+    const spawner = id
+      ? this.spawnersSvc.placedSpawners.find((s) => s.id === id)
+      : null;
     if (spawner) this.sceneSvc.transformControls.attach(spawner.marker);
     else this.sceneSvc.transformControls.detach();
     this.sceneSvc.transformControls.getHelper().visible = !!spawner;
@@ -1022,7 +1285,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   addSpawner(): void {
     this.spawnersSvc.addSpawner();
     const id = this.spawnersSvc.selectedSpawnerId();
-    const spawner = id ? this.spawnersSvc.placedSpawners.find((s) => s.id === id) : null;
+    const spawner = id
+      ? this.spawnersSvc.placedSpawners.find((s) => s.id === id)
+      : null;
     if (spawner) {
       this.sceneSvc.transformControls.attach(spawner.marker);
       this.sceneSvc.transformControls.getHelper().visible = true;
@@ -1083,7 +1348,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   showSaveStatus(message: string, durationMs = 2500): void {
     if (this.saveStatusTimer) clearTimeout(this.saveStatusTimer);
     this.saveStatus.set(message);
-    this.saveStatusTimer = setTimeout(() => this.saveStatus.set(null), durationMs);
+    this.saveStatusTimer = setTimeout(
+      () => this.saveStatus.set(null),
+      durationMs,
+    );
   }
 
   saveScene(): void {
@@ -1097,7 +1365,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   // ─── Mouse ───────────────────────────────────────────────────────────────────
 
   onMouseDown(e: MouseEvent): void {
-    if (this.sceneSvc.propActive) {
+    if (this.sceneSvc.propActive()) {
       this.onPropMouseDown(e);
       return;
     }
@@ -1126,7 +1394,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     }
     if (this.navMode() || e.button !== 0) return;
     if (this.objectsSvc.gizmoDragging()) return;
-    if (this.activeTool() !== "preview" && this.tilesSvc.tryPickArrow(e)) return;
+    if (this.activeTool() !== "preview" && this.tilesSvc.tryPickArrow(e))
+      return;
 
     const tool = this.activeTool();
     if (tool === "select") {
@@ -1139,9 +1408,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
       this.sceneSvc.setMouse(e);
       const picked = this.spawnersSvc.tryPickSpawner(
-        this.sceneSvc.mouse, this.sceneSvc.camera, this.sceneSvc.raycaster,
+        this.sceneSvc.mouse,
+        this.sceneSvc.camera,
+        this.sceneSvc.raycaster,
       );
-      if (picked) { this.selectSpawner(picked); return; }
+      if (picked) {
+        this.selectSpawner(picked);
+        return;
+      }
       // Nothing under cursor — clear selection unless adding to selection.
       if (!additive) {
         this.selectObject(null);
@@ -1155,8 +1429,13 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       if (point) {
         const objId = this.selectedObjectId();
         if (objId) {
-          const def = this.objectsSvc.registry.objects().find((o: GameObject) => o.id === objId);
-          if (def) { this.objectsSvc.doSpawn(def, point); this.tilesSvc.pushSnapshot(); }
+          const def = this.objectsSvc.registry
+            .objects()
+            .find((o: GameObject) => o.id === objId);
+          if (def) {
+            this.objectsSvc.doSpawn(def, point);
+            this.tilesSvc.pushSnapshot();
+          }
         }
       }
     } else if (tool === "spawner") {
@@ -1174,7 +1453,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       if (point) {
         this.spawnersSvc.doSpawnSpawner(point);
         const id = this.spawnersSvc.selectedSpawnerId();
-        const spawner = id ? this.spawnersSvc.placedSpawners.find((s) => s.id === id) : null;
+        const spawner = id
+          ? this.spawnersSvc.placedSpawners.find((s) => s.id === id)
+          : null;
         if (spawner) {
           this.sceneSvc.transformControls.attach(spawner.marker);
           this.sceneSvc.transformControls.getHelper().visible = true;
@@ -1192,7 +1473,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   onMouseMove(e: MouseEvent): void {
-    if (this.sceneSvc.propActive) {
+    if (this.sceneSvc.propActive()) {
       this.onPropMouseMove(e);
       return;
     }
@@ -1236,7 +1517,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   onMouseUp(e?: MouseEvent): void {
-    if (this.sceneSvc.propActive) return;
+    if (this.sceneSvc.propActive()) return;
     if (e?.button === 2) {
       this.isRightDragging = false;
       return;
@@ -1250,13 +1531,18 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this._ghostShownForId = null;
       document.body.style.cursor = "";
       this.dragSpawnSvc.endDrag();
-      if (point) { this.objectsSvc.doSpawn(dragged, point); this.tilesSvc.pushSnapshot(); }
+      if (point) {
+        this.objectsSvc.doSpawn(dragged, point);
+        this.tilesSvc.pushSnapshot();
+      }
       return;
     }
 
     if (this.isPainting) {
       const tool = this.activeTool();
-      if (tool === "sculpt" || tool === "paint") this.tilesSvc.pushSnapshot();
+      if (tool === "sculpt" || tool === "paint") {
+        this.tilesSvc.pushSnapshot();
+      }
       this.sceneSvc.hasChanges.set(true);
     }
     this.isPainting = false;
@@ -1298,14 +1584,20 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
     const supportedExts = [".blend", ".fbx", ".obj", ".glb", ".gltf"];
     const modelFiles = Array.from(files).filter((f) =>
-      supportedExts.includes(f.name.slice(f.name.lastIndexOf(".")).toLowerCase()),
+      supportedExts.includes(
+        f.name.slice(f.name.lastIndexOf(".")).toLowerCase(),
+      ),
     );
     if (modelFiles.length === 0) return;
 
     const first = modelFiles[0];
     const isFbx = first.name.toLowerCase().endsWith(".fbx");
     // On the Prop tab, dropping an FBX onto a rigged model imports its animation.
-    if (isFbx && this.activeViewTab() === "prop" && this.selectedPlacedObject()?.modelGroup) {
+    if (
+      isFbx &&
+      this.activeViewTab() === "prop" &&
+      this.selectedPlacedObject()?.modelGroup
+    ) {
       void this.importFbxAnimation(first);
       return;
     }
@@ -1334,15 +1626,29 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     }
     // Scene tool shortcuts (V/S/O/P/E) — disabled in the Prop tab, while typing
     // in inputs, or while flying the camera (right-drag / nav mode → WASD).
-    if (this.activeViewTab() !== "prop" &&
-        !e.ctrlKey && !e.altKey && !e.metaKey &&
-        !this.isRightDragging && !this.navMode() &&
-        !(e.target instanceof HTMLInputElement) &&
-        !(e.target instanceof HTMLTextAreaElement) &&
-        !(e.target instanceof HTMLSelectElement)) {
-      const toolMap: Record<string, EditorTool> = { v: "select", s: "sculpt", p: "paint", o: "spawn", e: "spawner" };
+    if (
+      this.activeViewTab() !== "prop" &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !e.metaKey &&
+      !this.isRightDragging &&
+      !this.navMode() &&
+      !(e.target instanceof HTMLInputElement) &&
+      !(e.target instanceof HTMLTextAreaElement) &&
+      !(e.target instanceof HTMLSelectElement)
+    ) {
+      const toolMap: Record<string, EditorTool> = {
+        v: "select",
+        s: "sculpt",
+        p: "paint",
+        o: "spawn",
+        e: "spawner",
+      };
       const tool = toolMap[e.key.toLowerCase()];
-      if (tool) { e.preventDefault(); this.toolChangeRequest.emit(tool); }
+      if (tool) {
+        e.preventDefault();
+        this.toolChangeRequest.emit(tool);
+      }
     }
 
     // Ctrl+P → LOD Preview dialog.
@@ -1353,24 +1659,43 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
     if (e.key === "Tab") {
       e.preventDefault();
-      if (this.sceneSvc.propActive) {
+      if (this.sceneSvc.propActive()) {
         if (this.propActiveTool() === "bounding") {
           // In the bounding tool, Tab cycles the shape gizmo mode.
           const cur = this.boundsSvc.gizmoMode();
-          const next = this.gizmoModes[(this.gizmoModes.indexOf(cur) + 1) % this.gizmoModes.length];
+          const next =
+            this.gizmoModes[
+              (this.gizmoModes.indexOf(cur) + 1) % this.gizmoModes.length
+            ];
           this.boundsSvc.gizmoMode.set(next);
+        } else if (this.propActiveTool() === "cameras") {
+          // In the cameras tool, Tab cycles only translate / rotate (no scale).
+          const camModes: GizmoMode[] = ["translate", "rotate"];
+          const cur = this.camerasSvc.gizmoMode();
+          const next = camModes[(camModes.indexOf(cur) + 1) % camModes.length];
+          this.camerasSvc.gizmoMode.set(next);
         } else {
           // In the prop scene, Tab cycles the bone gizmo mode.
           const cur = this.propSvc.boneGizmoMode();
-          const next = this.gizmoModes[(this.gizmoModes.indexOf(cur) + 1) % this.gizmoModes.length];
+          const next =
+            this.gizmoModes[
+              (this.gizmoModes.indexOf(cur) + 1) % this.gizmoModes.length
+            ];
           this.propSvc.boneGizmoMode.set(next);
         }
-      } else if (this.activeTool() === "sculpt" && this.objectsSvc.selectedIds().size === 0 && !this.spawnersSvc.selectedSpawnerId()) {
+      } else if (
+        this.activeTool() === "sculpt" &&
+        this.objectsSvc.selectedIds().size === 0 &&
+        !this.spawnersSvc.selectedSpawnerId()
+      ) {
         const modes: BrushMode[] = ["raise", "lower", "smooth"];
         const current = this.tilesSvc.brushMode();
         const next = modes[(modes.indexOf(current) + 1) % modes.length];
         this.setBrushMode(next);
-      } else if (this.objectsSvc.selectedIds().size > 0 || this.spawnersSvc.selectedSpawnerId()) {
+      } else if (
+        this.objectsSvc.selectedIds().size > 0 ||
+        this.spawnersSvc.selectedSpawnerId()
+      ) {
         const current = this.objectsSvc.gizmoMode();
         const modes: GizmoMode[] = this.spawnersSvc.selectedSpawnerId()
           ? ["translate", "rotate"]
@@ -1426,10 +1751,13 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
     // Prop scene owns the canvas: drive its orbit camera, still tick mixers so
     // animation previews play, then render the isolated scene.
-    if (this.sceneSvc.propActive) {
+    if (this.sceneSvc.propActive()) {
       this.sceneSvc.propControls?.update();
       const tNow = performance.now();
-      const tDelta = Math.min((tNow - (this._lastAnimTime ?? tNow)) / 1000, 0.1);
+      const tDelta = Math.min(
+        (tNow - (this._lastAnimTime ?? tNow)) / 1000,
+        0.1,
+      );
       this._lastAnimTime = tNow;
       this.objectsSvc.updateAnimations(tDelta);
       this.propTick?.();

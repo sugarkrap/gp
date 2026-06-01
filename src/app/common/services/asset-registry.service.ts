@@ -8,7 +8,7 @@ export class AssetRegistryService {
   // Editor-generated color-only textures. File-based textures are appended async from the API.
   readonly textures = signal<GameTexture[]>([
     { id: "tex-grass", name: "Grass", color: "#4caf50" },
-    { id: "tex-dirt",  name: "Dirt",  color: "#795548", editorGenerated: true },
+    { id: "tex-dirt", name: "Dirt", color: "#795548", editorGenerated: true },
     { id: "tex-stone", name: "Stone", color: "#9e9e9e", editorGenerated: true },
   ]);
 
@@ -59,11 +59,23 @@ export class AssetRegistryService {
       subcategory: "directional",
       defaultColor: "#fff4d6",
     },
+    {
+      id: "obj-scene-camera",
+      name: "Scene Camera",
+      type: "camera",
+      kind: "camera",
+      category: "camera",
+      subcategory: "scene",
+      defaultColor: "#44ccff",
+    },
   ]);
 
   private static readonly CUSTOM_COLORS_KEY = "editor.customColors";
 
   constructor() {
+    this.animationsReady = new Promise<void>((resolve) => {
+      this._resolveAnimationsReady = resolve;
+    });
     this.loadCustomColors();
     this.loadFileTextures();
     this.loadModelObjects();
@@ -86,13 +98,19 @@ export class AssetRegistryService {
 
   private persistCustomColors(): void {
     const custom = this.textures().filter((t) => t.editorGenerated && t.custom);
-    localStorage.setItem(AssetRegistryService.CUSTOM_COLORS_KEY, JSON.stringify(custom));
+    localStorage.setItem(
+      AssetRegistryService.CUSTOM_COLORS_KEY,
+      JSON.stringify(custom),
+    );
   }
 
   /** Register a new user-defined paint color (color-only texture). */
   addCustomColor(name: string, color: string): void {
     const id = "tex-custom-" + Date.now().toString(36);
-    this.textures.update((list) => [...list, { id, name, color, editorGenerated: true, custom: true }]);
+    this.textures.update((list) => [
+      ...list,
+      { id, name, color, editorGenerated: true, custom: true },
+    ]);
     this.persistCustomColors();
   }
 
@@ -111,7 +129,9 @@ export class AssetRegistryService {
         const fresh = data.filter((t) => !existingIds.has(t.id));
         if (fresh.length) this.textures.update((list) => [...list, ...fresh]);
       })
-      .catch((err) => console.warn("[AssetRegistry] Could not load file textures:", err));
+      .catch((err) =>
+        console.warn("[AssetRegistry] Could not load file textures:", err),
+      );
   }
 
   /** Run sync-textures on the server then reload the catalog into the signal. */
@@ -132,21 +152,29 @@ export class AssetRegistryService {
     fetch("/api/objects")
       .then((r) => r.json())
       .then((data: { objects: Partial<GameObject>[] }) => {
-        const models: GameObject[] = data.objects.map((o) => ({
-          type: "model",
-          kind: "mesh",
-          category: "static",
-          defaultColor: "#ffffff",
-          ...o,
-        } as GameObject));
+        const models: GameObject[] = data.objects.map(
+          (o) =>
+            ({
+              type: "model",
+              kind: "mesh",
+              category: "static",
+              defaultColor: "#ffffff",
+              ...o,
+            }) as GameObject,
+        );
         this.objects.update((list) => [...list, ...models]);
       })
-      .catch((err) => console.warn("[AssetRegistry] Could not load model objects:", err));
+      .catch((err) =>
+        console.warn("[AssetRegistry] Could not load model objects:", err),
+      );
   }
 
   // ── Animations ──────────────────────────────────────────────────────────────
 
   readonly animations = signal<AnimationEntry[]>([]);
+  /** Resolves once the animations registry has been fetched (success or failure). */
+  readonly animationsReady: Promise<void>;
+  private _resolveAnimationsReady!: () => void;
 
   private loadAnimations(): void {
     fetch("/api/animations")
@@ -154,7 +182,10 @@ export class AssetRegistryService {
       .then((data: { animations: AnimationEntry[] }) => {
         this.animations.set(data.animations ?? []);
       })
-      .catch((err) => console.warn("[AssetRegistry] Could not load animations:", err));
+      .catch((err) =>
+        console.warn("[AssetRegistry] Could not load animations:", err),
+      )
+      .finally(() => this._resolveAnimationsReady());
   }
 
   addTexture(texture: GameTexture): void {

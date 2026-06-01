@@ -38,6 +38,7 @@ export interface ParsedMapObject {
   shadowOpacity?: number;
   shadowDistance?: number;
   shadowBaked?: boolean;
+  shadowType?: "simple" | "teardrop" | "shadow-mapping";
   shadowBlur?: number;
   shadowAutoDirection?: boolean;
   shadowLightId?: string | null;
@@ -76,6 +77,8 @@ export interface ParsedMap {
   tileSize: number;
   sourceSegments: number;
   waterEnabled: boolean;
+  fogEnabled: boolean;
+  fogColor: string;
   tiles: ParsedMapTile[];
   objects: ParsedMapObject[];
   spawners: ParsedMapSpawner[];
