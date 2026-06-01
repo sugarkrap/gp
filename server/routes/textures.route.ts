@@ -2,11 +2,9 @@ import { Router } from "express";
 import type { Request, Response } from "express";
 import { promises as fs } from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import { ASSETS_DIR } from "../assets-dir.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const TEXTURES_FILE = path.resolve(__dirname, "../../assets/textures.json");
-const ASSETS_DIR = path.resolve(__dirname, "../../assets");
+const TEXTURES_FILE = path.resolve(ASSETS_DIR, "textures.json");
 
 export const texturesRouter = Router();
 

@@ -8,6 +8,7 @@ import { StyleShaderService } from "../../../../../three/style-shader.service";
 import { StylePipeline } from "../../../../../three/style-pipeline";
 import { WaterService } from "../../../../../three/world/water.service";
 import { FogService } from "../../../../../three/world/fog.service";
+import { CloudService } from "../../../../../three/world/cloud.service";
 import { WaterMesh } from "../../../../../three/world/water-mesh";
 import { createSky } from "../../../../../three/world/sky-helper";
 
@@ -16,6 +17,7 @@ export class TerrainSceneService {
   private readonly style = inject(StyleShaderService);
   readonly waterSvc = inject(WaterService);
   readonly fogSvc = inject(FogService);
+  readonly cloudSvc = inject(CloudService);
 
   canvas!: HTMLCanvasElement;
   scene!: THREE.Scene;
@@ -26,7 +28,10 @@ export class TerrainSceneService {
   pipeline: StylePipeline | null = null;
   water: WaterMesh | null = null;
   raycaster = new THREE.Raycaster();
+
   mouse = new THREE.Vector2();
+
+  private readonly _onResize = this.onResize.bind(this);
 
   readonly hasChanges = signal(false);
 
@@ -91,7 +96,7 @@ export class TerrainSceneService {
       this.style,
     );
 
-    const sun = createSky(this.scene);
+    const sun = createSky(this.scene, this.cloudSvc);
 
     const dirLight = new THREE.DirectionalLight(0x9999cc, 0.35);
     dirLight.castShadow = true;
@@ -108,22 +113,26 @@ export class TerrainSceneService {
 
     this.water = new WaterMesh(600, -0.3, sun);
     this.scene.add(this.water.mesh);
+
+    window.addEventListener("resize", this._onResize);
   }
 
   watchResize(container: Element): void {
-    this.resizeObserver = new ResizeObserver(() => {
-      const canvas = this.canvas;
-      const aspect = canvas.offsetWidth / canvas.offsetHeight;
-      this.camera.aspect = aspect;
-      this.camera.updateProjectionMatrix();
-      if (this.propCamera) {
-        this.propCamera.aspect = aspect;
-        this.propCamera.updateProjectionMatrix();
-      }
-      this.renderer.setSize(canvas.offsetWidth, canvas.offsetHeight);
-      this.pipeline?.setSize(canvas.offsetWidth, canvas.offsetHeight);
-    });
+    this.resizeObserver = new ResizeObserver(() => this.onResize());
     this.resizeObserver.observe(container);
+  }
+
+  private onResize(): void {
+    const canvas = this.canvas;
+    const aspect = canvas.offsetWidth / canvas.offsetHeight;
+    this.camera.aspect = aspect;
+    this.camera.updateProjectionMatrix();
+    if (this.propCamera) {
+      this.propCamera.aspect = aspect;
+      this.propCamera.updateProjectionMatrix();
+    }
+    this.renderer.setSize(canvas.offsetWidth, canvas.offsetHeight);
+    this.pipeline?.setSize(canvas.offsetWidth, canvas.offsetHeight);
   }
 
   /**
@@ -266,14 +275,27 @@ export class TerrainSceneService {
       this.renderer.render(this.propScene, this.propCamera);
       return;
     }
-    this.scene.fog = this.fogSvc.enabled()
-      ? new THREE.Fog(this.fogSvc.color(), 20, 200)
-      : null;
+    if (this.fogSvc.enabled()) {
+      this.fogSvc.uColor.value.set(this.fogSvc.color());
+      this.fogSvc.uFar.value = this.fogSvc.distance();
+      this.fogSvc.uNear.value = Math.max(this.fogSvc.distance() / 5, 1);
+      this.scene.fogNode = this.fogSvc.node;
+      this.scene.fog = null;
+    } else {
+      this.scene.fogNode = null;
+      this.scene.fog = null;
+    }
+
+    this.cloudSvc.uEnabled.value = this.cloudSvc.enabled() ? 1 : 0;
+    this.cloudSvc.uCoverage.value = this.cloudSvc.coverage();
+    this.cloudSvc.uDensity.value = this.cloudSvc.density();
+    this.cloudSvc.uSpeed.value = this.cloudSvc.speed();
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }
 
   dispose(): void {
+    window.removeEventListener("resize", this._onResize);
     this.resizeObserver?.disconnect();
     this.exitPropScene();
     this.transformControls?.detach();

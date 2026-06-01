@@ -52,7 +52,7 @@ export class ThreeService {
   private _inputSub: Subscription | null = null;
   /**
    * Optional model whose Y rotation tracks the player heading each frame.
-   * Set via `api.player.set('fps.controller.model', name)`.
+   * Set via `game.set('fps.controller.model', name)`.
    */
   private _followModel: THREE.Group | null = null;
 
@@ -73,6 +73,12 @@ export class ThreeService {
     toPitch: number;
     elapsed: number;
     duration: number;
+    /** Model the tween follows (mounted tweens only) — used to re-base
+     *  `fromPos` by the model's movement so a walking model doesn't leave the
+     *  lerp origin behind. Null for fixed-target (teleport) tweens. */
+    modelRoot: THREE.Object3D | null;
+    /** World position of `modelRoot` when the tween began. */
+    modelStartPos: THREE.Vector3 | null;
   } | null = null;
 
   private readonly _onDocKeyDown = (e: KeyboardEvent): void => {
@@ -101,6 +107,11 @@ export class ThreeService {
       this.sceneSvc.waterSvc.enabled.set(map.waterEnabled);
       this.sceneSvc.fogSvc.enabled.set(map.fogEnabled);
       this.sceneSvc.fogSvc.color.set(map.fogColor);
+      this.sceneSvc.fogSvc.distance.set(map.fogDistance);
+      this.sceneSvc.cloudSvc.enabled.set(map.cloudsEnabled);
+      this.sceneSvc.cloudSvc.coverage.set(map.cloudCoverage);
+      this.sceneSvc.cloudSvc.density.set(map.cloudDensity);
+      this.sceneSvc.cloudSvc.speed.set(map.cloudSpeed);
       this.worldSvc.buildFromTiles(map.tiles);
       await this.entitiesSvc.spawnObjects(map.objects);
       this.entitiesSvc.spawnEntities(map.spawners);
@@ -236,6 +247,11 @@ export class ThreeService {
     if (this.fpsController) this.fpsController.crouchCameraEnabled = true;
   }
 
+  /** Minimum ms between crouch-state changes (0 = no cooldown). */
+  setCrouchCooldown(ms: number): void {
+    if (this.fpsController) this.fpsController.crouchCooldown = Math.max(0, ms);
+  }
+
   /**
    * Mount the player camera into the named prop-camera on the named model.
    * Returns true on success, false when the mount path is not found.
@@ -275,6 +291,8 @@ export class ThreeService {
         toPitch,
         elapsed: 0,
         duration: 0.5,
+        modelRoot: config.modelRoot,
+        modelStartPos: config.modelRoot.getWorldPosition(new THREE.Vector3()),
       };
       // Only restore yaw/pitch if we're tweening rotation; otherwise leave
       // the controller at its new values so mouse-look works immediately.
@@ -335,6 +353,8 @@ export class ThreeService {
         toPitch: euler.x,
         elapsed: 0,
         duration: 0.5,
+        modelRoot: null,
+        modelStartPos: null,
       };
       if (tweenRot) {
         this.fpsController.position.copy(fromPos);
@@ -488,7 +508,17 @@ export class ThreeService {
         // already placed camera at the mount world position — lerp toward that.
         // For teleport tweens toPos is a fixed target.
         const targetPos = tw.toPos ?? this.sceneSvc.camera.position;
-        const lerpedPos = new THREE.Vector3().lerpVectors(tw.fromPos, targetPos, e);
+        // Re-base the start point by how far the model has moved since the
+        // tween began, so a walking model doesn't leave the lerp origin behind
+        // (which previously dragged the camera back/down into the body).
+        const fromPos = tw.fromPos.clone();
+        if (tw.toPos === null && tw.modelRoot && tw.modelStartPos) {
+          const drift = tw.modelRoot
+            .getWorldPosition(new THREE.Vector3())
+            .sub(tw.modelStartPos);
+          fromPos.add(drift);
+        }
+        const lerpedPos = new THREE.Vector3().lerpVectors(fromPos, targetPos, e);
         this.sceneSvc.camera.position.copy(lerpedPos);
         this.fpsController.position.copy(lerpedPos);
       }

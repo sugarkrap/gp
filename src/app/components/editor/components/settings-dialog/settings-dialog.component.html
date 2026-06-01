@@ -67,6 +67,62 @@
               (input)="fogSvc.color.set($any($event.target).value)"
             />
           </div>
+          <div class="setting-row">
+            <app-value-slider
+              label="Fog Distance"
+              [value]="fogSvc.distance()"
+              [min]="10"
+              [max]="1000"
+              [step]="5"
+              [decimals]="0"
+              (valueChange)="fogSvc.distance.set($event)"
+            />
+          </div>
+        }
+
+        <div class="setting-row">
+          <label class="setting-label" for="cloud-check">Clouds</label>
+          <input
+            type="checkbox"
+            id="cloud-check"
+            [checked]="cloudSvc.enabled()"
+            (change)="cloudSvc.enabled.set($any($event.target).checked)"
+          />
+        </div>
+        @if (cloudSvc.enabled()) {
+          <div class="setting-row">
+            <app-value-slider
+              label="Coverage"
+              [value]="cloudSvc.coverage()"
+              [min]="0"
+              [max]="1"
+              [step]="0.05"
+              [decimals]="2"
+              (valueChange)="cloudSvc.coverage.set($event)"
+            />
+          </div>
+          <div class="setting-row">
+            <app-value-slider
+              label="Density"
+              [value]="cloudSvc.density()"
+              [min]="0"
+              [max]="1"
+              [step]="0.05"
+              [decimals]="2"
+              (valueChange)="cloudSvc.density.set($event)"
+            />
+          </div>
+          <div class="setting-row">
+            <app-value-slider
+              label="Speed"
+              [value]="cloudSvc.speed()"
+              [min]="0"
+              [max]="0.0002"
+              [step]="0.00001"
+              [decimals]="5"
+              (valueChange)="cloudSvc.speed.set($event)"
+            />
+          </div>
         }
       }
 

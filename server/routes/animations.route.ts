@@ -2,10 +2,9 @@ import { Router } from "express";
 import type { Request, Response } from "express";
 import { promises as fs } from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import { ASSETS_DIR } from "../assets-dir.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ANIMATIONS_FILE = path.resolve(__dirname, "../../assets/animations.json");
+const ANIMATIONS_FILE = path.resolve(ASSETS_DIR, "animations.json");
 
 export const animationsRouter = Router();
 

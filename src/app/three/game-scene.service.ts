@@ -5,6 +5,7 @@ import { StylePipeline } from "./style-pipeline";
 import { StyleShaderService } from "./style-shader.service";
 import { WaterService } from "./world/water.service";
 import { FogService } from "./world/fog.service";
+import { CloudService } from "./world/cloud.service";
 import { WaterMesh } from "./world/water-mesh";
 import { createSky } from "./world/sky-helper";
 
@@ -13,6 +14,7 @@ export class GameSceneService {
   private readonly style = inject(StyleShaderService);
   readonly waterSvc = inject(WaterService);
   readonly fogSvc = inject(FogService);
+  readonly cloudSvc = inject(CloudService);
 
   scene!: THREE.Scene;
   camera!: THREE.PerspectiveCamera;
@@ -74,7 +76,7 @@ export class GameSceneService {
     dirLight.shadow.camera.far = 200;
     this.scene.add(dirLight);
 
-    this.sun = createSky(this.scene);
+    this.sun = createSky(this.scene, this.cloudSvc);
     dirLight.position.copy(this.sun.clone().multiplyScalar(100));
 
     this.water = new WaterMesh(400, -0.05, this.sun);
@@ -95,9 +97,21 @@ export class GameSceneService {
       this.water.mesh.visible = this.waterSvc.enabled();
       this.water.update(now / 1000);
     }
-    this.scene.fog = this.fogSvc.enabled()
-      ? new THREE.Fog(this.fogSvc.color(), 20, 200)
-      : null;
+    if (this.fogSvc.enabled()) {
+      this.fogSvc.uColor.value.set(this.fogSvc.color());
+      this.fogSvc.uFar.value = this.fogSvc.distance();
+      this.fogSvc.uNear.value = Math.max(this.fogSvc.distance() / 5, 1);
+      this.scene.fogNode = this.fogSvc.node;
+      this.scene.fog = null;
+    } else {
+      this.scene.fogNode = null;
+      this.scene.fog = null;
+    }
+
+    this.cloudSvc.uEnabled.value = this.cloudSvc.enabled() ? 1 : 0;
+    this.cloudSvc.uCoverage.value = this.cloudSvc.coverage();
+    this.cloudSvc.uDensity.value = this.cloudSvc.density();
+    this.cloudSvc.uSpeed.value = this.cloudSvc.speed();
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }

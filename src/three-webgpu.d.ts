@@ -64,9 +64,37 @@ declare module "three/tsl" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export function floor(v: any): any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function fract(v: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function sin(v: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function cos(v: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function clamp(v: any, min: any, max: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function pow(a: any, b: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function exp(v: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function add(a: any, b: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function sub(a: any, b: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function mul(a: any, b: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function length(v: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export function uniform(value: any): any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export function Fn(fn: (...args: any[]) => any): (...args: any[]) => any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function Loop(count: any, fn: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function If(condition: any, thenFn: any, elseFn?: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function texture(tex: any, uv?: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function uv(index?: number): any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const positionLocal: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -74,5 +102,13 @@ declare module "three/tsl" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const normalWorld: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export const cameraPosition: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const time: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function fog(color: any, factor: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function distance(a: any, b: any): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  export function smoothstep(edge0: any, edge1: any, x: any): any;
 }

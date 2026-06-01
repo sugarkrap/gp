@@ -4,23 +4,27 @@ import multer from "multer";
 import { spawn, spawnSync } from "child_process";
 import path from "path";
 import fs from "fs";
-import { fileURLToPath } from "url";
 import { analyzeCollisionBounds, saveCollisionMetadata } from "../../tools/collision-bounds.js";
 import { NodeIO } from "@gltf-transform/core";
 import { KHRDracoMeshCompression } from "@gltf-transform/extensions";
 import { weld, dedup, quantize } from "@gltf-transform/functions";
 import draco3d from "draco3dgltf";
+import { ASSETS_DIR } from "../assets-dir.js";
+import { moduleDir } from "../module-dir.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __dirname = moduleDir(import.meta.url);
+// ROOT stays project-relative: the import/convert pipeline below shells out to
+// the `tools/` scripts and writes to `uploads/`, which only exist in the dev
+// project tree. These editor endpoints are not used by the packaged game.
 const ROOT = path.resolve(__dirname, "../..");
-const MODELS_DIR = path.resolve(ROOT, "assets/models");
-const OBJECTS_FILE = path.resolve(ROOT, "assets/objects.json");
+const MODELS_DIR = path.resolve(ASSETS_DIR, "models");
+const OBJECTS_FILE = path.resolve(ASSETS_DIR, "objects.json");
 const TOOLS_DIR = path.resolve(ROOT, "tools");
 const BLENDER_EXPORT_SCRIPT = path.join(TOOLS_DIR, "export_blend_to_gltf.py");
 const BLENDER_IMPORT_EXPORT_SCRIPT = path.join(TOOLS_DIR, "import_and_export_gltf.py");
 const BLENDER_PREVIEW_SCRIPT = path.join(TOOLS_DIR, "render_preview.py");
 const BLENDER_EXPORT_MIXAMO_FBX_SCRIPT = path.join(TOOLS_DIR, "export_mixamo_fbx.py");
-const PROP_ANIM_DIR = path.resolve(ROOT, "assets/prop-animations");
+const PROP_ANIM_DIR = path.resolve(ASSETS_DIR, "prop-animations");
 const FBX2GLTF_BIN = path.join(TOOLS_DIR, "bin", process.platform === "win32" ? "FBX2glTF.exe" : "FBX2glTF");
 
 export const toolsRouter = Router();

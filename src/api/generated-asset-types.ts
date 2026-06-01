@@ -6,7 +6,7 @@
 
 /**
  * Every model name registered in `assets/objects.json`.
- * Used to constrain `api.animate()`, `api.loadModel()`, and `api.player.set()`.
+ * Used to constrain `game.animate()`, `game.loadModel()`, and `game.set()`.
  */
 export type ModelName =
   | "Barrel"
@@ -211,7 +211,7 @@ export type RegistryClip =
  */
 export interface PropAnimationClipMap {
   "Character 01": "Clip 1" | "Clip 2" | "Clip 3";
-  "Rose FBX": "Android Rest" | "Clip 28" | "Cover to stand" | "Cover to stand 2" | "Failling to roll" | "Falling idle" | "Idle" | "Idle 2" | "Idle 2 (2)" | "Idle 3" | "Idle 4" | "Jumping up" | "Rose Idle" | "Rose Walking" | "Running" | "Shut down" | "Sit down for idle" | "Sitting clapping" | "Sitting down" | "Snatch ledge" | "Sneaky crouch" | "Sneaky idle" | "Sneaky walk" | "Stop Walking With Rifle" | "Talking on the Phone" | "Thankful" | "Walking (Adventure)" | "Walking backward" | "mixamo.com";
+  "Rose FBX": "Android Crouch Rest" | "Android Rest" | "Clip 28" | "Cover to stand" | "Cover to stand 2" | "Failling to roll" | "Falling idle" | "Idle" | "Idle 2" | "Idle 2 (2)" | "Idle 3" | "Idle 4" | "Jumping up" | "Rose Idle" | "Rose Walking" | "Running" | "Shut down" | "Sit down for idle" | "Sitting clapping" | "Sitting down" | "Snatch ledge" | "Sneaky crouch" | "Sneaky idle external" | "Sneaky walk" | "Stop Walking With Rifle" | "Talking on the Phone" | "Thankful" | "Walking (Adventure)" | "Walking backward" | "mixamo.com";
 }
 
 // ── Combined per-model clip type ─────────────────────────────────────────────
@@ -240,6 +240,6 @@ export type AnimationClipsFor<M extends ModelName> =
  * string (bone names are not statically enumerated).
  *
  * @example
- * api.player.set("camera", "Rose FBX/head");
+ * game.set("camera", "Rose FBX/head");
  */
 export type CameraPath = `${ModelName}/${string}`;

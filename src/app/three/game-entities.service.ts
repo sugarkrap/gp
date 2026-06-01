@@ -175,7 +175,7 @@ export class GameEntitiesService {
                 root.userData["gltfScene"] = gltf.scene;
                 // Cache an AABB for cheap ray-box intersection in getFacingObject.
                 root.userData["bbox"] = new THREE.Box3().setFromObject(root);
-                // Cache clips so scripts can play them by name via api.animate().
+                // Cache clips so scripts can play them by name via game.animate().
                 if (gltf.animations?.length) {
                   root.userData["clips"] =
                     gltf.animations as THREE.AnimationClip[];
@@ -264,7 +264,7 @@ export class GameEntitiesService {
                         this._staticBounds.push(shape);
                       }
                     }
-                    // Always register camera mounts (needed for api.player.set('camera', ...)).
+                    // Always register camera mounts (needed for game.set('camera', ...)).
                     if (data?.cameras?.length) {
                       for (const cam of data.cameras) {
                         this._mountPoints.push({
@@ -514,7 +514,7 @@ export class GameEntitiesService {
 
   /**
    * Find a specific mount by model display name and camera name.
-   * Used by `api.player.set('camera', 'ModelName/CameraName')`.
+   * Used by `game.set('camera', 'ModelName/CameraName')`.
    */
   findMountByPath(modelName: string, cameraName: string): MountPoint | null {
     const entry = this._spawnEntries.find((e) => e.name === modelName);
@@ -528,7 +528,7 @@ export class GameEntitiesService {
 
   /**
    * Find a standalone scene camera by name.
-   * Used by `api.player.set('camera', 'camera1')` (no model prefix).
+   * Used by `game.set('camera', 'camera1')` (no model prefix).
    */
   findSceneCamera(name: string): SceneCamera | null {
     return this._sceneCameras.find((c) => c.name === name) ?? null;
@@ -536,7 +536,7 @@ export class GameEntitiesService {
 
   /**
    * Find the THREE.Group of a spawned object by display name.
-   * Used by `api.player.set('fps.controller.model', 'ModelName')`.
+   * Used by `game.set('fps.controller.model', 'ModelName')`.
    */
   findGroupByName(name: string): THREE.Group | null {
     return this._spawnEntries.find((e) => e.name === name)?.group ?? null;
@@ -592,26 +592,70 @@ export class GameEntitiesService {
           ? transition
           : null;
 
+    // Cancel any in-flight crossfade so it stops driving weights — otherwise
+    // its closure keeps tweening its own actions and, when it finishes, snaps
+    // the model back to its (now stale) target, overriding this new call.
+    const inflight = group.userData["animTween"] as
+      | { cancelled: boolean }
+      | undefined;
+    if (inflight) inflight.cancelled = true;
+    group.userData["animTween"] = undefined;
+
+    // Track every action that may still carry weight, so a new crossfade can
+    // fade them ALL out from wherever they currently are (mid-tween included).
+    let live = group.userData["liveActions"] as
+      | Set<THREE.AnimationAction>
+      | undefined;
+    if (!live) {
+      live = new Set<THREE.AnimationAction>();
+      group.userData["liveActions"] = live;
+    }
+
     if (opts && prevAction && prevAction !== newAction) {
-      // Easing-driven weight crossfade via RAF.
-      newAction.reset().setEffectiveWeight(0).setEffectiveTimeScale(1).play();
+      // Make sure the target is playing, but keep its current weight if it was
+      // already mid-fade so we tween from the real pose, not a hard reset.
+      if (!newAction.isRunning()) {
+        newAction.reset().setEffectiveWeight(0).setEffectiveTimeScale(1).play();
+      }
+      live.add(newAction);
+
+      // Snapshot starting weights from the CURRENT pose (respects the tween we
+      // just interrupted): every other live action fades to 0, target to 1.
+      const fadingOut = [...live]
+        .filter((a) => a !== newAction)
+        .map((a) => ({ action: a, from: a.getEffectiveWeight() }));
+      const newFrom = newAction.getEffectiveWeight();
+
+      const token = { cancelled: false };
+      group.userData["animTween"] = token;
       const startTime = performance.now();
       const { duration, easing } = opts;
       const tick = (): void => {
+        if (token.cancelled) return;
         const t = Math.min((performance.now() - startTime) / duration, 1);
         const w = ease(easing, t);
-        prevAction.setEffectiveWeight(1 - w);
-        newAction.setEffectiveWeight(w);
-        if (t < 1) requestAnimationFrame(tick);
-        else {
-          prevAction.stop();
+        newAction.setEffectiveWeight(newFrom + (1 - newFrom) * w);
+        for (const { action, from } of fadingOut) {
+          action.setEffectiveWeight(from * (1 - w));
+        }
+        if (t < 1) {
+          requestAnimationFrame(tick);
+        } else {
+          for (const { action } of fadingOut) {
+            action.stop();
+            live!.delete(action);
+          }
           newAction.setEffectiveWeight(1);
+          group.userData["animTween"] = undefined;
         }
       };
       requestAnimationFrame(tick);
     } else {
+      // Instant switch (no transition, or same/first action).
       mixer.stopAllAction();
-      newAction.reset().play();
+      live.clear();
+      newAction.reset().setEffectiveWeight(1).play();
+      live.add(newAction);
     }
 
     group.userData["currentAction"] = newAction;
@@ -619,7 +663,7 @@ export class GameEntitiesService {
 
   /**
    * Load a model from the asset registry by display name and spawn it into
-   * the scene. Used by the preload pipeline and `api.loadModel()`.
+   * the scene. Used by the preload pipeline and `game.loadModel()`.
    * Throws if the name is not found in the registry.
    */
   /**

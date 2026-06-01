@@ -72,6 +72,11 @@ export class MapLoaderService {
       waterEnabled?: boolean;
       fogEnabled?: boolean;
       fogColor?: string;
+      fogDistance?: number;
+      cloudsEnabled?: boolean;
+      cloudCoverage?: number;
+      cloudDensity?: number;
+      cloudSpeed?: number;
       lodLevels: number[];
       tiles: Array<{
         col: number;
@@ -217,6 +222,11 @@ export class MapLoaderService {
       waterEnabled: mapJson.waterEnabled ?? true,
       fogEnabled: mapJson.fogEnabled ?? false,
       fogColor: mapJson.fogColor ?? '#b0c8e0',
+      fogDistance: mapJson.fogDistance ?? 200,
+      cloudsEnabled: mapJson.cloudsEnabled ?? false,
+      cloudCoverage: mapJson.cloudCoverage ?? 0.4,
+      cloudDensity: mapJson.cloudDensity ?? 0.4,
+      cloudSpeed: mapJson.cloudSpeed ?? 0.0001,
       tiles,
       objects,
       spawners,

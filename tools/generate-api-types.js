@@ -3,7 +3,7 @@
  * tools/generate-api-types.js
  *
  * Scans asset catalogs and generates src/api/generated-asset-types.ts so that
- * api.animate(), api.loadModel(), api.loadAnimation(), and api.player.set()
+ * game.animate(), game.loadModel(), game.loadAnimation(), and game.set()
  * all have IntelliSense-level completions for real asset names.
  *
  * Sources:
@@ -82,7 +82,7 @@ const lines = [
   '',
   '/**',
   ' * Every model name registered in `assets/objects.json`.',
-  ' * Used to constrain `api.animate()`, `api.loadModel()`, and `api.player.set()`.',
+  ' * Used to constrain `game.animate()`, `game.loadModel()`, and `game.set()`.',
   ' */',
   'export type ModelName =',
   union(modelNames) + ';',
@@ -135,7 +135,7 @@ const lines = [
   ' * string (bone names are not statically enumerated).',
   ' *',
   ' * @example',
-  ' * api.player.set("camera", "Rose FBX/head");',
+  ' * game.set("camera", "Rose FBX/head");',
   ' */',
   'export type CameraPath = `${ModelName}/${string}`;',
   '',

@@ -2,10 +2,9 @@ import { Router } from "express";
 import type { Request, Response } from "express";
 import { promises as fs } from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import { ASSETS_DIR } from "../assets-dir.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const MAPS_DIR = path.resolve(__dirname, "../../assets/maps");
+const MAPS_DIR = path.resolve(ASSETS_DIR, "maps");
 
 export const mapsRouter = Router();
 

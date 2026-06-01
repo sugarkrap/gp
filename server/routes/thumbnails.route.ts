@@ -3,10 +3,9 @@ import type { Request, Response } from "express";
 import express from "express";
 import { promises as fs } from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import { ASSETS_DIR } from "../assets-dir.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const THUMBNAILS_FILE = path.resolve(__dirname, "../../assets/thumbnails.json");
+const THUMBNAILS_FILE = path.resolve(ASSETS_DIR, "thumbnails.json");
 
 export const thumbnailsRouter = Router();
 

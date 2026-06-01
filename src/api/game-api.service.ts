@@ -12,6 +12,8 @@ import type {
   LoadModelOptions,
   TweenOptions,
   EasingType,
+  SettingsTree,
+  SettingValue,
 } from "./game-api.types";
 
 /**
@@ -23,7 +25,11 @@ export class GameApiService {
   private readonly three = inject(ThreeService);
   private readonly bridge = inject(GameBridgeService);
 
-  /** Player avatar / camera control API. */
+  /**
+   * Player avatar / camera control API.
+   * Thin alias over `game.set(...)`, kept for back-compat — both accept the
+   * same positional and (nested) object forms.
+   */
   readonly player: PlayerAPI = {
     set: (
       keyOrProps: keyof PlayerProps | Partial<PlayerProps>,
@@ -31,28 +37,9 @@ export class GameApiService {
       rawOptions?: { tween?: CameraTweenOptions | boolean } | boolean,
     ): void => {
       if (typeof keyOrProps === "string") {
-        // Normalise the third argument into tweenPos / tweenRot booleans.
-        let tweenPos = false;
-        let tweenRot = false;
-        if (rawOptions === true) {
-          tweenPos = tweenRot = true;
-        } else if (rawOptions && typeof rawOptions === "object") {
-          const t = rawOptions.tween;
-          if (t === true) {
-            tweenPos = tweenRot = true;
-          } else if (t && typeof t === "object") {
-            tweenPos = t.position ?? false;
-            tweenRot = t.rotation ?? false;
-          }
-        }
-        this._applyPlayerProp(keyOrProps, value ?? null, tweenPos, tweenRot);
+        this.set(keyOrProps, value ?? null, rawOptions);
       } else {
-        for (const [k, v] of Object.entries(keyOrProps) as [
-          keyof PlayerProps,
-          string | null,
-        ][]) {
-          this._applyPlayerProp(k, v ?? null, false, false);
-        }
+        this.set(keyOrProps as SettingsTree);
       }
     },
   } as PlayerAPI;
@@ -143,6 +130,37 @@ export class GameApiService {
     this.three.unfreezeController();
   }
 
+  /**
+   * Set one or more runtime settings: player model, active camera, or a
+   * controller tunable.
+   *
+   * Positional form takes a full dotted key; the object form accepts full
+   * dotted keys OR nested groups whose keys compose with '.'.
+   *
+   * @example
+   * game.set('fps.controller.crouch.cooldown', 500);
+   * game.set('camera', 'Rose FBX/head', { tween: { position: true } });
+   * game.set({
+   *   'fps.controller': { model: 'Rose FBX', 'crouch.cooldown': 500 },
+   *   camera: 'Rose FBX/head',
+   * });
+   */
+  set(
+    keyOrSettings: string | SettingsTree,
+    value?: SettingValue,
+    rawOptions?: { tween?: CameraTweenOptions | boolean } | boolean,
+  ): void {
+    if (typeof keyOrSettings === "string") {
+      const { tweenPos, tweenRot } = this._resolveTween(rawOptions);
+      this._applySetting(keyOrSettings, value ?? null, tweenPos, tweenRot);
+      return;
+    }
+    // Object form: flatten nested groups into dotted keys, then apply each.
+    for (const [key, val] of flattenSettings(keyOrSettings)) {
+      this._applySetting(key, val, false, false);
+    }
+  }
+
   disableCrouchCamera(): void {
     this.three.disableCrouchCamera();
   }
@@ -194,13 +212,18 @@ export class GameApiService {
     });
   }
 
-  /** Expose the full API on window.gameAPI for dev-console debugging. */
+  /** Expose the full API on window.game for dev-console debugging. */
   exposeOnWindow(): void {
-    (window as unknown as Record<string, unknown>)["gameAPI"] = {
+    (window as unknown as Record<string, unknown>)["game"] = {
       getObjectByID: (id: string) => this.getObjectByID(id),
       getObjectByName: (name: string) => this.getObjectByName(name),
       getFacingObject: (distance?: number) => this.getFacingObject(distance),
       output: (event: UI, payload: unknown) => this.output(event, payload),
+      set: (
+        keyOrSettings: string | SettingsTree,
+        value?: SettingValue,
+        options?: { tween?: CameraTweenOptions | boolean } | boolean,
+      ) => this.set(keyOrSettings, value, options),
       player: this.player,
       wait: (ms: number) => this.wait(ms),
       loadModel: (name: string, options?: LoadModelOptions) =>
@@ -222,51 +245,88 @@ export class GameApiService {
 
   // ── helpers ──────────────────────────────────────────────────────────────
 
-  /** Apply a single `PlayerProps` key/value pair. Throws on any bad key or reference. */
-  private _applyPlayerProp(
+  /** Route a single flattened setting key/value pair. Throws on bad key/value/reference. */
+  private _applySetting(
     key: string,
-    value: string | null,
+    value: SettingValue,
     tweenPos = false,
     tweenRot = false,
   ): void {
-    if (key !== "fps.controller.model" && key !== "camera") {
-      throw new Error(
-        `[player.set] Unknown property '${key}'. Valid properties: 'fps.controller.model', 'camera'.`,
-      );
-    }
-    if (key === "fps.controller.model") {
-      this.three.setFollowModel(value);
-    } else if (key === "camera") {
-      if (!value) {
-        this.three.dismountCamera();
-        return;
-      }
-      const slash = value.indexOf("/");
-      if (slash < 0) {
-        // No slash → standalone scene camera (placed via Spawn→Camera tool)
-        if (!this.three.teleportToSceneCamera(value, tweenPos, tweenRot)) {
+    switch (key) {
+      case "fps.controller.model":
+        this.three.setFollowModel(this._asStringOrNull(key, value));
+        break;
+      case "camera":
+        this._applyCamera(this._asStringOrNull(key, value), tweenPos, tweenRot);
+        break;
+      case "fps.controller.crouch.cooldown":
+        if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
           throw new Error(
-            `[player.set] Scene camera '${value}' not found. Place a Camera object with this name in the editor (Spawn → Camera).`,
+            `[set] '${key}' expects a non-negative number (ms), got: ${value}`,
           );
         }
-        return;
-      }
-      const modelName = value.slice(0, slash);
-      const camName = value.slice(slash + 1);
-      if (!this.three.mountCamera(modelName, camName, tweenPos, tweenRot)) {
-        const knownModel = this.three
-          .getSpawnEntries()
-          .some((e) => e.name === modelName);
-        if (!knownModel) {
-          throw new Error(
-            `[player.set] Model '${modelName}' not found in the scene.`,
-          );
-        }
+        this.three.setCrouchCooldown(value);
+        break;
+      default:
         throw new Error(
-          `[player.set] Camera mount '${camName}' not found on model '${modelName}'. Use the Prop Camera tool to add mounts.`,
+          `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'camera', 'fps.controller.crouch.cooldown'.`,
+        );
+    }
+  }
+
+  /** Mount/teleport the active camera. `null` dismounts. */
+  private _applyCamera(
+    value: string | null,
+    tweenPos: boolean,
+    tweenRot: boolean,
+  ): void {
+    if (!value) {
+      this.three.dismountCamera();
+      return;
+    }
+    const slash = value.indexOf("/");
+    if (slash < 0) {
+      // No slash → standalone scene camera (placed via Spawn→Camera tool)
+      if (!this.three.teleportToSceneCamera(value, tweenPos, tweenRot)) {
+        throw new Error(
+          `[set] Scene camera '${value}' not found. Place a Camera object with this name in the editor (Spawn → Camera).`,
         );
       }
+      return;
     }
+    const modelName = value.slice(0, slash);
+    const camName = value.slice(slash + 1);
+    if (!this.three.mountCamera(modelName, camName, tweenPos, tweenRot)) {
+      const knownModel = this.three
+        .getSpawnEntries()
+        .some((e) => e.name === modelName);
+      if (!knownModel) {
+        throw new Error(`[set] Model '${modelName}' not found in the scene.`);
+      }
+      throw new Error(
+        `[set] Camera mount '${camName}' not found on model '${modelName}'. Use the Prop Camera tool to add mounts.`,
+      );
+    }
+  }
+
+  /** Normalise the optional tween argument into position/rotation booleans. */
+  private _resolveTween(
+    rawOptions?: { tween?: CameraTweenOptions | boolean } | boolean,
+  ): { tweenPos: boolean; tweenRot: boolean } {
+    if (rawOptions === true) return { tweenPos: true, tweenRot: true };
+    if (rawOptions && typeof rawOptions === "object") {
+      const t = rawOptions.tween;
+      if (t === true) return { tweenPos: true, tweenRot: true };
+      if (t && typeof t === "object") {
+        return { tweenPos: t.position ?? false, tweenRot: t.rotation ?? false };
+      }
+    }
+    return { tweenPos: false, tweenRot: false };
+  }
+
+  private _asStringOrNull(key: string, value: SettingValue): string | null {
+    if (value === null || typeof value === "string") return value;
+    throw new Error(`[set] '${key}' expects a string or null, got: ${value}`);
   }
 
   private toSceneObject(entry: SpawnEntry): SceneObject {
@@ -306,6 +366,29 @@ export class GameApiService {
       color: "",
     };
   }
+}
+
+/**
+ * Flatten a (possibly nested) settings object into dotted-key/value pairs.
+ * Nested plain objects compose their keys with '.'; everything else is a leaf.
+ *
+ * `{ 'fps.controller': { model: 'X', 'crouch.cooldown': 500 } }`
+ *   → `[['fps.controller.model', 'X'], ['fps.controller.crouch.cooldown', 500]]`
+ */
+function flattenSettings(
+  tree: SettingsTree,
+  prefix = "",
+): Array<[string, SettingValue]> {
+  const out: Array<[string, SettingValue]> = [];
+  for (const [k, v] of Object.entries(tree)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+      out.push(...flattenSettings(v, key));
+    } else {
+      out.push([key, v as SettingValue]);
+    }
+  }
+  return out;
 }
 
 /** Easing function matching the prop-animation editor curves. */

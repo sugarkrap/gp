@@ -13,6 +13,7 @@ import { TerrainObjectsService } from "./terrain-objects.service";
 import { TerrainSpawnersService } from "./terrain-spawners.service";
 import { WaterService } from "../../../../../three/world/water.service";
 import { FogService } from "../../../../../three/world/fog.service";
+import { CloudService } from "../../../../../three/world/cloud.service";
 import type { PlacedObject } from "../terrain.types";
 
 @Injectable()
@@ -25,6 +26,7 @@ export class TerrainSaveService {
   private readonly mapLoader = inject(MapLoaderService);
   private readonly waterSvc = inject(WaterService);
   private readonly fogSvc = inject(FogService);
+  private readonly cloudSvc = inject(CloudService);
 
   /** null = hidden, 0–100 = loading overlay visible */
   readonly loadingProgress = signal<number | null>(null);
@@ -49,6 +51,11 @@ export class TerrainSaveService {
     this.waterSvc.enabled.set(map.waterEnabled);
     this.fogSvc.enabled.set(map.fogEnabled);
     this.fogSvc.color.set(map.fogColor);
+    this.fogSvc.distance.set(map.fogDistance);
+    this.cloudSvc.enabled.set(map.cloudsEnabled);
+    this.cloudSvc.coverage.set(map.cloudCoverage);
+    this.cloudSvc.density.set(map.cloudDensity);
+    this.cloudSvc.speed.set(map.cloudSpeed);
     this.tilesService.buildTileGrid(
       map.gridMinCol,
       map.gridMaxCol,
@@ -543,6 +550,11 @@ export class TerrainSaveService {
           waterEnabled: this.waterSvc.enabled(),
           fogEnabled: this.fogSvc.enabled(),
           fogColor: this.fogSvc.color(),
+          fogDistance: this.fogSvc.distance(),
+          cloudsEnabled: this.cloudSvc.enabled(),
+          cloudCoverage: this.cloudSvc.coverage(),
+          cloudDensity: this.cloudSvc.density(),
+          cloudSpeed: this.cloudSvc.speed(),
           lodLevels: lods,
           tiles: mapTiles,
         },

@@ -54,6 +54,9 @@ export interface FpsOptions {
   crouchSpeedFactor?: number;
   /** 'hold' = crouch while KeyC held; 'toggle' = KeyC toggles. Default: 'hold' */
   crouchMode?: "hold" | "toggle";
+  /** Minimum milliseconds between crouch-state changes, to debounce spam.
+   *  Default: 0 (no cooldown). */
+  crouchCooldown?: number;
 }
 
 /**
@@ -75,8 +78,12 @@ export class FpsController {
   crouchEyeHeight: number;
   crouchSpeedFactor: number;
   crouchMode: "hold" | "toggle";
+  /** Minimum ms between crouch-state changes (0 = no cooldown). */
+  crouchCooldown: number;
 
   private velocity = new THREE.Vector3();
+  /** Timestamp (performance.now) of the last accepted crouch-state change. */
+  private _lastCrouchChange = 0;
   private yaw = 0; // horizontal — applied to full camera
   private pitch = 0; // vertical   — clamped ±1.35 rad (~77°)
   private onFloor = false;
@@ -139,12 +146,13 @@ export class FpsController {
     this.crouchEyeHeight = options.crouchEyeHeight ?? 0.9;
     this.crouchSpeedFactor = options.crouchSpeedFactor ?? 0.5;
     this.crouchMode = options.crouchMode ?? "toggle";
+    this.crouchCooldown = options.crouchCooldown ?? 0;
     this._currentEyeHeight = this.eyeHeight;
 
     this._onKeyDown = (e) => {
       this.keys.add(e.code);
       if (e.code === "KeyC" && !this.frozen && this.crouchMode === "toggle") {
-        this._isCrouching = !this._isCrouching;
+        this._setCrouching(!this._isCrouching);
       }
       this._fireEvent({
         type: CONTROLLER_EVENT_TYPE.KEY_DOWN,
@@ -336,7 +344,7 @@ export class FpsController {
 
     // ── Crouch ───────────────────────────────────────────────────────────────
     if (!this.frozen && this.crouchMode === "hold") {
-      this._isCrouching = this.keys.has("KeyC");
+      this._setCrouching(this.keys.has("KeyC"));
     }
     const targetEyeHeight = this._isCrouching
       ? this.crouchEyeHeight
@@ -453,7 +461,7 @@ export class FpsController {
 
     // ── Crouch (mirrors free-FPS logic) ──────────────────────────────────────
     if (!this.frozen && this.crouchMode === "hold") {
-      this._isCrouching = this.keys.has("KeyC");
+      this._setCrouching(this.keys.has("KeyC"));
     }
     const targetEyeHeight = this._isCrouching
       ? this.crouchEyeHeight
@@ -722,6 +730,25 @@ export class FpsController {
 
   private _mouseSnapshot(dx: number, dy: number): ControllerMouseState {
     return { x: dx, y: dy, press: [...this._mouseButtons] };
+  }
+
+  /**
+   * Change crouch state while honouring `crouchCooldown`: a change requested
+   * less than `crouchCooldown` ms after the last accepted one is ignored.
+   * Prevents crouch-spam from thrashing the pose/camera. A 0 cooldown applies
+   * the change immediately.
+   */
+  private _setCrouching(value: boolean): void {
+    if (value === this._isCrouching) return;
+    const now = performance.now();
+    if (
+      this.crouchCooldown > 0 &&
+      now - this._lastCrouchChange < this.crouchCooldown
+    ) {
+      return; // still cooling down
+    }
+    this._isCrouching = value;
+    this._lastCrouchChange = now;
   }
 
   private _computeAction(): PLAYER_ACTION {

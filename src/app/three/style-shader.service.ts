@@ -8,7 +8,7 @@ import { Injectable, signal } from "@angular/core";
 @Injectable({ providedIn: "root" })
 export class StyleShaderService {
   /** Master on/off. */
-  readonly enabled = signal(true);
+  readonly enabled = signal(false);
 
   /** Pixelation: 1 = native, higher = chunkier "PSX" pixels. */
   readonly pixelSize = signal(2);

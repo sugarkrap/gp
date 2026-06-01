@@ -3,12 +3,10 @@ import type { Request, Response } from "express";
 import express from "express";
 import { promises as fs } from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
 import { triggerRefresh } from "../dev-broadcast.js";
+import { ASSETS_DIR } from "../assets-dir.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const OBJECTS_FILE = path.resolve(__dirname, "../../assets/objects.json");
-const ASSETS_DIR = path.resolve(__dirname, "../../assets");
+const OBJECTS_FILE = path.resolve(ASSETS_DIR, "objects.json");
 const MODELS_DIR = path.resolve(ASSETS_DIR, "models");
 
 export const objectsRouter = Router();

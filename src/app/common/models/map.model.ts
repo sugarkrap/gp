@@ -79,6 +79,11 @@ export interface ParsedMap {
   waterEnabled: boolean;
   fogEnabled: boolean;
   fogColor: string;
+  fogDistance: number;
+  cloudsEnabled: boolean;
+  cloudCoverage: number;
+  cloudDensity: number;
+  cloudSpeed: number;
   tiles: ParsedMapTile[];
   objects: ParsedMapObject[];
   spawners: ParsedMapSpawner[];

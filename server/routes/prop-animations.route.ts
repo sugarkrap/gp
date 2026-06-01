@@ -3,14 +3,15 @@ import express from "express";
 import type { Request, Response } from "express";
 import { promises as fs } from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
 import { randomUUID } from "crypto";
 import { triggerRefresh } from "../dev-broadcast.js";
+import { ASSETS_DIR } from "../assets-dir.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PROP_ANIM_DIR = path.resolve(__dirname, "../../assets/prop-animations");
+const PROP_ANIM_DIR = path.resolve(ASSETS_DIR, "prop-animations");
 
-await fs.mkdir(PROP_ANIM_DIR, { recursive: true }).catch(() => {});
+// Fire-and-forget so this module has no top-level await (keeps it bundleable
+// into a CommonJS file for the packaged Electron app).
+void fs.mkdir(PROP_ANIM_DIR, { recursive: true }).catch(() => {});
 
 function isValidId(id: string): boolean {
   return /^[a-zA-Z0-9\-_]+$/.test(id);

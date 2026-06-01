@@ -13,10 +13,10 @@
 
 import type { Response } from "express";
 import { spawn } from "child_process";
-import { fileURLToPath } from "url";
 import path from "path";
+import { moduleDir } from "./module-dir.js";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = path.resolve(moduleDir(import.meta.url), "..");
 const CODEGEN_SCRIPT = path.join(ROOT, "tools", "generate-api-types.js");
 
 // ── SSE client registry ───────────────────────────────────────────────────────
@@ -34,6 +34,9 @@ export function addDevClient(res: Response): void {
 let codegenTimer: ReturnType<typeof setTimeout> | null = null;
 
 function scheduleCodegen(): void {
+  // The packaged/standalone Electron app has no `tools/` scripts to run and no
+  // `node` on PATH — the Electron main sets this flag to skip codegen there.
+  if (process.env["GAME_DISABLE_CODEGEN"]) return;
   if (codegenTimer) clearTimeout(codegenTimer);
   codegenTimer = setTimeout(() => {
     codegenTimer = null;

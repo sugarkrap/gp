@@ -11,3 +11,7 @@ tools/import/animations
 uploads
 
 dist/
+
+# Electron desktop build artifacts
+build/
+release/

@@ -28,7 +28,7 @@ export type {
  * the prop-animation editor so the same feel is available in scripts.
  */
 
-/** Options for `api.tween()`. */
+/** Options for `game.tween()`. */
 export interface TweenOptions {
   /** Duration in milliseconds. */
   duration: number;
@@ -96,12 +96,12 @@ export type PlayerProps = {
  *
  * @example
  * // single property
- * api.player.set('fps.controller.model', 'Rose FBX');
- * api.player.set('camera', 'Rose FBX/camera1');
+ * game.player.set('fps.controller.model', 'Rose FBX');
+ * game.player.set('camera', 'Rose FBX/camera1');
  *
  * @example
  * // batch (applied left to right)
- * api.player.set({ 'fps.controller.model': 'Rose FBX', camera: 'Rose FBX/camera1' });
+ * game.player.set({ 'fps.controller.model': 'Rose FBX', camera: 'Rose FBX/camera1' });
  */
 /**
  * Fine-grained control over which axes are tweened when switching cameras.
@@ -129,6 +129,27 @@ export interface PlayerAPI {
   set(props: Partial<PlayerProps>): void;
 }
 
+/** A value assignable via `game.set(...)`. */
+export type SettingValue = string | number | null;
+
+/**
+ * Object form for `game.set({ ... })`.
+ *
+ * Keys may be full dotted paths (`'fps.controller.model'`) or nested groups
+ * whose keys compose with `'.'` — so these are equivalent:
+ *
+ * ```ts
+ * game.set({ 'fps.controller.model': 'Rose FBX', 'fps.controller.crouch.cooldown': 500 });
+ * game.set({ 'fps.controller': { model: 'Rose FBX', 'crouch.cooldown': 500 } });
+ * ```
+ *
+ * Known leaf keys: `'fps.controller.model'`, `'camera'`,
+ * `'fps.controller.crouch.cooldown'`.
+ */
+export interface SettingsTree {
+  [key: string]: SettingValue | SettingsTree;
+}
+
 /** Options for placing a model loaded via `loadModel()` or `PreloadAPI.loadModel()`. */
 export interface LoadModelOptions {
   position?: { x: number; y: number; z: number };
@@ -150,8 +171,8 @@ export interface PreloadAPI {
    *
    * @example
    * preload(api) {
-   *   api.loadModel('Rose FBX');
-   *   api.loadAnimation('Rose FBX', ['Rose Idle', 'Rose Walking', 'Sneaky crouch']);
+   *   game.loadModel('Rose FBX');
+   *   game.loadAnimation('Rose FBX', ['Rose Idle', 'Rose Walking', 'Sneaky crouch']);
    * }
    */
   loadAnimation<M extends _ModelName>(
@@ -166,6 +187,26 @@ export interface GameScriptAPI {
   getObjectByName(name: string): SceneObject | null;
   getFacingObject(distance?: number): SceneObject | null;
   output(event: UI, payload: unknown): void;
+  /**
+   * Set one or more runtime settings: the player model, the active camera, or
+   * a controller tunable. Mirrors `game.player.set` and subsumes it.
+   *
+   * @example
+   * game.set('fps.controller.crouch.cooldown', 500); // min ms between crouch toggles
+   * game.set('camera', 'Rose FBX/head', { tween: { position: true } });
+   * game.set({
+   *   'fps.controller': { model: 'Rose FBX', 'crouch.cooldown': 500 },
+   *   camera: 'Rose FBX/head',
+   * });
+   */
+  set(key: "fps.controller.model", value: _ModelName | null): void;
+  set(
+    key: "camera",
+    value: _CameraPath | null,
+    options?: { tween?: CameraTweenOptions | boolean } | boolean,
+  ): void;
+  set(key: "fps.controller.crouch.cooldown", value: number): void;
+  set(settings: SettingsTree): void;
   freezeController(): void;
   unfreezeController(): void;
   /** Suppress the automatic camera-Y offset that mirrors the eye-height drop
@@ -182,9 +223,9 @@ export interface GameScriptAPI {
    *
    * @example
    * async update(api) {
-   *   api.player.set('camera', 'intro');
-   *   await api.wait(2000);
-   *   api.player.set('camera', null);
+   *   game.player.set('camera', 'intro');
+   *   await game.wait(2000);
+   *   game.player.set('camera', null);
    * }
    */
   wait(ms: number): Promise<void>;
@@ -201,7 +242,7 @@ export interface GameScriptAPI {
    * Stops any currently playing animation on that model first.
    *
    * @example
-   * api.animate('Rose FBX', 'Rose Idle');
+   * game.animate('Rose FBX', 'Rose Idle');
    */
   /**
    * Play a named animation clip on a spawned model, optionally blending from
@@ -212,9 +253,9 @@ export interface GameScriptAPI {
    * - `transition: TweenOptions` → blend with custom duration + easing curve
    *
    * @example
-   * api.animate('Rose FBX', 'Rose Idle');                              // hard cut
-   * api.animate('Rose FBX', 'Rose Run', true);                         // 300ms linear
-   * api.animate('Rose FBX', 'Rose Run', { duration: 400, easing: 'bezier' });
+   * game.animate('Rose FBX', 'Rose Idle');                              // hard cut
+   * game.animate('Rose FBX', 'Rose Run', true);                         // 300ms linear
+   * game.animate('Rose FBX', 'Rose Run', { duration: 400, easing: 'bezier' });
    */
   animate<M extends _ModelName>(
     modelName: M,
@@ -230,12 +271,12 @@ export interface GameScriptAPI {
    *
    * @example
    * // fade in a UI element
-   * await api.tween(0, 1, { duration: 400, easing: 'bezier' }, v => setOpacity(v));
+   * await game.tween(0, 1, { duration: 400, easing: 'bezier' }, v => setOpacity(v));
    *
    * @example
    * // slide model from y=0 to y=2
-   * await api.tween(0, 2, { duration: 600, easing: 'easeOut' }, v => {
-   *   const obj = api.getObjectByName('Platform');
+   * await game.tween(0, 2, { duration: 600, easing: 'easeOut' }, v => {
+   *   const obj = game.getObjectByName('Platform');
    *   if (obj) obj.position.y = v;
    * });
    */
@@ -251,7 +292,7 @@ export interface GameScriptAPI {
 export interface GameScript {
   /**
    * Declare resources needed before the game starts. Called once synchronously
-   * as a dry-run — calls to `api.loadModel()` here are recorded, not executed.
+   * as a dry-run — calls to `game.loadModel()` here are recorded, not executed.
    * The engine loads everything in parallel and tracks progress before `onLoad()` fires.
    */
   preload?(api: PreloadAPI): void;
@@ -275,9 +316,9 @@ export interface GameScript {
    * onControllerEvent(api, event) {
    *   if (event.type === CONTROLLER_EVENT_TYPE.ACTION_CHANGE) {
    *     if (event.action === PLAYER_ACTION.WALKING)
-   *       api.animate('Rose FBX', 'Rose Walk', { duration: 200, easing: 'bezier' });
+   *       game.animate('Rose FBX', 'Rose Walk', { duration: 200, easing: 'bezier' });
    *     if (event.action === PLAYER_ACTION.IDLE)
-   *       api.animate('Rose FBX', 'Rose Idle', { duration: 300, easing: 'bezier' });
+   *       game.animate('Rose FBX', 'Rose Idle', { duration: 300, easing: 'bezier' });
    *   }
    * }
    */

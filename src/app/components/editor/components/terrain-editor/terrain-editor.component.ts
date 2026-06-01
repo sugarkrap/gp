@@ -840,6 +840,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private _ghostShownForId: string | null = null;
   private lastMouseX = 0;
   private lastMouseY = 0;
+  /** Object id queued for context-menu on right-mouse-up (so drag doesn't trigger it). */
+  private pendingContextMenuId: string | null = null;
+  private rightClickStartX = 0;
+  private rightClickStartY = 0;
   private readonly keys = new Set<string>();
 
   ngAfterViewInit(): void {
@@ -1370,7 +1374,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       return;
     }
     if (e.button === 2) {
-      // In select mode, right-click on an object shows context menu instead of starting drag
+      // In select mode, right-click on an object queues a context menu for
+      // mouse-up so that dragging the camera doesn't accidentally open it.
       if (this.activeTool() === "select") {
         const picked = this.objectsSvc.pickPlacedAt(e);
         if (picked) {
@@ -1380,11 +1385,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
             this.duplicateObject(picked.id);
             return;
           }
-          this.contextMenuX.set(e.clientX);
-          this.contextMenuY.set(e.clientY);
-          this.contextMenuTargetId.set(picked.id);
-          this.contextMenuVisible.set(true);
-          return;
+          this.pendingContextMenuId = picked.id;
+          this.rightClickStartX = e.clientX;
+          this.rightClickStartY = e.clientY;
         }
       }
       this.isRightDragging = true;
@@ -1520,6 +1523,18 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (this.sceneSvc.propActive()) return;
     if (e?.button === 2) {
       this.isRightDragging = false;
+      // If we queued a context menu and the mouse barely moved, show it now.
+      if (this.pendingContextMenuId) {
+        const dx = e.clientX - this.rightClickStartX;
+        const dy = e.clientY - this.rightClickStartY;
+        if (Math.hypot(dx, dy) < 5) {
+          this.contextMenuX.set(this.rightClickStartX);
+          this.contextMenuY.set(this.rightClickStartY);
+          this.contextMenuTargetId.set(this.pendingContextMenuId);
+          this.contextMenuVisible.set(true);
+        }
+        this.pendingContextMenuId = null;
+      }
       return;
     }
 

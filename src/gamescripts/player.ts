@@ -1,4 +1,5 @@
 import {
+  AnimationClipsFor,
   CONTROLLER_EVENT_TYPE,
   PLAYER_ACTION,
   UI,
@@ -11,43 +12,50 @@ import {
 export class PlayerScript implements GameScript {
   private oldAction: PLAYER_ACTION | null = null;
 
-  preload(api: PreloadAPI): void {
-    api.loadModel("Rose FBX");
-    api.loadAnimation("Rose FBX", [
-      "Rose Idle",
-      "Sneaky crouch",
-      "Rose Walking",
-    ]);
+  private ANIMATIONS: Partial<
+    Record<PLAYER_ACTION, AnimationClipsFor<"Rose FBX">>
+  > = {
+    [PLAYER_ACTION.IDLE]: "Android Rest",
+    [PLAYER_ACTION.CROUCHING]: "Android Crouch Rest",
+  };
+
+  preload(game: PreloadAPI): void {
+    game.loadModel("Rose FBX");
+    game.loadAnimation("Rose FBX", Object.values(this.ANIMATIONS));
   }
 
-  onLoad(api: GameScriptAPI): void {
-    api.disableCrouchCamera(); // yeah won't work with our Rose
-    api.player.set({
-      "fps.controller.model": "Rose FBX",
+  onLoad(game: GameScriptAPI): void {
+    game.disableCrouchCamera(); // yeah won't work with our Rose
+    game.set({
+      "fps.controller": {
+        model: "Rose FBX",
+        "crouch.cooldown": 300, // debounce crouch-spam
+      },
       camera: "Rose FBX/head",
     });
-    api.animate("Rose FBX", "Rose Idle");
+    game.animate("Rose FBX", "Android Rest");
   }
 
-  update(_api: GameScriptAPI): void {
+  update(_game: GameScriptAPI): void {
     // per-frame logic here
   }
 
   onControllerEvent(
     event: ControllerEvent,
-    api: GameScriptAPI,
+    game: GameScriptAPI,
   ): void | Promise<void> {
     if (event.type === CONTROLLER_EVENT_TYPE.ACTION_CHANGE) {
+      const targetAnimation = this.ANIMATIONS[event.action]!;
       if (
         event.action === PLAYER_ACTION.CROUCHING &&
         this.oldAction !== PLAYER_ACTION.CROUCHING
       ) {
-        api.animate("Rose FBX", "Sneaky idle", {
-          duration: 1000,
+        game.animate("Rose FBX", targetAnimation, {
+          duration: 400,
           easing: "bezier",
         });
 
-        api.player.set("camera", "Rose FBX/head_crouch", {
+        game.set("camera", "Rose FBX/head_crouch", {
           tween: {
             position: true,
             rotation: false,
@@ -59,11 +67,11 @@ export class PlayerScript implements GameScript {
         event.action !== PLAYER_ACTION.CROUCHING &&
         this.oldAction === PLAYER_ACTION.CROUCHING
       ) {
-        api.animate("Rose FBX", "Rose Idle", {
-          duration: 1000,
+        game.animate("Rose FBX", targetAnimation, {
+          duration: 500,
           easing: "bezier",
         });
-        api.player.set("camera", "Rose FBX/head", {
+        game.set("camera", "Rose FBX/head", {
           tween: {
             position: true,
             rotation: false,
