@@ -144,7 +144,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly selectedPlacedObject = this.objectsSvc.selectedPlacedObject;
   readonly spawnerList = this.spawnersSvc.spawnerList;
   readonly selectedSpawnerId = this.spawnersSvc.selectedSpawnerId;
-  readonly loadingProgress = this.saveSvc.loadingProgress;
+  readonly loadingProgress = computed(
+    () =>
+      this.saveSvc.loadingProgress() ?? this.objectsSvc.spawnProgress(),
+  );
   readonly gizmoMode = this.objectsSvc.gizmoMode;
   readonly gizmoDragging = this.objectsSvc.gizmoDragging;
   readonly brushSize = this.tilesSvc.brushSize;
