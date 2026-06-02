@@ -394,6 +394,24 @@ export class AnimationTimelineComponent implements OnDestroy {
     this.updateAnim(updated);
   }
 
+  trimDuration(): void {
+    const anim = this.activeAnim();
+    if (!anim) return;
+    let max = 0;
+    for (const track of anim.tracks) {
+      for (const kf of track.keyframes) {
+        if (kf.time > max) max = kf.time;
+      }
+    }
+    if (max > 0) this.setDuration(parseFloat(max.toFixed(4)));
+  }
+
+  readonly hasKeyframes = computed(() => {
+    const anim = this.activeAnim();
+    if (!anim) return false;
+    return anim.tracks.some((t) => t.keyframes.length > 0);
+  });
+
   // ── Keyframes ────────────────────────────────────────────────────────────────
 
   /** Add a keyframe for a specific bone at the current playhead time. */

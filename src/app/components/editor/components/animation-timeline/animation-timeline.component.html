@@ -145,6 +145,12 @@
         >{{ exporting() ? '…' : '⬇ FBX' }}</button>
       }
       <div class="spacer"></div>
+      <button
+        class="ctrl-btn"
+        [disabled]="!hasKeyframes()"
+        title="Trim duration to last keyframe"
+        (click)="trimDuration()"
+      >✂ Trim</button>
       <label class="dur-label">Duration</label>
       <input
         class="dur-input"
