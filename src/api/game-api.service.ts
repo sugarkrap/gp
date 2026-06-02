@@ -11,6 +11,7 @@ import type {
   CameraTweenOptions,
   LoadModelOptions,
   TweenOptions,
+  AnimateOptions,
   EasingType,
   SettingsTree,
   SettingValue,
@@ -228,9 +229,9 @@ export class GameApiService {
   animate(
     modelName: string,
     clipName: string,
-    transition?: boolean | TweenOptions,
+    options?: boolean | AnimateOptions,
   ): void {
-    this.three.playAnimation(modelName, clipName, transition);
+    this.three.playAnimation(modelName, clipName, options);
   }
 
   /** Tween a number from `from` to `to` over `options.duration` ms. */

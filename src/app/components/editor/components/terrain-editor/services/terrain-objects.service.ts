@@ -32,6 +32,8 @@ export class TerrainObjectsService {
 
   placed: PlacedObject[] = [];
   _nextSpawnId: string | null = null;
+  /** null = hidden, 0–100 = model loading in progress */
+  readonly spawnProgress = signal<number | null>(null);
   readonly placedList = signal<PlacedObjectInfo[]>([]);
   readonly selectedIds = signal<Set<string>>(new Set());
   readonly selectedId = computed<string | null>(() => {
@@ -436,11 +438,23 @@ export class TerrainObjectsService {
         .split("/")
         .map((seg) => encodeURIComponent(seg))
         .join("/");
+      this.spawnProgress.set(0);
       const gltf = await new Promise<{
         scene: THREE.Group;
         animations: THREE.AnimationClip[];
       }>((resolve, reject) =>
-        loader.load(encodedUrl, resolve as any, undefined, reject),
+        loader.load(
+          encodedUrl,
+          resolve as any,
+          (event: ProgressEvent) => {
+            if (event.total > 0) {
+              this.spawnProgress.set(
+                Math.round((event.loaded / event.total) * 100),
+              );
+            }
+          },
+          reject,
+        ),
       );
       const model = gltf.scene;
       model.traverse((node: THREE.Object3D) => {
@@ -576,6 +590,8 @@ export class TerrainObjectsService {
       this.refreshPlacedList();
     } catch (err) {
       console.warn("[Editor] Failed to load model", url, err);
+    } finally {
+      this.spawnProgress.set(null);
     }
   }
 

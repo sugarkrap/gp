@@ -360,3 +360,30 @@
 }
 
 .dur-unit { color: #444; }
+
+/* ── Duration resize handle (right edge of ruler) ─────────────────────────── */
+
+.dur-handle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 8px;
+  height: 100%;
+  cursor: ew-resize;
+  z-index: 11;
+}
+.dur-handle::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 20%;
+  width: 1px;
+  height: 60%;
+  background: #606060;
+  box-shadow: 1px 0 0 #e0dcd4;
+}
+.dur-handle:hover::before,
+.dur-handle-active::before {
+  background: #660099;
+  box-shadow: 1px 0 0 #cc66ff;
+}
