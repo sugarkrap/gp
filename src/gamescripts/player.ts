@@ -9,15 +9,20 @@ import {
   type PreloadAPI,
 } from "../api/game-api.types";
 
+enum PlayerSpecialAction {
+  WALK_CROUCH = `${PLAYER_ACTION.CROUCHING}${PLAYER_ACTION.WALKING}`,
+}
+
 export class PlayerScript implements GameScript {
   private wasCrouching = false;
 
   private ANIMATIONS: Partial<
-    Record<PLAYER_ACTION, AnimationClipsFor<"Rose FBX">>
+    Record<PLAYER_ACTION | PlayerSpecialAction, AnimationClipsFor<"Rose FBX">>
   > = {
     [PLAYER_ACTION.IDLE]: "Android Rest",
     [PLAYER_ACTION.CROUCHING]: "Android Crouch Rest",
     [PLAYER_ACTION.WALKING]: "Android Walk",
+    [PlayerSpecialAction.WALK_CROUCH]: "Android Crouch Walk",
   };
 
   preload(game: PreloadAPI): void {
@@ -69,7 +74,12 @@ export class PlayerScript implements GameScript {
       this.wasCrouching = event.isCrouching;
     }
 
-    const targetAnimation = this.ANIMATIONS[event.action];
+    let actionKey: PLAYER_ACTION | PlayerSpecialAction = event.action;
+    if (event.isCrouching && event.action === PLAYER_ACTION.WALKING) {
+      actionKey = PlayerSpecialAction.WALK_CROUCH;
+    }
+
+    const targetAnimation = this.ANIMATIONS[actionKey];
     if (targetAnimation) {
       game.animate("Rose FBX", targetAnimation, {
         duration: tweenDuration,

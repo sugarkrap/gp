@@ -211,7 +211,7 @@ export type RegistryClip =
  */
 export interface PropAnimationClipMap {
   "Character 01": "Clip 1" | "Clip 2" | "Clip 3";
-  "Rose FBX": "Android Crouch Rest" | "Android Rest" | "Android Walk" | "Clip 28" | "Cover to stand" | "Cover to stand 2" | "Failling to roll" | "Falling idle" | "Idle" | "Idle 2" | "Idle 2 (2)" | "Idle 3" | "Idle 4" | "Jumping up" | "Rose Idle" | "Rose Walking" | "Running" | "Shut down" | "Sit down for idle" | "Sitting clapping" | "Sitting down" | "Snatch ledge" | "Sneaky crouch" | "Sneaky idle external" | "Sneaky walk" | "Stop Walking With Rifle" | "Talking on the Phone" | "Thankful" | "Walking (Adventure)" | "Walking backward" | "mixamo.com";
+  "Rose FBX": "Android Crouch Rest" | "Android Crouch Walk" | "Android Rest" | "Android Walk" | "Clip 28" | "Cover to stand" | "Cover to stand 2" | "Failling to roll" | "Falling idle" | "Idle" | "Idle 2" | "Idle 2 (2)" | "Idle 3" | "Idle 4" | "Jumping up" | "Rose Idle" | "Rose Walking" | "Running" | "Shut down" | "Sit down for idle" | "Sitting clapping" | "Sitting down" | "Snatch ledge" | "Sneaky crouch" | "Sneaky idle external" | "Sneaky walk" | "Stop Walking With Rifle" | "Talking on the Phone" | "Thankful" | "Walking (Adventure)" | "Walking backward" | "mixamo.com";
 }
 
 // ── Combined per-model clip type ─────────────────────────────────────────────
