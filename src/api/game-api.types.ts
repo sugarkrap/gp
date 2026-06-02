@@ -36,6 +36,23 @@ export interface TweenOptions {
   easing?: _EasingType;
 }
 
+/** Options for `game.animate()`. */
+export interface AnimateOptions {
+  /** Duration in ms for a cross-fade from the current animation. Omit for a hard cut. */
+  duration?: number;
+  /** Interpolation curve for the transition. Defaults to `'linear'`. */
+  easing?: _EasingType;
+  /**
+   * Layer this clip on top of whatever is already playing instead of replacing it.
+   * Bones only present in the new clip are driven exclusively by it; bones that
+   * appear in multiple playing clips are averaged by the AnimationMixer. This lets
+   * e.g. a walk cycle on the legs and a wave on the arm run simultaneously.
+   * Only supported for prop animations (JSON clips). Calling `animate()` again
+   * without `blend` performs a hard cut that clears all layered clips.
+   */
+  blend?: boolean;
+}
+
 /** A scene object as returned by the game API. */
 export interface SceneObject {
   id: string;
@@ -249,19 +266,21 @@ export interface GameScriptAPI {
    * Play a named animation clip on a spawned model, optionally blending from
    * the current animation.
    *
-   * - `transition` omitted or `false` → hard cut (stops current immediately)
-   * - `transition: true` → linear blend with a 300 ms default
-   * - `transition: TweenOptions` → blend with custom duration + easing curve
+   * - `options` omitted or `false` → hard cut (stops current immediately)
+   * - `options: true` → cross-fade with a 300 ms linear transition
+   * - `options: { duration, easing? }` → cross-fade with custom curve
+   * - `options: { blend: true }` → layer on top of the current clip per-bone
    *
    * @example
    * game.animate('Rose FBX', 'Rose Idle');                              // hard cut
    * game.animate('Rose FBX', 'Rose Run', true);                         // 300ms linear
    * game.animate('Rose FBX', 'Rose Run', { duration: 400, easing: 'bezier' });
+   * game.animate('Rose FBX', 'Wave Arm', { blend: true });              // layer on top
    */
   animate<M extends _ModelName>(
     modelName: M,
     clipName: _AnimationClipsFor<M>,
-    transition?: boolean | TweenOptions,
+    options?: boolean | AnimateOptions,
   ): void;
   /**
    * Animate a numeric value from `from` to `to` over `options.duration` ms,
