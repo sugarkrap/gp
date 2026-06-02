@@ -81,7 +81,22 @@ export class ThreeService {
     modelStartPos: THREE.Vector3 | null;
   } | null = null;
 
+  private _debugRaycast = false;
+  private _debugArrow: THREE.ArrowHelper | null = null;
+  private readonly _debugBox = new THREE.Box3();
+  private _debugBoxHelper: THREE.Box3Helper | null = null;
+
   private readonly _onDocKeyDown = (e: KeyboardEvent): void => {
+    if (e.code === "KeyH" && this.fpsController && !this.fpsController.frozen) {
+      this._debugRaycast = !this._debugRaycast;
+      console.log(`[Debug] Raycast debug ${this._debugRaycast ? "ON" : "OFF"}`);
+      if (this._debugRaycast) {
+        this._ensureDebugObjects();
+      } else {
+        this._hideDebugObjects();
+      }
+      return;
+    }
     if (!this.scriptAPI || this.fpsController?.frozen) return;
     for (const s of this.scripts)
       this._runScript(s, () => s.onKeyPressed?.(e.code, this.scriptAPI!));
@@ -117,6 +132,7 @@ export class ThreeService {
       this.sceneSvc.moonSvc.bloomEnabled.set(map.moonBloomEnabled);
       this.sceneSvc.moonSvc.bloom.set(map.moonBloomStrength);
       this.worldSvc.buildFromTiles(map.tiles);
+      this.worldSvc.displayCanvasDecal(map.decalLayer ?? null);
       await this.entitiesSvc.spawnObjects(map.objects);
       this.entitiesSvc.spawnEntities(map.spawners);
     } catch (err) {
@@ -388,14 +404,31 @@ export class ThreeService {
   }
 
   /**
-   * Toggle visibility of named meshes/bones across all spawned models.
-   * Keys are object names (e.g. 'J_Bip_C_Hips'); values are desired visibility.
+   * Toggle visibility of named meshes/bones.
+   *
+   * Keys can be either:
+   * - Plain node names (e.g. `'J_Bip_C_Head'`) — applied to every model.
+   * - Scoped paths (`'ModelName/NodeName'`) — applied only to that model.
+   *
+   * Scoped keys take precedence over plain keys.
    */
   setModelVisibility(vis: Record<string, boolean>): void {
     for (const entry of this.entitiesSvc.spawnEntries) {
       entry.group.traverse((node: THREE.Object3D) => {
-        if (node.name && node.name in vis) {
-          node.visible = vis[node.name];
+        if (!node.name) return;
+        const scopedKey = `${entry.name}/${node.name}`;
+        let value: boolean | undefined;
+        if (scopedKey in vis) value = vis[scopedKey];
+        else if (node.name in vis) value = vis[node.name];
+        if (value === undefined) return;
+        if (node instanceof THREE.Bone) {
+          // Setting visible=false on a Bone has no effect on skinned mesh
+          // rendering. Scaling to 0 collapses all vertices weighted to the
+          // bone, which is the standard FPS head-hiding trick.
+          const s = value ? 1 : 0;
+          node.scale.set(s, s, s);
+        } else {
+          node.visible = value;
         }
       });
     }
@@ -553,6 +586,10 @@ export class ThreeService {
       if (t >= 1) this._cameraTween = null;
     }
 
+    if (this._debugRaycast) {
+      this._updateDebugRaycast();
+    }
+
     this.sceneSvc.render(now);
   }
 
@@ -576,6 +613,138 @@ export class ThreeService {
       result.catch((err) =>
         console.error(`[GameScript:${script.constructor.name}]`, err),
       );
+    }
+  }
+
+  private _ensureDebugObjects(): void {
+    if (!this._debugArrow) {
+      this._debugArrow = new THREE.ArrowHelper(
+        new THREE.Vector3(0, 0, -1),
+        new THREE.Vector3(),
+        2,
+        0x00ff00,
+        0.3,
+        0.15,
+      );
+      this._debugArrow.frustumCulled = false;
+      this.sceneSvc.scene.add(this._debugArrow);
+    }
+    if (!this._debugBoxHelper) {
+      this._debugBoxHelper = new THREE.Box3Helper(this._debugBox, 0xffff00);
+      this._debugBoxHelper.frustumCulled = false;
+      (this._debugBoxHelper.material as THREE.LineBasicMaterial).depthTest = false;
+      this._debugBoxHelper.renderOrder = 999;
+      this.sceneSvc.scene.add(this._debugBoxHelper);
+    }
+    this._debugArrow.visible = true;
+    this._debugBoxHelper.visible = false;
+  }
+
+  private _hideDebugObjects(): void {
+    if (this._debugArrow) this._debugArrow.visible = false;
+    if (this._debugBoxHelper) this._debugBoxHelper.visible = false;
+  }
+
+  private _updateDebugRaycast(): void {
+    const camera = this.sceneSvc.camera;
+    const distance = 2;
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+
+    // Update arrow
+    if (this._debugArrow) {
+      this._debugArrow.position.copy(camera.position);
+      this._debugArrow.setDirection(dir);
+    }
+
+    // Replicate getFacingObject logic to find the matched entry
+    const entries = this.entitiesSvc.spawnEntries;
+    const entityEntries = this.entitiesSvc.entityEntries;
+    const followId = this.followModelId;
+    const ray = new THREE.Ray(camera.position, dir);
+
+    const _localOrigin = new THREE.Vector3();
+    const _localDir = new THREE.Vector3();
+    const _localRay = new THREE.Ray();
+    const _localHit = new THREE.Vector3();
+    const _worldHit = new THREE.Vector3();
+    const _center = new THREE.Vector3();
+
+    let bestDist = distance;
+    let bestEntry: SpawnEntry | EntityEntry | null = null;
+
+    const getInv = (entry: SpawnEntry | EntityEntry): THREE.Matrix4 | null => {
+      const m = entry.group.matrixWorld;
+      const hash =
+        m.elements[0] +
+        m.elements[5] +
+        m.elements[10] +
+        m.elements[12] +
+        m.elements[13] +
+        m.elements[14];
+      if (!entry._invMatrixWorld || entry._matrixHash !== hash) {
+        entry._invMatrixWorld = new THREE.Matrix4().copy(m).invert();
+        entry._matrixHash = hash;
+      }
+      return entry._invMatrixWorld;
+    };
+
+    for (const entry of entries) {
+      const bbox = entry.localBbox;
+      if (!bbox || bbox.isEmpty() || (followId && entry.id === followId))
+        continue;
+
+      bbox.getCenter(_center);
+      _center.applyMatrix4(entry.group.matrixWorld);
+      const radius = bbox.getSize(_worldHit).length() * 0.5;
+      if (
+        _center.distanceToSquared(camera.position) >
+        (bestDist + radius) ** 2
+      )
+        continue;
+
+      const inv = getInv(entry);
+      if (!inv) continue;
+      _localOrigin.copy(ray.origin).applyMatrix4(inv);
+      _localDir.copy(ray.direction).transformDirection(inv).normalize();
+      _localRay.set(_localOrigin, _localDir);
+
+      if (_localRay.intersectBox(bbox, _localHit)) {
+        _worldHit.copy(_localHit).applyMatrix4(entry.group.matrixWorld);
+        const d = camera.position.distanceTo(_worldHit);
+        if (d >= 0.1 && d < bestDist) {
+          bestDist = d;
+          bestEntry = entry;
+        }
+      }
+    }
+
+    for (const entry of entityEntries) {
+      const bbox = entry.localBbox;
+      if (!bbox || bbox.isEmpty()) continue;
+
+      const inv = getInv(entry);
+      if (!inv) continue;
+      _localOrigin.copy(ray.origin).applyMatrix4(inv);
+      _localDir.copy(ray.direction).transformDirection(inv).normalize();
+      _localRay.set(_localOrigin, _localDir);
+
+      if (_localRay.intersectBox(bbox, _localHit)) {
+        _worldHit.copy(_localHit).applyMatrix4(entry.group.matrixWorld);
+        const d = camera.position.distanceTo(_worldHit);
+        if (d >= 0.1 && d < bestDist) {
+          bestDist = d;
+          bestEntry = entry;
+        }
+      }
+    }
+
+    if (bestEntry && this._debugBoxHelper) {
+      const bbox = bestEntry.localBbox!;
+      this._debugBox.copy(bbox).applyMatrix4(bestEntry.group.matrixWorld);
+      this._debugBoxHelper.updateMatrixWorld();
+      this._debugBoxHelper.visible = true;
+    } else if (this._debugBoxHelper) {
+      this._debugBoxHelper.visible = false;
     }
   }
 

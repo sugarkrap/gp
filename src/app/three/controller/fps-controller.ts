@@ -104,6 +104,7 @@ export class FpsController {
   onEvent: ((event: ControllerEvent) => void) | null = null;
 
   private _currentAction: PLAYER_ACTION = PLAYER_ACTION.IDLE;
+  private _currentIsCrouching = false;
   private readonly _mouseButtons = new Set<number>();
 
   get isCrouching(): boolean {
@@ -158,6 +159,7 @@ export class FpsController {
         type: CONTROLLER_EVENT_TYPE.KEY_DOWN,
         key: e.code,
         action: this._currentAction,
+        isCrouching: this._currentIsCrouching,
       });
     };
     this._onKeyUp = (e) => {
@@ -166,6 +168,7 @@ export class FpsController {
         type: CONTROLLER_EVENT_TYPE.KEY_UP,
         key: e.code,
         action: this._currentAction,
+        isCrouching: this._currentIsCrouching,
       });
     };
     this._onMouseMove = (e) => {
@@ -180,6 +183,7 @@ export class FpsController {
         type: CONTROLLER_EVENT_TYPE.MOUSE_DOWN,
         mouse: this._mouseSnapshot(0, 0),
         action: this._currentAction,
+        isCrouching: this._currentIsCrouching,
       });
     };
     this._onMouseUp = (e) => {
@@ -188,6 +192,7 @@ export class FpsController {
         type: CONTROLLER_EVENT_TYPE.MOUSE_UP,
         mouse: this._mouseSnapshot(0, 0),
         action: this._currentAction,
+        isCrouching: this._currentIsCrouching,
       });
     };
     this._onLockChange = () => {
@@ -427,6 +432,7 @@ export class FpsController {
         type: CONTROLLER_EVENT_TYPE.MOUSE_MOVE,
         mouse: this._mouseSnapshot(this.mouseDelta.x, this.mouseDelta.y),
         action: this._currentAction,
+        isCrouching: this._currentIsCrouching,
       });
     }
 
@@ -474,9 +480,9 @@ export class FpsController {
     m.modelRoot.rotation.y = this.yaw - this._mountLocalYaw;
 
     // ── WASD movement: move the modelRoot so the camera follows the bone ──
+    let inputX = 0,
+      inputZ = 0;
     if (this._locked && !this.frozen) {
-      let inputX = 0,
-        inputZ = 0;
       if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) inputZ -= 1;
       if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) inputZ += 1;
       if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) inputX -= 1;
@@ -486,13 +492,16 @@ export class FpsController {
         inputX /= inputLen;
         inputZ /= inputLen;
       }
-      const sy = Math.sin(this.yaw);
-      const cy = Math.cos(this.yaw);
-      const dx = (inputX * cy + inputZ * sy) * this.speed * delta;
-      const dz = (-inputX * sy + inputZ * cy) * this.speed * delta;
-      m.modelRoot.position.x += dx;
-      m.modelRoot.position.z += dz;
     }
+    const sy = Math.sin(this.yaw);
+    const cy = Math.cos(this.yaw);
+    const effectiveMountSpeed =
+      this.speed * (this._isCrouching ? this.crouchSpeedFactor : 1);
+    // Write back to velocity so _computeAction() can detect WALKING.
+    this.velocity.x = (inputX * cy + inputZ * sy) * effectiveMountSpeed;
+    this.velocity.z = (-inputX * sy + inputZ * cy) * effectiveMountSpeed;
+    m.modelRoot.position.x += this.velocity.x * delta;
+    m.modelRoot.position.z += this.velocity.z * delta;
 
     // ── Gravity, floor detection & jump ──────────────────────────────────────
     const floorY = getFloorHeight(
@@ -553,6 +562,7 @@ export class FpsController {
         type: CONTROLLER_EVENT_TYPE.MOUSE_MOVE,
         mouse: this._mouseSnapshot(this.mouseDelta.x, this.mouseDelta.y),
         action: this._currentAction,
+        isCrouching: this._currentIsCrouching,
       });
     }
 
@@ -757,19 +767,22 @@ export class FpsController {
         ? PLAYER_ACTION.JUMPING
         : PLAYER_ACTION.FALLING;
     }
-    if (this._isCrouching) return PLAYER_ACTION.CROUCHING;
     const moving =
       Math.abs(this.velocity.x) > 0.1 || Math.abs(this.velocity.z) > 0.1;
-    return moving ? PLAYER_ACTION.WALKING : PLAYER_ACTION.IDLE;
+    if (moving) return PLAYER_ACTION.WALKING;
+    return this._isCrouching ? PLAYER_ACTION.CROUCHING : PLAYER_ACTION.IDLE;
   }
 
   private _checkActionChange(): void {
     const next = this._computeAction();
-    if (next !== this._currentAction) {
+    const crouching = this._isCrouching;
+    if (next !== this._currentAction || crouching !== this._currentIsCrouching) {
       this._currentAction = next;
+      this._currentIsCrouching = crouching;
       this._fireEvent({
         type: CONTROLLER_EVENT_TYPE.ACTION_CHANGE,
         action: next,
+        isCrouching: crouching,
       });
     }
   }

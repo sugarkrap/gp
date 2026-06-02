@@ -375,7 +375,9 @@ export class TerrainSaveService {
       }
     }
 
-    this.tilesService.restoreDecals(map.decals);
+    if (map.decalLayer) {
+      this.tilesService.loadCanvasDecal(map.decalLayer);
+    }
     this.tilesService.resetHistory();
     this.tilesService.pushSnapshot();
     this.objectsService.refreshPlacedList();
@@ -591,25 +593,8 @@ export class TerrainSaveService {
       rimIntensity: parseFloat(s.rimIntensity.toFixed(3)),
     }));
 
-    const decals = this.tilesService.decals.map((d) => ({
-      textureId: d.textureId,
-      position: {
-        x: parseFloat(d.mesh.position.x.toFixed(3)),
-        y: parseFloat(d.mesh.position.y.toFixed(3)),
-        z: parseFloat(d.mesh.position.z.toFixed(3)),
-      },
-      rotation: {
-        x: parseFloat(d.mesh.rotation.x.toFixed(4)),
-        y: parseFloat(d.mesh.rotation.y.toFixed(4)),
-        z: parseFloat(d.mesh.rotation.z.toFixed(4)),
-      },
-      scale: {
-        x: parseFloat(d.mesh.scale.x.toFixed(3)),
-        y: parseFloat(d.mesh.scale.y.toFixed(3)),
-        z: parseFloat(d.mesh.scale.z.toFixed(3)),
-      },
-    }));
-    zip.file("scene.json", JSON.stringify({ objects, spawners, decals }, null, 2));
+    const decalLayer = this.tilesService.getCanvasDecalRecord() ?? null;
+    zip.file("scene.json", JSON.stringify({ objects, spawners, decals: [], decalLayer }, null, 2));
 
     const buffer = await zip.generateAsync({
       type: "arraybuffer",
@@ -704,25 +689,8 @@ export class TerrainSaveService {
       rimColor: s.rimColor,
       rimIntensity: parseFloat(s.rimIntensity.toFixed(3)),
     }));
-    const decals = this.tilesService.decals.map((d) => ({
-      textureId: d.textureId,
-      position: {
-        x: parseFloat(d.mesh.position.x.toFixed(3)),
-        y: parseFloat(d.mesh.position.y.toFixed(3)),
-        z: parseFloat(d.mesh.position.z.toFixed(3)),
-      },
-      rotation: {
-        x: parseFloat(d.mesh.rotation.x.toFixed(4)),
-        y: parseFloat(d.mesh.rotation.y.toFixed(4)),
-        z: parseFloat(d.mesh.rotation.z.toFixed(4)),
-      },
-      scale: {
-        x: parseFloat(d.mesh.scale.x.toFixed(3)),
-        y: parseFloat(d.mesh.scale.y.toFixed(3)),
-        z: parseFloat(d.mesh.scale.z.toFixed(3)),
-      },
-    }));
-    this.downloadJson({ objects, spawners, decals }, "scene.json");
+    const decalLayer = this.tilesService.getCanvasDecalRecord() ?? null;
+    this.downloadJson({ objects, spawners, decals: [], decalLayer }, "scene.json");
   }
 
   private downloadJson(data: unknown, filename: string): void {

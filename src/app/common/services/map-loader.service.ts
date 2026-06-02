@@ -98,11 +98,19 @@ export class MapLoaderService {
           objects: Record<string, unknown>[];
           spawners?: Record<string, unknown>[];
           decals?: Record<string, unknown>[];
+          decalLayer?: {
+            imageData: string;
+            minX: number;
+            maxX: number;
+            minZ: number;
+            maxZ: number;
+          } | null;
         })
       : null;
     const rawObjects: Record<string, unknown>[] = sceneJson?.objects ?? [];
     const rawSpawners: Record<string, unknown>[] = sceneJson?.spawners ?? [];
     const rawDecals: Record<string, unknown>[] = sceneJson?.decals ?? [];
+    const decalLayer = sceneJson?.decalLayer ?? null;
     // Normalise legacy maps: generate id/name if absent.
     const objects: ParsedMapObject[] = rawObjects.map((o) => ({
       id: (o["id"] as string | undefined) ?? crypto.randomUUID(),
@@ -265,6 +273,7 @@ export class MapLoaderService {
       objects,
       spawners,
       decals,
+      decalLayer,
       bakedModelUrls,
     };
   }

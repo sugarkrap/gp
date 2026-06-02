@@ -49,4 +49,9 @@ export interface ControllerEvent {
    * On `ACTION_CHANGE` events this is the *new* action.
    */
   action: PLAYER_ACTION;
+  /**
+   * Whether the player is in a crouching stance — always present.
+   * Independent of `action`: WALKING can occur while crouching.
+   */
+  isCrouching: boolean;
 }

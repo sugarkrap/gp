@@ -432,6 +432,11 @@ function flattenSettings(
   const out: Array<[string, SettingValue]> = [];
   for (const [k, v] of Object.entries(tree)) {
     const key = prefix ? `${prefix}.${k}` : k;
+    // Leaf keys whose value is an object (e.g. model.visibility)
+    if (key === "model.visibility") {
+      out.push([key, v as SettingValue]);
+      continue;
+    }
     if (v !== null && typeof v === "object" && !Array.isArray(v)) {
       out.push(...flattenSettings(v, key));
     } else {

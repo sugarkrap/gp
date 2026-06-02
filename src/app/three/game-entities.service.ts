@@ -14,7 +14,12 @@ import type {
 import { IntelligentCubeEntity } from "./entities/intelligent-cube.entity";
 import { StaticEntity } from "./entities/static-entity";
 import { worldObbsFromCollision, type WorldShape } from "./static-bounds";
+import {
+  isBox,
+  isCapsule,
+} from "../common/models/bounding-box.model";
 import type {
+  BoundingShape,
   CollisionFile,
   PropCamera,
 } from "../common/models/bounding-box.model";
@@ -271,15 +276,18 @@ export class GameEntitiesService {
                   )
                   .then((data) => {
                     root.updateWorldMatrix(true, false);
-                    // If collision data has an explicit bounding box, use it for
-                    // local-space raycasting in getFacingObject.
+                    // If the collision file has user-authored shapes, derive a
+                    // tight local AABB from them. This avoids the stale/oversized
+                    // auto-generated `bounds` field, which caused false positives
+                    // in getFacingObject when the stored AABB was much larger than
+                    // the visible mesh.
                     const entry = this._spawnEntries.find((e) => e.id === obj.id);
-                    if (entry && data?.bounds) {
-                      entry.localBbox = new THREE.Box3(
-                        new THREE.Vector3(data.bounds.min.x, data.bounds.min.y, data.bounds.min.z),
-                        new THREE.Vector3(data.bounds.max.x, data.bounds.max.y, data.bounds.max.z),
-                      );
-                      this._cacheInvMatrix(entry);
+                    if (entry && data?.boxes?.length) {
+                      const shapeBbox = this._bboxFromShapes(data.boxes);
+                      if (shapeBbox && !shapeBbox.isEmpty()) {
+                        entry.localBbox = shapeBbox;
+                        this._cacheInvMatrix(entry);
+                      }
                     }
                     // Only add static collision bounds for map objects, not
                     // script-spawned character models that follow the player.
@@ -839,6 +847,43 @@ export class GameEntitiesService {
     root.scale.copy(scl);
     root.updateMatrixWorld(true);
     return bbox;
+  }
+
+  /**
+   * Derive a tight local-space AABB from user-authored collision shapes.
+   * Encloses all 8 OBB corners for boxes and both hemisphere centres ± radius
+   * for capsules, all expressed in model-local space.
+   */
+  private _bboxFromShapes(shapes: BoundingShape[]): THREE.Box3 | null {
+    if (!shapes.length) return null;
+    const box = new THREE.Box3();
+    box.makeEmpty();
+    const corner = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const c = new THREE.Vector3();
+    const h = new THREE.Vector3();
+    for (const s of shapes) {
+      c.set(s.center[0], s.center[1], s.center[2]);
+      q.set(s.quaternion[0], s.quaternion[1], s.quaternion[2], s.quaternion[3]);
+      if (isCapsule(s)) {
+        const r = s.radius;
+        const axis = new THREE.Vector3(0, s.height / 2, 0).applyQuaternion(q);
+        const p1 = c.clone().add(axis);
+        const p2 = c.clone().sub(axis);
+        box.expandByPoint(new THREE.Vector3(p1.x - r, p1.y - r, p1.z - r));
+        box.expandByPoint(new THREE.Vector3(p1.x + r, p1.y + r, p1.z + r));
+        box.expandByPoint(new THREE.Vector3(p2.x - r, p2.y - r, p2.z - r));
+        box.expandByPoint(new THREE.Vector3(p2.x + r, p2.y + r, p2.z + r));
+      } else if (isBox(s)) {
+        h.set(s.halfExtents[0], s.halfExtents[1], s.halfExtents[2]);
+        for (let i = 0; i < 8; i++) {
+          corner.set(i & 1 ? h.x : -h.x, i & 2 ? h.y : -h.y, i & 4 ? h.z : -h.z);
+          corner.applyQuaternion(q).add(c);
+          box.expandByPoint(corner);
+        }
+      }
+    }
+    return box;
   }
 
   /** Compute and cache the inverse world matrix for an entry (used by getFacingObject). */

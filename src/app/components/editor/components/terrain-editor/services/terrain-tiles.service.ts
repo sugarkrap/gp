@@ -1,22 +1,28 @@
 import { Injectable, inject, signal, computed } from "@angular/core";
 import * as THREE from "three";
-import { DecalGeometry } from "three/examples/jsm/geometries/DecalGeometry.js";
 import { TerrainSceneService } from "./terrain-scene.service";
 import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
 import type { GameTexture } from "../../../../../common/models/texture.model";
 import type { TerrainTile } from "../terrain.types";
 import type { BrushMode } from "../terrain.types";
 
-export interface DecalRecord {
-  textureId: string;
-  position: { x: number; y: number; z: number };
-  rotation: { x: number; y: number; z: number };
-  scale: { x: number; y: number; z: number };
+export interface DecalLayerRecord {
+  imageData: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
 }
 
-interface DecalEntry {
+interface CanvasDecalLayer {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  texture: THREE.CanvasTexture;
   mesh: THREE.Mesh;
-  textureId: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
 }
 
 export interface PlacedObjectRecord {
@@ -80,7 +86,6 @@ interface TerrainSnapshot {
   maxRow: number;
   objects: PlacedObjectRecord[];
   spawners: PlacedSpawnerRecord[];
-  decalRecords: DecalRecord[];
 }
 
 @Injectable()
@@ -115,8 +120,8 @@ export class TerrainTilesService {
   wireframe = signal(false);
   gridVisible = signal(false);
 
-  /** Active decal meshes projected onto terrain. */
-  decals: DecalEntry[] = [];
+  /** Single shared canvas decal layer painted over terrain. */
+  canvasDecal: CanvasDecalLayer | null = null;
 
   private snapshots: TerrainSnapshot[] = [];
   private snapIdx = signal(-1);
@@ -552,7 +557,6 @@ export class TerrainTilesService {
       maxCol: this.gridMaxCol(),
       minRow: this.gridMinRow(),
       maxRow: this.gridMaxRow(),
-      decalRecords: this._decalsToRecords(),
       ...extras,
     };
     const cut = this.snapIdx() + 1;
@@ -593,7 +597,6 @@ export class TerrainTilesService {
         }
       }
     }
-    this.restoreDecals(snap.decalRecords);
     this.applyExtras?.(snap.objects, snap.spawners);
   }
 
@@ -656,13 +659,15 @@ export class TerrainTilesService {
         tile.mesh.geometry.computeVertexNormals();
       }
     }
+    this.updateDecalMeshHeights();
   }
 
   // ─── Paint ───────────────────────────────────────────────────────────────────
 
+  /** Vertex-color painting for solid-color swatches only. Image textures use paintDecal. */
   paintColors(e: MouseEvent, texId: string): void {
     const tex = this.registry.textures().find((t) => t.id === texId);
-    if (!tex) return;
+    if (!tex || tex.url) return; // image textures are handled by paintDecal
 
     this.scene.setMouse(e);
     this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
@@ -673,10 +678,7 @@ export class TerrainTilesService {
     if (!hits.length) return;
 
     const worldPoint = hits[0].point;
-    const isReal = !!tex.url;
-    // Real image textures are revealed by painting toward white (they multiply
-    // the material map); color-only textures paint toward their hex color.
-    const [r, g, b] = isReal ? [1, 1, 1] : this.hexToRgb(tex.color);
+    const [r, g, b] = this.hexToRgb(tex.color);
     const radius = this.brushSize();
     const str = this.brushStrength();
 
@@ -705,21 +707,13 @@ export class TerrainTilesService {
         );
       }
 
-      if (touched) {
-        colors.needsUpdate = true;
-        // Ensure the tile shows the selected image texture as its map.
-        if (isReal) {
-          if (tile.mesh.material.map !== this.getTexture(tex.url!)) {
-            this.applyTileTexture(tile, tex);
-          }
-        }
-      }
+      if (touched) colors.needsUpdate = true;
     }
   }
 
   paintDecal(e: MouseEvent, texId: string): void {
     const tex = this.registry.textures().find((t) => t.id === texId);
-    if (!tex || !tex.url) return;
+    if (!tex) return;
 
     this.scene.setMouse(e);
     this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
@@ -729,126 +723,199 @@ export class TerrainTilesService {
     );
     if (!hits.length) return;
 
-    const hit = hits[0];
-    const mesh = hit.object as THREE.Mesh;
-    const position = hit.point.clone();
+    const worldPt = hits[0].point;
+    const layer = this.getOrCreateCanvasDecal();
+    const { canvas, ctx, texture, minX, maxX, minZ, maxZ } = layer;
+    const W = canvas.width;
+    const H = canvas.height;
 
-    const normal = hit.face!
-      .normal.clone()
-      .transformDirection(mesh.matrixWorld)
-      .normalize();
-    const q = new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(0, 0, 1),
-      normal,
-    );
-    q.multiply(
-      new THREE.Quaternion().setFromAxisAngle(
-        new THREE.Vector3(0, 0, 1),
-        Math.random() * Math.PI * 2,
-      ),
-    );
-    const orientation = new THREE.Euler().setFromQuaternion(q);
+    // V has NO inversion: Three.js CanvasTexture has flipY=true by default,
+    // which already maps canvas-top→UV-bottom. Inverting here would double-flip.
+    const u = (worldPt.x - minX) / (maxX - minX);
+    const v = (worldPt.z - minZ) / (maxZ - minZ);
+    const cx = u * W;
+    const cy = v * H;
 
-    const s = this.brushSize();
-    const size = new THREE.Vector3(s, s, s * 0.3);
+    const worldRadius = this.brushSize() * (this.SIZE / this.currentSegments);
+    const rx = (worldRadius / (maxX - minX)) * W;
+    const ry = (worldRadius / (maxZ - minZ)) * H;
+    const r = Math.max(rx, ry);
+    const str = this.brushStrength();
 
-    const decalGeo = new DecalGeometry(mesh, position, orientation, size);
-    const decalMat = new THREE.MeshStandardMaterial({
-      map: this.getTexture(tex.url),
-      transparent: true,
-      depthTest: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-    });
-    const decalMesh = new THREE.Mesh(decalGeo, decalMat);
-    decalMesh.userData["isDecal"] = true;
-    decalMesh.userData["textureId"] = texId;
-    this.scene.scene.add(decalMesh);
-    this.decals.push({ mesh: decalMesh, textureId: texId });
+    if (tex.url) {
+      const img = this.getOrLoadImage(tex.url);
+      if (img.complete && img.naturalWidth > 0) {
+        // Paint to a temp dab canvas so we can apply a smooth radial fade,
+        // avoiding the hard-edged circle stamp look.
+        const texWorldSize = this.SIZE / 4;
+        const texPixelSize = (texWorldSize / (maxX - minX)) * W;
+        const scale = texPixelSize / img.naturalWidth;
 
-    this.pushSnapshot();
+        const dabSize = Math.ceil(r * 2);
+        const dab = document.createElement("canvas");
+        dab.width = dabSize;
+        dab.height = dabSize;
+        const dabCtx = dab.getContext("2d")!;
+
+        // Tile the texture, offsetting so it aligns with the main canvas
+        // position (seamless across overlapping strokes).
+        const pattern = dabCtx.createPattern(img, "repeat");
+        if (pattern) {
+          const ox = ((cx - r) % texPixelSize + texPixelSize) % texPixelSize;
+          const oy = ((cy - r) % texPixelSize + texPixelSize) % texPixelSize;
+          pattern.setTransform(new DOMMatrix([scale, 0, 0, scale, -ox, -oy]));
+          dabCtx.fillStyle = pattern;
+          dabCtx.fillRect(0, 0, dabSize, dabSize);
+
+          // Knock out edges: radial gradient mask via destination-in.
+          const grad = dabCtx.createRadialGradient(r, r, 0, r, r, r);
+          grad.addColorStop(0, `rgba(0,0,0,${str})`);
+          grad.addColorStop(0.6, `rgba(0,0,0,${str * 0.4})`);
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          dabCtx.globalCompositeOperation = "destination-in";
+          dabCtx.fillStyle = grad;
+          dabCtx.fillRect(0, 0, dabSize, dabSize);
+
+          ctx.drawImage(dab, Math.round(cx - r), Math.round(cy - r));
+        }
+      }
+    } else {
+      const [cr, cg, cb] = this.hexToRgb(tex.color);
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      grad.addColorStop(0, `rgba(${Math.round(cr * 255)},${Math.round(cg * 255)},${Math.round(cb * 255)},${str})`);
+      grad.addColorStop(1, `rgba(${Math.round(cr * 255)},${Math.round(cg * 255)},${Math.round(cb * 255)},0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    texture.needsUpdate = true;
     this.scene.hasChanges.set(true);
   }
 
-  clearDecals(): void {
-    for (const d of this.decals) {
-      this.scene.scene.remove(d.mesh);
-      d.mesh.geometry.dispose();
-      (d.mesh.material as THREE.Material).dispose();
+  updateDecalMeshHeights(): void {
+    if (!this.canvasDecal) return;
+    const { mesh, minX, maxX, minZ, maxZ } = this.canvasDecal;
+    const pos = mesh.geometry.attributes["position"] as THREE.BufferAttribute;
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    for (let i = 0; i < pos.count; i++) {
+      const worldX = pos.getX(i) + cx;
+      const worldZ = pos.getZ(i) + cz;
+      pos.setY(i, this.getTerrainHeight(worldX, worldZ) + 0.02);
     }
-    this.decals = [];
+    pos.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
   }
 
-  private _decalsToRecords(): DecalRecord[] {
-    return this.decals.map((d) => ({
-      textureId: d.textureId,
-      position: {
-        x: d.mesh.position.x,
-        y: d.mesh.position.y,
-        z: d.mesh.position.z,
-      },
-      rotation: {
-        x: d.mesh.rotation.x,
-        y: d.mesh.rotation.y,
-        z: d.mesh.rotation.z,
-      },
-      scale: {
-        x: d.mesh.scale.x,
-        y: d.mesh.scale.y,
-        z: d.mesh.scale.z,
-      },
-    }));
+  private getOrCreateCanvasDecal(): CanvasDecalLayer {
+    if (this.canvasDecal) return this.canvasDecal;
+
+    const S = this.SIZE;
+    const minX = this.gridMinCol() * S - S / 2;
+    const maxX = this.gridMaxCol() * S + S / 2;
+    const minZ = this.gridMinRow() * S - S / 2;
+    const maxZ = this.gridMaxRow() * S + S / 2;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 2048;
+    canvas.height = 2048;
+    const ctx = canvas.getContext("2d")!;
+
+    const texture = new THREE.CanvasTexture(canvas);
+    const W = maxX - minX;
+    const H = maxZ - minZ;
+    const segsX = this.gridCols() * this.currentSegments;
+    const segsZ = this.gridRows() * this.currentSegments;
+    const geo = new THREE.PlaneGeometry(W, H, segsX, segsZ);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      roughness: 0.85,
+      metalness: 0,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+    mesh.renderOrder = 1;
+    this.scene.scene.add(mesh);
+
+    this.canvasDecal = { canvas, ctx, texture, mesh, minX, maxX, minZ, maxZ };
+    this.updateDecalMeshHeights();
+    return this.canvasDecal;
   }
 
-  restoreDecals(records: DecalRecord[]): void {
-    this.clearDecals();
-    for (const r of records) {
-      const tex = this.registry.textures().find((t) => t.id === r.textureId);
-      if (!tex?.url) continue;
+  getCanvasDecalRecord(): DecalLayerRecord | null {
+    if (!this.canvasDecal) return null;
+    const { canvas, minX, maxX, minZ, maxZ } = this.canvasDecal;
+    return { imageData: canvas.toDataURL("image/png"), minX, maxX, minZ, maxZ };
+  }
 
-      const position = new THREE.Vector3(
-        r.position.x,
-        r.position.y,
-        r.position.z,
-      );
-      const half = this.SIZE / 2;
-      const col = Math.floor((position.x + half) / this.SIZE);
-      const row = Math.floor((position.z + half) / this.SIZE);
-      const tile = this.tiles.get(this.tileKey(col, row));
-      if (!tile) continue;
+  loadCanvasDecal(record: DecalLayerRecord): void {
+    this.clearCanvasDecal();
+    const { imageData, minX, maxX, minZ, maxZ } = record;
 
-      const orientation = new THREE.Euler(
-        r.rotation.x,
-        r.rotation.y,
-        r.rotation.z,
-      );
-      const size = new THREE.Vector3(
-        r.scale.x,
-        r.scale.y,
-        r.scale.z,
-      );
+    const canvas = document.createElement("canvas");
+    canvas.width = 2048;
+    canvas.height = 2048;
+    const ctx = canvas.getContext("2d")!;
 
-      const decalGeo = new DecalGeometry(
-        tile.mesh,
-        position,
-        orientation,
-        size,
-      );
-      const decalMat = new THREE.MeshStandardMaterial({
-        map: this.getTexture(tex.url),
-        transparent: true,
-        depthTest: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -4,
-      });
-      const decalMesh = new THREE.Mesh(decalGeo, decalMat);
-      decalMesh.userData["isDecal"] = true;
-      decalMesh.userData["textureId"] = r.textureId;
-      this.scene.scene.add(decalMesh);
-      this.decals.push({ mesh: decalMesh, textureId: r.textureId });
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0);
+      if (this.canvasDecal) this.canvasDecal.texture.needsUpdate = true;
+    };
+    img.src = imageData;
+
+    const texture = new THREE.CanvasTexture(canvas);
+    const W = maxX - minX;
+    const H = maxZ - minZ;
+    const segsX = Math.round((maxX - minX) / this.SIZE) * this.currentSegments;
+    const segsZ = Math.round((maxZ - minZ) / this.SIZE) * this.currentSegments;
+    const geo = new THREE.PlaneGeometry(W, H, segsX, segsZ);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      roughness: 0.85,
+      metalness: 0,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+    mesh.renderOrder = 1;
+    this.scene.scene.add(mesh);
+
+    this.canvasDecal = { canvas, ctx, texture, mesh, minX, maxX, minZ, maxZ };
+    this.updateDecalMeshHeights();
+  }
+
+  clearCanvasDecal(): void {
+    if (!this.canvasDecal) return;
+    this.scene.scene.remove(this.canvasDecal.mesh);
+    this.canvasDecal.mesh.geometry.dispose();
+    (this.canvasDecal.mesh.material as THREE.Material).dispose();
+    this.canvasDecal.texture.dispose();
+    this.canvasDecal = null;
+  }
+
+  private readonly _imgCache = new Map<string, HTMLImageElement>();
+
+  private getOrLoadImage(url: string): HTMLImageElement {
+    let img = this._imgCache.get(url);
+    if (!img) {
+      img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = url;
+      this._imgCache.set(url, img);
     }
+    return img;
   }
 
   fillAll(texId: string): void {
@@ -1088,8 +1155,10 @@ export class TerrainTilesService {
       (m.material as THREE.Material).dispose();
     }
     this.previewMeshes = [];
-    this.clearDecals();
+    this.clearCanvasDecal();
     for (const t of this.texCache.values()) t.dispose();
     this.texCache.clear();
+    for (const img of this._imgCache.values()) img.src = "";
+    this._imgCache.clear();
   }
 }

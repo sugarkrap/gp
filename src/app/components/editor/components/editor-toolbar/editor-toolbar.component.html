@@ -63,21 +63,19 @@
             <p class="hint">Select a texture above</p>
           }
 
-          @if (selectedTextureId(); as selId) {
-            @if (registry.textures().find(t => t.id === selId)?.url) {
-              <div class="decal-toggle-row">
-                <button
-                  class="mode-btn"
-                  [class.active]="!decalMode()"
-                  (click)="decalModeChange.emit(false)"
-                >Paint</button>
-                <button
-                  class="mode-btn"
-                  [class.active]="decalMode()"
-                  (click)="decalModeChange.emit(true)"
-                >Decal</button>
-              </div>
-            }
+          @if (selectedTextureId()) {
+            <div class="decal-toggle-row">
+              <button
+                class="mode-btn"
+                [class.active]="!decalMode()"
+                (click)="decalModeChange.emit(false)"
+              >Paint</button>
+              <button
+                class="mode-btn"
+                [class.active]="decalMode()"
+                (click)="decalModeChange.emit(true)"
+              >Decal</button>
+            </div>
           }
 
           <button

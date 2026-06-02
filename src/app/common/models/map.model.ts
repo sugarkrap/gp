@@ -99,6 +99,14 @@ export interface ParsedMap {
     rotation: { x: number; y: number; z: number };
     scale: { x: number; y: number; z: number };
   }>;
+  /** Canvas-based decal paint layer (base64 PNG + world bounds). */
+  decalLayer?: {
+    imageData: string;
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+  } | null;
   /** Map of object id -> blob URL for baked models. Created at load time. */
   bakedModelUrls?: Record<string, string>;
 }

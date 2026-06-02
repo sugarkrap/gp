@@ -318,18 +318,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private propModelRef: THREE.Group | null = null;
   private readonly onPropGizmoDrag = (e: { value: boolean }): void => {
     if (e.value) {
-      if (this.propActiveTool() === "bounding") {
-        const sel = this.boundsSvc.selected();
-        if (sel) this.boundsOverlay?.setVisible(sel.id, false);
-      } else if (this.propActiveTool() === "cameras") {
+      // Bounding: keep overlay visible — objectChange updates it live on mousemove.
+      if (this.propActiveTool() === "cameras") {
         const sel = this.camerasSvc.selected();
         if (sel) this.camerasOverlay?.setVisible(sel.id, false);
       }
       return;
     }
     if (this.propActiveTool() === "bounding") {
-      const sel = this.boundsSvc.selected();
-      if (sel) this.boundsOverlay?.setVisible(sel.id, true);
       this.commitBoundsHolderToBox();
       return;
     }
@@ -1476,7 +1472,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       else if (tool === "paint") {
         const texId = this.selectedTextureId();
         if (!texId) return;
-        if (this.decalMode()) this.tilesSvc.paintDecal(e, texId);
+        const isImage = !!this.tilesSvc.registry.textures().find(t => t.id === texId)?.url;
+        if (isImage || this.decalMode()) this.tilesSvc.paintDecal(e, texId);
         else this.tilesSvc.paintColors(e, texId);
       }
     }
@@ -1512,7 +1509,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     else if (tool === "paint") {
       const texId = this.selectedTextureId();
       if (!texId) return;
-      if (this.decalMode()) this.tilesSvc.paintDecal(e, texId);
+      const isImage = !!this.tilesSvc.registry.textures().find(t => t.id === texId)?.url;
+      if (isImage || this.decalMode()) this.tilesSvc.paintDecal(e, texId);
       else this.tilesSvc.paintColors(e, texId);
     }
   }

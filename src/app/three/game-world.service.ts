@@ -2,7 +2,7 @@ import { Injectable, inject } from "@angular/core";
 import * as THREE from "three";
 import { GameSceneService } from "./game-scene.service";
 import { AssetRegistryService } from "../common/services/asset-registry.service";
-import type { ParsedMapTile } from "../common/models/map.model";
+import type { ParsedMap, ParsedMapTile } from "../common/models/map.model";
 
 @Injectable({ providedIn: "root" })
 export class GameWorldService {
@@ -11,6 +11,7 @@ export class GameWorldService {
 
   private terrainTiles: THREE.Mesh[] = [];
   private mapTilesData: ParsedMapTile[] = [];
+  private decalMesh: THREE.Mesh | null = null;
   private readonly texCache = new Map<string, THREE.Texture>();
 
   private loadTex(url: string): THREE.Texture {
@@ -115,7 +116,54 @@ export class GameWorldService {
     return 0;
   }
 
+  displayCanvasDecal(layer: ParsedMap["decalLayer"]): void {
+    this.clearDecalMesh();
+    if (!layer) return;
+
+    const { imageData, minX, maxX, minZ, maxZ } = layer;
+    const canvas = document.createElement("canvas");
+    canvas.width = 2048;
+    canvas.height = 2048;
+    const ctx = canvas.getContext("2d")!;
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0);
+      if (this.decalMesh)
+        ((this.decalMesh.material as THREE.MeshBasicMaterial).map as THREE.CanvasTexture).needsUpdate = true;
+    };
+    img.src = imageData;
+
+    const texture = new THREE.CanvasTexture(canvas);
+    const geo = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      roughness: 0.85,
+      metalness: 0,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set((minX + maxX) / 2, 0.02, (minZ + maxZ) / 2);
+    mesh.renderOrder = 1;
+    this.sceneSvc.scene.add(mesh);
+    this.decalMesh = mesh;
+  }
+
+  private clearDecalMesh(): void {
+    if (!this.decalMesh) return;
+    this.sceneSvc.scene?.remove(this.decalMesh);
+    this.decalMesh.geometry.dispose();
+    const mat = this.decalMesh.material as THREE.MeshBasicMaterial;
+    mat.map?.dispose();
+    mat.dispose();
+    this.decalMesh = null;
+  }
+
   disposeTerrain(): void {
+    this.clearDecalMesh();
     for (const m of this.terrainTiles) {
       this.sceneSvc.scene?.remove(m);
       m.geometry.dispose();

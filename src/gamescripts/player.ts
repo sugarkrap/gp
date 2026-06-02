@@ -10,13 +10,14 @@ import {
 } from "../api/game-api.types";
 
 export class PlayerScript implements GameScript {
-  private oldAction: PLAYER_ACTION | null = null;
+  private wasCrouching = false;
 
   private ANIMATIONS: Partial<
     Record<PLAYER_ACTION, AnimationClipsFor<"Rose FBX">>
   > = {
     [PLAYER_ACTION.IDLE]: "Android Rest",
     [PLAYER_ACTION.CROUCHING]: "Android Crouch Rest",
+    [PLAYER_ACTION.WALKING]: "Android Walk",
   };
 
   preload(game: PreloadAPI): void {
@@ -31,6 +32,11 @@ export class PlayerScript implements GameScript {
         model: "Rose FBX",
         "crouch.cooldown": 300, // debounce crouch-spam
       },
+      model: {
+        visibility: {
+          "Rose FBX/J_Bip_C_Head": false, // hide the head since we have a separate camera there
+        },
+      },
       camera: "Rose FBX/head",
     });
     game.animate("Rose FBX", "Android Rest");
@@ -44,42 +50,31 @@ export class PlayerScript implements GameScript {
     event: ControllerEvent,
     game: GameScriptAPI,
   ): void | Promise<void> {
-    if (event.type === CONTROLLER_EVENT_TYPE.ACTION_CHANGE) {
-      const targetAnimation = this.ANIMATIONS[event.action]!;
-      if (
-        event.action === PLAYER_ACTION.CROUCHING &&
-        this.oldAction !== PLAYER_ACTION.CROUCHING
-      ) {
-        game.animate("Rose FBX", targetAnimation, {
-          duration: 400,
-          easing: "bezier",
-        });
+    if (event.type !== CONTROLLER_EVENT_TYPE.ACTION_CHANGE) return;
 
+    let tweenDuration = 400;
+
+    // Camera follows stance, independent of locomotion action.
+    if (event.isCrouching !== this.wasCrouching) {
+      if (event.isCrouching) {
         game.set("camera", "Rose FBX/head_crouch", {
-          tween: {
-            position: true,
-            rotation: false,
-          },
+          tween: { position: true, rotation: false },
         });
-      }
-
-      if (
-        event.action !== PLAYER_ACTION.CROUCHING &&
-        this.oldAction === PLAYER_ACTION.CROUCHING
-      ) {
-        game.animate("Rose FBX", targetAnimation, {
-          duration: 500,
-          easing: "bezier",
-        });
+      } else {
+        tweenDuration = 500;
         game.set("camera", "Rose FBX/head", {
-          tween: {
-            position: true,
-            rotation: false,
-          },
+          tween: { position: true, rotation: false },
         });
       }
+      this.wasCrouching = event.isCrouching;
+    }
 
-      this.oldAction = event.action;
+    const targetAnimation = this.ANIMATIONS[event.action];
+    if (targetAnimation) {
+      game.animate("Rose FBX", targetAnimation, {
+        duration: tweenDuration,
+        easing: "bezier",
+      });
     }
   }
 }
