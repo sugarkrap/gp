@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { BoundingShape } from "../../../../common/models/bounding-box.model";
-import { isBox, isCapsule } from "../../../../common/models/bounding-box.model";
+import { isBox, isCapsule, isTriangle } from "../../../../common/models/bounding-box.model";
 
 /**
  * Pickable wireframe overlay for the prop scene's Bounding tool.
@@ -18,6 +18,40 @@ export class BoundsOverlay {
   private static readonly UNIT_CUBE = new THREE.BoxGeometry(1, 1, 1);
   /** Shared capsule geometry (radius=1, length=1); scale adapts per shape. */
   private static readonly UNIT_CAPSULE = new THREE.CapsuleGeometry(1, 1, 4, 8);
+  /**
+   * Shared wedge (triangular prism) geometry for ramp/stair shapes.
+   * Vertices span ±0.5 so the same scale = halfExtents × 2 rule applies.
+   *
+   * Layout: base rectangle at y=−0.5, back-top edge at y=+0.5, z=−0.5.
+   * Front-bottom edge (y=−0.5, z=+0.5) → back-top edge is the slope.
+   */
+  private static readonly UNIT_WEDGE: THREE.BufferGeometry = (() => {
+    const geo = new THREE.BufferGeometry();
+    // 6 vertices of the right-angle triangular prism
+    geo.setAttribute(
+      "position",
+      new THREE.BufferAttribute(
+        new Float32Array([
+          -0.5, -0.5,  0.5, // 0 bottom-front-left
+           0.5, -0.5,  0.5, // 1 bottom-front-right
+          -0.5, -0.5, -0.5, // 2 bottom-back-left
+           0.5, -0.5, -0.5, // 3 bottom-back-right
+          -0.5,  0.5, -0.5, // 4 top-back-left
+           0.5,  0.5, -0.5, // 5 top-back-right
+        ]),
+        3,
+      ),
+    );
+    geo.setIndex([
+      0, 3, 2,  0, 1, 3, // bottom
+      2, 3, 5,  2, 5, 4, // back wall
+      0, 2, 4,           // left triangle
+      1, 5, 3,           // right triangle
+      0, 4, 5,  0, 5, 1, // slope
+    ]);
+    geo.computeVertexNormals();
+    return geo;
+  })();
 
   /** Tunable: tag of edge thickness as a fraction of camera distance. */
   private static readonly LINE_OPACITY = 0.85;
@@ -40,7 +74,7 @@ export class BoundsOverlay {
     for (const s of shapes) {
       seen.add(s.id);
       let mesh = this.meshes.get(s.id);
-      const kind = isCapsule(s) ? "capsule" : "box";
+      const kind = isCapsule(s) ? "capsule" : isTriangle(s) ? "triangle" : "box";
       const currentKind = mesh?.userData["kind"] as string | undefined;
       // If the shape changed type, rebuild the mesh.
       if (mesh && currentKind !== kind) {
@@ -108,8 +142,11 @@ export class BoundsOverlay {
 
   // ── Internals ──────────────────────────────────────────────────────────────
 
-  private createMesh(id: string, kind: "box" | "capsule"): THREE.Mesh {
-    const geo = kind === "capsule" ? BoundsOverlay.UNIT_CAPSULE : BoundsOverlay.UNIT_CUBE;
+  private createMesh(id: string, kind: "box" | "capsule" | "triangle"): THREE.Mesh {
+    const geo =
+      kind === "capsule" ? BoundsOverlay.UNIT_CAPSULE :
+      kind === "triangle" ? BoundsOverlay.UNIT_WEDGE :
+      BoundsOverlay.UNIT_CUBE;
     // Translucent fill so the shape is visible from inside the model too.
     const fillMat = new THREE.MeshBasicMaterial({
       color: BoundsOverlay.COLOR_BASE,
@@ -199,7 +236,7 @@ export class BoundsOverlay {
       const h = Math.max(0, s.height);
       mesh.scale.set(r, (h + 2 * r) / 3, r);
     } else {
-      // Unit cube → scale to full extents (halfExtents × 2 on each axis).
+      // Box and triangle both use halfExtents; unit geometry spans ±0.5.
       mesh.scale.set(
         Math.max(0.001, s.halfExtents[0] * 2),
         Math.max(0.001, s.halfExtents[1] * 2),

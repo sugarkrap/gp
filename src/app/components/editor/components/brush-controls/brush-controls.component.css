@@ -3,14 +3,16 @@
   font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
 }
 
-.brush-mode-list {
+.brush-mode-list,
+.brush-shape-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 2px 5px;
 }
 
-.brush-mode-btn {
+.brush-mode-btn,
+.brush-shape-btn {
   height: 22px;
   padding: 0 8px;
   text-align: left;
@@ -26,7 +28,8 @@
   cursor: pointer;
 }
 
-.brush-mode-btn:active {
+.brush-mode-btn:active,
+.brush-shape-btn:active {
   border-top: 1px solid #404040;
   border-left: 1px solid #404040;
   border-right: 1px solid #e8e4dc;
@@ -34,7 +37,8 @@
   box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
 }
 
-.brush-mode-btn.active {
+.brush-mode-btn.active,
+.brush-shape-btn.active {
   background: #660099;
   color: #fff;
   border-top: 1px solid #8800cc;

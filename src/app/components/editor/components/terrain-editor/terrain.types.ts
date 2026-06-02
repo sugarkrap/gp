@@ -6,6 +6,7 @@ import {
 } from "../../../../common/models/game-object.model";
 
 export type BrushMode = "raise" | "lower" | "smooth" | "flatten";
+export type BrushShape = "round" | "square";
 export type GizmoMode = "translate" | "rotate" | "scale";
 
 export interface TerrainTile {

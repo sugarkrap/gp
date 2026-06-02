@@ -1,5 +1,5 @@
 import { Component, input, output } from "@angular/core";
-import { BrushMode } from "../terrain-editor/terrain.types";
+import { BrushMode, BrushShape } from "../terrain-editor/terrain.types";
 import { ValueSliderComponent } from "../value-slider/value-slider.component";
 
 /**
@@ -19,12 +19,14 @@ export class BrushControlsComponent {
   brushMode = input<BrushMode>("raise");
   brushSize = input<number>(4);
   brushStrength = input<number>(0.5);
+  brushShape = input<BrushShape>("round");
   canUndo = input<boolean>(false);
   canRedo = input<boolean>(false);
 
   brushModeChange = output<BrushMode>();
   brushSizeChange = output<number>();
   brushStrengthChange = output<number>();
+  brushShapeChange = output<BrushShape>();
   undo = output<void>();
   redo = output<void>();
 
@@ -33,5 +35,10 @@ export class BrushControlsComponent {
     { id: "lower",   label: "▼ Lower" },
     { id: "smooth",  label: "~ Smooth" },
     { id: "flatten", label: "⬜ Flatten" },
+  ];
+
+  readonly brushShapes: { id: BrushShape; label: string }[] = [
+    { id: "round",  label: "● Round" },
+    { id: "square", label: "■ Square" },
   ];
 }

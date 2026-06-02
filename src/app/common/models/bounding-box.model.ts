@@ -42,7 +42,27 @@ export interface BoundingCapsuleData extends BoundingShapeBase {
   height: number;
 }
 
-export type BoundingShape = BoundingBoxData | BoundingCapsuleData;
+/**
+ * Triangular-prism (wedge/ramp) shape for authoring stair and slope collision.
+ *
+ * The prism lies in local space with:
+ *  - full base rectangle at y = −halfExtents[1]
+ *  - back edge raised to y = +halfExtents[1] at z = −halfExtents[2]
+ *  - front-bottom edge at y = −halfExtents[1], z = +halfExtents[2]
+ *
+ * Collision response for slopes is NOT yet wired into the FPS controller;
+ * this shape is saved and loaded but currently acts as a visual guide only.
+ */
+export interface BoundingTriangleData extends BoundingShapeBase {
+  type: "triangle";
+  /** Half-extents [halfWidth, halfHeight, halfDepth] of the enclosing box. */
+  halfExtents: [number, number, number];
+}
+
+export type BoundingShape =
+  | BoundingBoxData
+  | BoundingCapsuleData
+  | BoundingTriangleData;
 
 /** Narrow a record to a capsule (handles legacy entries that lack `type`). */
 export function isCapsule(s: BoundingShape): s is BoundingCapsuleData {
@@ -52,6 +72,11 @@ export function isCapsule(s: BoundingShape): s is BoundingCapsuleData {
 /** Narrow a record to a box (treats `type` absent or `"box"` as a box). */
 export function isBox(s: BoundingShape): s is BoundingBoxData {
   return s.type === undefined || s.type === "box";
+}
+
+/** Narrow a record to a triangle/ramp wedge. */
+export function isTriangle(s: BoundingShape): s is BoundingTriangleData {
+  return s.type === "triangle";
 }
 
 /**

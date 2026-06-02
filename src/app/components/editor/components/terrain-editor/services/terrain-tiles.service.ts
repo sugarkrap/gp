@@ -4,7 +4,7 @@ import { TerrainSceneService } from "./terrain-scene.service";
 import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
 import type { GameTexture } from "../../../../../common/models/texture.model";
 import type { TerrainTile } from "../terrain.types";
-import type { BrushMode } from "../terrain.types";
+import type { BrushMode, BrushShape } from "../terrain.types";
 
 /**
  * Debug aid: when true, the decal layer's color + normal canvases are mirrored
@@ -139,6 +139,7 @@ export class TerrainTilesService {
   brushSize = signal(4);
   brushStrength = signal(0.5);
   brushMode = signal<BrushMode>("raise");
+  brushShape = signal<BrushShape>("round");
   decalMode = signal(false);
   wireframe = signal(false);
   gridVisible = signal(false);
@@ -407,6 +408,8 @@ export class TerrainTilesService {
   /** Show/move a ring on the terrain at `point` with radius matching the brush. */
   showBrushRing(point: THREE.Vector3): void {
     const radius = this.brushSize() * (this.SIZE / this.currentSegments);
+    const shape = this.brushShape();
+    const geoKey = `${radius}-${shape}`;
     if (!this.brushRing) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0x9b30ff,
@@ -416,16 +419,16 @@ export class TerrainTilesService {
         depthTest: false, // render on top so it reads like a decal over bumps
         depthWrite: false,
       });
-      const mesh = new THREE.Mesh(this.buildRingGeometry(radius), mat);
+      const mesh = new THREE.Mesh(this.buildBrushCursorGeometry(radius, shape), mat);
       mesh.renderOrder = 999;
       mesh.rotation.x = -Math.PI / 2;
       this.scene.scene.add(mesh);
       this.brushRing = mesh;
-      this.brushRing.userData["radius"] = radius;
-    } else if (this.brushRing.userData["radius"] !== radius) {
+      this.brushRing.userData["geoKey"] = geoKey;
+    } else if (this.brushRing.userData["geoKey"] !== geoKey) {
       this.brushRing.geometry.dispose();
-      this.brushRing.geometry = this.buildRingGeometry(radius);
-      this.brushRing.userData["radius"] = radius;
+      this.brushRing.geometry = this.buildBrushCursorGeometry(radius, shape);
+      this.brushRing.userData["geoKey"] = geoKey;
     }
     this.brushRing.position.set(point.x, point.y + 0.05, point.z);
     this.brushRing.visible = true;
@@ -435,8 +438,30 @@ export class TerrainTilesService {
     if (this.brushRing) this.brushRing.visible = false;
   }
 
-  private buildRingGeometry(radius: number): THREE.RingGeometry {
+  private buildBrushCursorGeometry(
+    radius: number,
+    shape: BrushShape,
+  ): THREE.BufferGeometry {
     const thickness = Math.max(0.08, radius * 0.04);
+    if (shape === "square") {
+      const s = new THREE.Shape();
+      s.moveTo(-radius, -radius);
+      s.lineTo(radius, -radius);
+      s.lineTo(radius, radius);
+      s.lineTo(-radius, radius);
+      s.lineTo(-radius, -radius);
+
+      const hole = new THREE.Path();
+      const inner = radius - thickness;
+      hole.moveTo(-inner, -inner);
+      hole.lineTo(inner, -inner);
+      hole.lineTo(inner, inner);
+      hole.lineTo(-inner, inner);
+      hole.lineTo(-inner, -inner);
+      s.holes.push(hole);
+
+      return new THREE.ShapeGeometry(s);
+    }
     return new THREE.RingGeometry(radius - thickness, radius, 48);
   }
 
@@ -661,6 +686,7 @@ export class TerrainTilesService {
     const radius = this.brushSize();
     const str = this.brushStrength();
     const mode = this.brushMode();
+    const shape = this.brushShape();
 
     for (const tile of this.allTiles()) {
       const localPoint = tile.mesh.worldToLocal(worldPoint.clone());
@@ -672,10 +698,18 @@ export class TerrainTilesService {
       for (let i = 0; i < pos.count; i++) {
         const dx = pos.getX(i) - localPoint.x;
         const dz = pos.getZ(i) - localPoint.z;
-        const dist = Math.sqrt(dx * dx + dz * dz);
-        if (dist >= radius) continue;
+        let dist: number;
+        let falloff: number;
+        if (shape === "square") {
+          dist = Math.max(Math.abs(dx), Math.abs(dz));
+          if (dist >= radius) continue;
+          falloff = 1 - dist / radius;
+        } else {
+          dist = Math.sqrt(dx * dx + dz * dz);
+          if (dist >= radius) continue;
+          falloff = Math.pow(1 - dist / radius, 2);
+        }
         touched = true;
-        const falloff = Math.pow(1 - dist / radius, 2);
         const y = pos.getY(i);
         if (mode === "raise") pos.setY(i, y + str * falloff * 0.08);
         else if (mode === "lower") pos.setY(i, y - str * falloff * 0.08);
@@ -710,6 +744,7 @@ export class TerrainTilesService {
     const [r, g, b] = this.hexToRgb(tex.color);
     const radius = this.brushSize();
     const str = this.brushStrength();
+    const shape = this.brushShape();
 
     for (const tile of this.allTiles()) {
       const localPoint = tile.mesh.worldToLocal(worldPoint.clone());
@@ -724,10 +759,18 @@ export class TerrainTilesService {
       for (let i = 0; i < pos.count; i++) {
         const dx = pos.getX(i) - localPoint.x;
         const dz = pos.getZ(i) - localPoint.z;
-        const dist = Math.sqrt(dx * dx + dz * dz);
-        if (dist >= radius) continue;
+        let dist: number;
+        let falloff: number;
+        if (shape === "square") {
+          dist = Math.max(Math.abs(dx), Math.abs(dz));
+          if (dist >= radius) continue;
+          falloff = (1 - dist / radius) * str;
+        } else {
+          dist = Math.sqrt(dx * dx + dz * dz);
+          if (dist >= radius) continue;
+          falloff = Math.pow(1 - dist / radius, 2) * str;
+        }
         touched = true;
-        const falloff = Math.pow(1 - dist / radius, 2) * str;
         colors.setXYZ(
           i,
           colors.getX(i) + (r - colors.getX(i)) * falloff,

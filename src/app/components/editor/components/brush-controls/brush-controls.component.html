@@ -22,6 +22,16 @@
   (valueChange)="brushStrengthChange.emit($event)"
 />
 
+<div class="brush-shape-list">
+  @for (shape of brushShapes; track shape.id) {
+    <button
+      class="brush-shape-btn"
+      [class.active]="brushShape() === shape.id"
+      (click)="brushShapeChange.emit(shape.id)"
+    >{{ shape.label }}</button>
+  }
+</div>
+
 <div class="divider-h"></div>
 
 <div class="history-row">

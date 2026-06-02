@@ -3,6 +3,7 @@ import * as THREE from "three";
 import type {
   BoundingBoxData,
   BoundingCapsuleData,
+  BoundingTriangleData,
   BoundingShape,
   CollisionFile,
 } from "../../../../../common/models/bounding-box.model";
@@ -146,6 +147,22 @@ export class BoundsService {
     this.selectedId.set(capsule.id);
     this.scheduleSave();
     return capsule;
+  }
+
+  /** Add a new triangle/ramp (wedge) shape for stairs/slopes. */
+  addTriangle(): BoundingTriangleData {
+    const seed = this.autoAabb();
+    const tri: BoundingTriangleData = {
+      type: "triangle",
+      id: crypto.randomUUID(),
+      center: seed ? [...seed.center] : [0, 0.5, 0],
+      halfExtents: seed ? [...seed.halfExtents] : [0.5, 0.5, 0.5],
+      quaternion: [0, 0, 0, 1],
+    };
+    this.shapes.update((list) => [...list, tri]);
+    this.selectedId.set(tri.id);
+    this.scheduleSave();
+    return tri;
   }
 
   deleteSelected(): void {

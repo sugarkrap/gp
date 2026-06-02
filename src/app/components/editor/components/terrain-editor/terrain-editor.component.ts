@@ -18,7 +18,7 @@ import { PreviewDialogComponent } from "../preview-dialog/preview-dialog.compone
 import { ContextMenuComponent } from "../../../shared/context-menu/context-menu.component";
 import type { ContextMenuItem } from "../../../shared/context-menu/context-menu.component";
 import { EditorTool } from "../../editor.types";
-import type { BrushMode, GizmoMode } from "./terrain.types";
+import type { BrushMode, BrushShape, GizmoMode } from "./terrain.types";
 import type { GameObject } from "../../../../common/models/game-object.model";
 import { TerrainSceneService } from "./services/terrain-scene.service";
 import { TerrainTilesService } from "./services/terrain-tiles.service";
@@ -153,6 +153,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly brushSize = this.tilesSvc.brushSize;
   readonly brushStrength = this.tilesSvc.brushStrength;
   readonly brushMode = this.tilesSvc.brushMode;
+  readonly brushShape = this.tilesSvc.brushShape;
   readonly wireframe = this.tilesSvc.wireframe;
   readonly gridVisible = this.tilesSvc.gridVisible;
   readonly canUndo = this.tilesSvc.canUndo;
@@ -954,6 +955,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   setBrushStrength(strength: number): void {
     this.tilesSvc.brushStrength.set(strength);
+  }
+
+  setBrushShape(shape: BrushShape): void {
+    this.tilesSvc.brushShape.set(shape);
   }
 
   setDecalMode(mode: boolean): void {
