@@ -4,227 +4,253 @@
     "name": "Car",
     "subcategory": "vehicles",
     "modelUrl": "/models/Car 01/Car.gltf",
-    "previewUrl": "/models/Car 01/Car_preview.png"
+    "previewUrl": "/models/Car 01/Car_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-car-02-car2",
     "name": "Car2",
     "subcategory": "vehicles",
     "modelUrl": "/models/Car 02/Car2.gltf",
-    "previewUrl": "/models/Car 02/Car2_preview.png"
+    "previewUrl": "/models/Car 02/Car2_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-car-04-car4",
     "name": "Car4",
     "subcategory": "vehicles",
     "modelUrl": "/models/Car 04/Car4.gltf",
-    "previewUrl": "/models/Car 04/Car4_preview.png"
+    "previewUrl": "/models/Car 04/Car4_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-car-05-car5",
     "name": "Car5",
     "subcategory": "vehicles",
     "modelUrl": "/models/Car 05/Car5.gltf",
-    "previewUrl": "/models/Car 05/Car5_preview.png"
+    "previewUrl": "/models/Car 05/Car5_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-car-05-car5-police",
     "name": "Car5 Police",
     "subcategory": "vehicles",
     "modelUrl": "/models/Car 05/Car5_Police.gltf",
-    "previewUrl": "/models/Car 05/Car5_Police_preview.png"
+    "previewUrl": "/models/Car 05/Car5_Police_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-car-05-car5-taxi",
     "name": "Car5 Taxi",
     "subcategory": "vehicles",
     "modelUrl": "/models/Car 05/Car5_Taxi.gltf",
-    "previewUrl": "/models/Car 05/Car5_Taxi_preview.png"
+    "previewUrl": "/models/Car 05/Car5_Taxi_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-car-06-car6",
     "name": "Car6",
     "subcategory": "vehicles",
     "modelUrl": "/models/Car 06/Car6.gltf",
-    "previewUrl": "/models/Car 06/Car6_preview.png"
+    "previewUrl": "/models/Car 06/Car6_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-car-07-car7",
     "name": "Car7",
     "subcategory": "vehicles",
     "modelUrl": "/models/Car 07/Car7.gltf",
-    "previewUrl": "/models/Car 07/Car7_preview.png"
+    "previewUrl": "/models/Car 07/Car7_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-car-08-car8",
     "name": "Car8",
     "subcategory": "vehicles",
     "modelUrl": "/models/Car 08/Car8.gltf",
-    "previewUrl": "/models/Car 08/Car8_preview.png"
+    "previewUrl": "/models/Car 08/Car8_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-barrel",
     "name": "Barrel",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Barrel.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Barrel_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Barrel_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-chainlink-fence",
     "name": "Chainlink Fence",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Chainlink Fence.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Chainlink Fence_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Chainlink Fence_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-concrete-barricade",
     "name": "Concrete Barricade",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Concrete Barricade.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Concrete Barricade_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Concrete Barricade_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-concrete-ramps",
     "name": "Concrete Ramps",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Concrete Ramps.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Concrete Ramps_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Concrete Ramps_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-handrail",
     "name": "Handrail",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Handrail.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Handrail_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Handrail_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-large-shed-a",
     "name": "Large Shed A",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Large Shed A.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Large Shed A_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Large Shed A_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-large-shed-b",
     "name": "Large Shed B",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Large Shed B.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Large Shed B_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Large Shed B_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-leanto-a",
     "name": "Leanto A",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Leanto A.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Leanto A_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Leanto A_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-leanto-b",
     "name": "Leanto B",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Leanto B.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Leanto B_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Leanto B_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-metal-gantry-floor",
     "name": "Metal Gantry Floor",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Metal Gantry Floor.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Metal Gantry Floor_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Metal Gantry Floor_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-pallet",
     "name": "Pallet",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Pallet.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Pallet_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Pallet_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-shack-a",
     "name": "Shack A",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Shack A.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Shack A_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Shack A_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-shacks-shanties-sheds-and-gantries-0001-stairs",
     "name": "Stairs",
     "subcategory": "shacks",
     "modelUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Stairs.gltf",
-    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Stairs_preview.png"
+    "previewUrl": "/models/Shacks Shanties Sheds and Gantries 0001/Stairs_preview.png",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-wreckage-3-types",
     "name": "wreckage 3 types",
     "subcategory": "props",
     "modelUrl": "/models/wreckage-3-types.gltf",
-    "previewUrl": "/models/wreckage-3-types_preview.png"
-  },
-  {
-    "id": "obj-model-props-character-01",
-    "name": "Character 01",
+    "previewUrl": "/models/wreckage-3-types_preview.png",
     "type": "model",
     "kind": "mesh",
     "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Character_01.gltf",
-    "previewUrl": "/models/props/Character_01_preview.png"
-  },
-  {
-    "id": "obj-model-props-character-02",
-    "name": "Character 02",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Character_02.gltf",
-    "previewUrl": "/models/props/Character_02_preview.png"
-  },
-  {
-    "id": "obj-model-props-character-03",
-    "name": "Character 03",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Character_03.gltf",
-    "previewUrl": "/models/props/Character_03_preview.png"
-  },
-  {
-    "id": "obj-model-props-character-04",
-    "name": "Character 04",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Character_04.gltf",
-    "previewUrl": "/models/props/Character_04_preview.png"
-  },
-  {
-    "id": "obj-model-props-character-05",
-    "name": "Character 05",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Character_05.gltf",
-    "previewUrl": "/models/props/Character_05_preview.png"
-  },
-  {
-    "id": "obj-model-props-character-06",
-    "name": "Character 06",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Character_06.gltf",
-    "previewUrl": "/models/props/Character_06_preview.png"
+    "defaultColor": "#ffffff"
   },
   {
     "id": "obj-model-props-Character_01",
@@ -293,7 +319,7 @@
     "previewUrl": "/models/props/Character_06_preview.png"
   },
   {
-    "id": "obj-model-props-Character_07",
+    "id": "obj-model-props-character-07",
     "name": "Character 07",
     "type": "model",
     "kind": "mesh",
@@ -304,7 +330,7 @@
     "previewUrl": "/models/props/Character_07_preview.png"
   },
   {
-    "id": "obj-model-props-Character_08",
+    "id": "obj-model-props-character-08",
     "name": "Character 08",
     "type": "model",
     "kind": "mesh",
@@ -315,7 +341,7 @@
     "previewUrl": "/models/props/Character_08_preview.png"
   },
   {
-    "id": "obj-model-props-Character_09",
+    "id": "obj-model-props-character-09",
     "name": "Character 09",
     "type": "model",
     "kind": "mesh",
@@ -326,7 +352,7 @@
     "previewUrl": "/models/props/Character_09_preview.png"
   },
   {
-    "id": "obj-model-props-Character_10",
+    "id": "obj-model-props-character-10",
     "name": "Character 10",
     "type": "model",
     "kind": "mesh",
@@ -337,7 +363,7 @@
     "previewUrl": "/models/props/Character_10_preview.png"
   },
   {
-    "id": "obj-model-props-Character_11",
+    "id": "obj-model-props-character-11",
     "name": "Character 11",
     "type": "model",
     "kind": "mesh",
@@ -348,7 +374,7 @@
     "previewUrl": "/models/props/Character_11_preview.png"
   },
   {
-    "id": "obj-model-props-Character_12",
+    "id": "obj-model-props-character-12",
     "name": "Character 12",
     "type": "model",
     "kind": "mesh",
@@ -359,7 +385,7 @@
     "previewUrl": "/models/props/Character_12_preview.png"
   },
   {
-    "id": "obj-model-props-Character_13",
+    "id": "obj-model-props-character-13",
     "name": "Character 13",
     "type": "model",
     "kind": "mesh",
@@ -370,7 +396,7 @@
     "previewUrl": "/models/props/Character_13_preview.png"
   },
   {
-    "id": "obj-model-props-Character_14",
+    "id": "obj-model-props-character-14",
     "name": "Character 14",
     "type": "model",
     "kind": "mesh",
@@ -381,7 +407,7 @@
     "previewUrl": "/models/props/Character_14_preview.png"
   },
   {
-    "id": "obj-model-props-Character_15",
+    "id": "obj-model-props-character-15",
     "name": "Character 15",
     "type": "model",
     "kind": "mesh",
@@ -392,7 +418,7 @@
     "previewUrl": "/models/props/Character_15_preview.png"
   },
   {
-    "id": "obj-model-props-Character_16",
+    "id": "obj-model-props-character-16",
     "name": "Character 16",
     "type": "model",
     "kind": "mesh",
@@ -403,7 +429,7 @@
     "previewUrl": "/models/props/Character_16_preview.png"
   },
   {
-    "id": "obj-model-props-Character_17_Female_Police",
+    "id": "obj-model-props-character-17-female-police",
     "name": "Character 17 Female Police",
     "type": "model",
     "kind": "mesh",
@@ -414,7 +440,7 @@
     "previewUrl": "/models/props/Character_17_Female_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_17_Police",
+    "id": "obj-model-props-character-17-police",
     "name": "Character 17 Police",
     "type": "model",
     "kind": "mesh",
@@ -425,7 +451,7 @@
     "previewUrl": "/models/props/Character_17_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_18_Female_Police",
+    "id": "obj-model-props-character-18-female-police",
     "name": "Character 18 Female Police",
     "type": "model",
     "kind": "mesh",
@@ -436,7 +462,7 @@
     "previewUrl": "/models/props/Character_18_Female_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_18_Police",
+    "id": "obj-model-props-character-18-police",
     "name": "Character 18 Police",
     "type": "model",
     "kind": "mesh",
@@ -447,7 +473,7 @@
     "previewUrl": "/models/props/Character_18_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_19_Female_Police",
+    "id": "obj-model-props-character-19-female-police",
     "name": "Character 19 Female Police",
     "type": "model",
     "kind": "mesh",
@@ -458,7 +484,7 @@
     "previewUrl": "/models/props/Character_19_Female_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_19_Police",
+    "id": "obj-model-props-character-19-police",
     "name": "Character 19 Police",
     "type": "model",
     "kind": "mesh",
@@ -469,7 +495,7 @@
     "previewUrl": "/models/props/Character_19_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_20_Female_Police",
+    "id": "obj-model-props-character-20-female-police",
     "name": "Character 20 Female Police",
     "type": "model",
     "kind": "mesh",
@@ -480,7 +506,7 @@
     "previewUrl": "/models/props/Character_20_Female_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_20_Police",
+    "id": "obj-model-props-character-20-police",
     "name": "Character 20 Police",
     "type": "model",
     "kind": "mesh",
@@ -491,7 +517,7 @@
     "previewUrl": "/models/props/Character_20_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_21_Female_Firefighter",
+    "id": "obj-model-props-character-21-female-firefighter",
     "name": "Character 21 Female Firefighter",
     "type": "model",
     "kind": "mesh",
@@ -502,7 +528,7 @@
     "previewUrl": "/models/props/Character_21_Female_Firefighter_preview.png"
   },
   {
-    "id": "obj-model-props-Character_21_Police",
+    "id": "obj-model-props-character-21-police",
     "name": "Character 21 Police",
     "type": "model",
     "kind": "mesh",
@@ -513,7 +539,7 @@
     "previewUrl": "/models/props/Character_21_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_22_Female_Firefighter",
+    "id": "obj-model-props-character-22-female-firefighter",
     "name": "Character 22 Female Firefighter",
     "type": "model",
     "kind": "mesh",
@@ -524,7 +550,7 @@
     "previewUrl": "/models/props/Character_22_Female_Firefighter_preview.png"
   },
   {
-    "id": "obj-model-props-Character_22_Police",
+    "id": "obj-model-props-character-22-police",
     "name": "Character 22 Police",
     "type": "model",
     "kind": "mesh",
@@ -535,7 +561,7 @@
     "previewUrl": "/models/props/Character_22_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_23_Female_Doctor",
+    "id": "obj-model-props-character-23-female-doctor",
     "name": "Character 23 Female Doctor",
     "type": "model",
     "kind": "mesh",
@@ -546,7 +572,7 @@
     "previewUrl": "/models/props/Character_23_Female_Doctor_preview.png"
   },
   {
-    "id": "obj-model-props-Character_23_Firefighter",
+    "id": "obj-model-props-character-23-firefighter",
     "name": "Character 23 Firefighter",
     "type": "model",
     "kind": "mesh",
@@ -557,7 +583,7 @@
     "previewUrl": "/models/props/Character_23_Firefighter_preview.png"
   },
   {
-    "id": "obj-model-props-Character_24_Female_Doctor",
+    "id": "obj-model-props-character-24-female-doctor",
     "name": "Character 24 Female Doctor",
     "type": "model",
     "kind": "mesh",
@@ -568,7 +594,7 @@
     "previewUrl": "/models/props/Character_24_Female_Doctor_preview.png"
   },
   {
-    "id": "obj-model-props-Character_24_Firefighter",
+    "id": "obj-model-props-character-24-firefighter",
     "name": "Character 24 Firefighter",
     "type": "model",
     "kind": "mesh",
@@ -579,7 +605,7 @@
     "previewUrl": "/models/props/Character_24_Firefighter_preview.png"
   },
   {
-    "id": "obj-model-props-Character_25_Doctor",
+    "id": "obj-model-props-character-25-doctor",
     "name": "Character 25 Doctor",
     "type": "model",
     "kind": "mesh",
@@ -590,7 +616,7 @@
     "previewUrl": "/models/props/Character_25_Doctor_preview.png"
   },
   {
-    "id": "obj-model-props-Character_25_Female_Police",
+    "id": "obj-model-props-character-25-female-police",
     "name": "Character 25 Female Police",
     "type": "model",
     "kind": "mesh",
@@ -601,7 +627,7 @@
     "previewUrl": "/models/props/Character_25_Female_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_26_Doctor",
+    "id": "obj-model-props-character-26-doctor",
     "name": "Character 26 Doctor",
     "type": "model",
     "kind": "mesh",
@@ -612,7 +638,7 @@
     "previewUrl": "/models/props/Character_26_Doctor_preview.png"
   },
   {
-    "id": "obj-model-props-Character_26_Female_Police",
+    "id": "obj-model-props-character-26-female-police",
     "name": "Character 26 Female Police",
     "type": "model",
     "kind": "mesh",
@@ -623,7 +649,7 @@
     "previewUrl": "/models/props/Character_26_Female_Police_preview.png"
   },
   {
-    "id": "obj-model-props-Character_27_Female_HM",
+    "id": "obj-model-props-character-27-female-hm",
     "name": "Character 27 Female HM",
     "type": "model",
     "kind": "mesh",
@@ -634,7 +660,7 @@
     "previewUrl": "/models/props/Character_27_Female_HM_preview.png"
   },
   {
-    "id": "obj-model-props-Character_27_HM",
+    "id": "obj-model-props-character-27-hm",
     "name": "Character 27 HM",
     "type": "model",
     "kind": "mesh",
@@ -645,7 +671,7 @@
     "previewUrl": "/models/props/Character_27_HM_preview.png"
   },
   {
-    "id": "obj-model-props-Character_28_Female_HM",
+    "id": "obj-model-props-character-28-female-hm",
     "name": "Character 28 Female HM",
     "type": "model",
     "kind": "mesh",
@@ -656,7 +682,7 @@
     "previewUrl": "/models/props/Character_28_Female_HM_preview.png"
   },
   {
-    "id": "obj-model-props-Character_28_HM",
+    "id": "obj-model-props-character-28-hm",
     "name": "Character 28 HM",
     "type": "model",
     "kind": "mesh",
@@ -667,7 +693,7 @@
     "previewUrl": "/models/props/Character_28_HM_preview.png"
   },
   {
-    "id": "obj-model-props-Character_29",
+    "id": "obj-model-props-character-29",
     "name": "Character 29",
     "type": "model",
     "kind": "mesh",
@@ -678,7 +704,7 @@
     "previewUrl": "/models/props/Character_29_preview.png"
   },
   {
-    "id": "obj-model-props-Character_29_Female",
+    "id": "obj-model-props-character-29-female",
     "name": "Character 29 Female",
     "type": "model",
     "kind": "mesh",
@@ -689,7 +715,7 @@
     "previewUrl": "/models/props/Character_29_Female_preview.png"
   },
   {
-    "id": "obj-model-props-Character_30",
+    "id": "obj-model-props-character-30",
     "name": "Character 30",
     "type": "model",
     "kind": "mesh",
@@ -700,7 +726,7 @@
     "previewUrl": "/models/props/Character_30_preview.png"
   },
   {
-    "id": "obj-model-props-Character_30_Female",
+    "id": "obj-model-props-character-30-female",
     "name": "Character 30 Female",
     "type": "model",
     "kind": "mesh",
@@ -711,7 +737,7 @@
     "previewUrl": "/models/props/Character_30_Female_preview.png"
   },
   {
-    "id": "obj-model-props-Character_31",
+    "id": "obj-model-props-character-31",
     "name": "Character 31",
     "type": "model",
     "kind": "mesh",
@@ -722,7 +748,7 @@
     "previewUrl": "/models/props/Character_31_preview.png"
   },
   {
-    "id": "obj-model-props-Character_31_Female",
+    "id": "obj-model-props-character-31-female",
     "name": "Character 31 Female",
     "type": "model",
     "kind": "mesh",
@@ -733,7 +759,7 @@
     "previewUrl": "/models/props/Character_31_Female_preview.png"
   },
   {
-    "id": "obj-model-props-Character_32",
+    "id": "obj-model-props-character-32",
     "name": "Character 32",
     "type": "model",
     "kind": "mesh",
@@ -744,7 +770,7 @@
     "previewUrl": "/models/props/Character_32_preview.png"
   },
   {
-    "id": "obj-model-props-Character_32_Female",
+    "id": "obj-model-props-character-32-female",
     "name": "Character 32 Female",
     "type": "model",
     "kind": "mesh",
@@ -755,7 +781,7 @@
     "previewUrl": "/models/props/Character_32_Female_preview.png"
   },
   {
-    "id": "obj-model-props-Character_33_Female",
+    "id": "obj-model-props-character-33-female",
     "name": "Character 33 Female",
     "type": "model",
     "kind": "mesh",
@@ -766,7 +792,7 @@
     "previewUrl": "/models/props/Character_33_Female_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_02",
+    "id": "obj-model-props-character-female-02",
     "name": "Character Female 02",
     "type": "model",
     "kind": "mesh",
@@ -777,7 +803,7 @@
     "previewUrl": "/models/props/Character_Female_02_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_03",
+    "id": "obj-model-props-character-female-03",
     "name": "Character Female 03",
     "type": "model",
     "kind": "mesh",
@@ -788,7 +814,7 @@
     "previewUrl": "/models/props/Character_Female_03_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_04",
+    "id": "obj-model-props-character-female-04",
     "name": "Character Female 04",
     "type": "model",
     "kind": "mesh",
@@ -799,7 +825,7 @@
     "previewUrl": "/models/props/Character_Female_04_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_05",
+    "id": "obj-model-props-character-female-05",
     "name": "Character Female 05",
     "type": "model",
     "kind": "mesh",
@@ -810,7 +836,7 @@
     "previewUrl": "/models/props/Character_Female_05_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_06",
+    "id": "obj-model-props-character-female-06",
     "name": "Character Female 06",
     "type": "model",
     "kind": "mesh",
@@ -821,7 +847,7 @@
     "previewUrl": "/models/props/Character_Female_06_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_07",
+    "id": "obj-model-props-character-female-07",
     "name": "Character Female 07",
     "type": "model",
     "kind": "mesh",
@@ -832,7 +858,7 @@
     "previewUrl": "/models/props/Character_Female_07_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_08",
+    "id": "obj-model-props-character-female-08",
     "name": "Character Female 08",
     "type": "model",
     "kind": "mesh",
@@ -843,7 +869,7 @@
     "previewUrl": "/models/props/Character_Female_08_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_09",
+    "id": "obj-model-props-character-female-09",
     "name": "Character Female 09",
     "type": "model",
     "kind": "mesh",
@@ -854,7 +880,7 @@
     "previewUrl": "/models/props/Character_Female_09_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_10",
+    "id": "obj-model-props-character-female-10",
     "name": "Character Female 10",
     "type": "model",
     "kind": "mesh",
@@ -865,7 +891,7 @@
     "previewUrl": "/models/props/Character_Female_10_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_11",
+    "id": "obj-model-props-character-female-11",
     "name": "Character Female 11",
     "type": "model",
     "kind": "mesh",
@@ -876,7 +902,7 @@
     "previewUrl": "/models/props/Character_Female_11_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_12",
+    "id": "obj-model-props-character-female-12",
     "name": "Character Female 12",
     "type": "model",
     "kind": "mesh",
@@ -887,7 +913,7 @@
     "previewUrl": "/models/props/Character_Female_12_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_13",
+    "id": "obj-model-props-character-female-13",
     "name": "Character Female 13",
     "type": "model",
     "kind": "mesh",
@@ -898,7 +924,7 @@
     "previewUrl": "/models/props/Character_Female_13_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_14",
+    "id": "obj-model-props-character-female-14",
     "name": "Character Female 14",
     "type": "model",
     "kind": "mesh",
@@ -909,7 +935,7 @@
     "previewUrl": "/models/props/Character_Female_14_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_15",
+    "id": "obj-model-props-character-female-15",
     "name": "Character Female 15",
     "type": "model",
     "kind": "mesh",
@@ -920,7 +946,7 @@
     "previewUrl": "/models/props/Character_Female_15_preview.png"
   },
   {
-    "id": "obj-model-props-Character_Female_16",
+    "id": "obj-model-props-character-female-16",
     "name": "Character Female 16",
     "type": "model",
     "kind": "mesh",
@@ -1415,7 +1441,7 @@
     "previewUrl": "/models/trees/tree36_preview.png"
   },
   {
-    "id": "obj-model-props-Rose FBX",
+    "id": "obj-model-props-rose-fbx",
     "name": "Rose FBX",
     "type": "model",
     "kind": "mesh",

@@ -68,6 +68,10 @@ export interface PlacedObject {
   modelGroup?: THREE.Group;
   /** Custom collision-shape meshes (visible + pickable) when the model has a `.collision.json` with user-edited `boxes`. */
   collisionShapes?: THREE.Mesh[];
+  /** Live shadow-decal meshes painted below this object (managed by shadow-decal.ts). */
+  shadowDecals?: THREE.Mesh[];
+  /** Proxy plane used for certain shadow modes (managed by shadow-decal.ts). */
+  shadowProxy?: THREE.Mesh;
 }
 
 export interface PlacedSpawner {

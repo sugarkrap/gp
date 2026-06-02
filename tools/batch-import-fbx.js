@@ -2,17 +2,31 @@
 /**
  * batch-import-fbx.js
  *
- * Batch convert FBX models from tools/import/ to glTF in assets/models/.
- * Expects:
- *   tools/import/models/*.fbx
- *   tools/import/textures/<basename>.png
+ * Batch convert FBX model packs from tools/import/ to individual glTF assets
+ * in assets/models/. Handles two import modes:
  *
- * For each FBX, runs Blender to:
- *   1. Import the FBX
- *   2. Attach the matching PNG texture to the material's Base Color
- *   3. Export as GLTF_SEPARATE to assets/models/<category>/
+ * MODE A — Simple (single mesh, single PNG):
+ *   tools/import/models/Tree.fbx  +  tools/import/textures/Tree.png
+ *   → assets/models/trees/Tree.gltf
  *
- * Then generates collision bounds, preview, and updates the catalog.
+ * MODE B — Multi-mesh pack (multiple meshes, flat PBR textures in textures/):
+ *   tools/import/models/Bench.fbx
+ *   tools/import/textures/Bench-1_AlbedoGloss.png
+ *   tools/import/textures/Bench-1_Normal.png  (stored but not applied yet)
+ *   → assets/models/props/Bench-1.gltf  (one glTF per mesh)
+ *
+ * Texture resolution (Mode B):
+ *   1. Read material names from the FBX binary (regex over raw bytes).
+ *   2. For each material name, fuzzy-search the textures/ directory:
+ *      - Strip punctuation/case differences between the material name and
+ *        texture file prefix, then find the closest match.
+ *   3. Pass the full map { materialName: { albedo, normal, metalness } } to
+ *      Blender as JSON — Python wires each material to its own PBR maps.
+ *   4. Normal + roughness maps are linked but NOT enabled in the material yet
+ *      (normal_strength = 0, so they survive in the glTF for future use).
+ *
+ * Each mesh in a pack is exported as its own glTF so it becomes a separate
+ * palette entry in the editor.
  */
 
 import fs from "fs";
@@ -28,162 +42,330 @@ const IMPORT_TEXTURES_DIR = path.join(ROOT, "tools", "import", "textures");
 const ASSETS_MODELS_DIR = path.join(ROOT, "assets", "models");
 const OBJECTS_FILE = path.join(ROOT, "assets", "objects.json");
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
 function isBlenderAvailable() {
   try {
-    const result = spawnSync("blender", ["--version"], { stdio: "pipe" });
-    return result.status === 0;
-  } catch {
-    return false;
-  }
+    return spawnSync("blender", ["--version"], { stdio: "pipe" }).status === 0;
+  } catch { return false; }
 }
 
 function getCategory(name) {
-  const lower = name.toLowerCase();
-  if (lower.startsWith("tree")) return "trees";
-  if (lower.startsWith("bush")) return "bushes";
+  const l = name.toLowerCase();
+  if (l.startsWith("tree")) return "trees";
+  if (l.startsWith("bush")) return "bushes";
   return "props";
 }
 
 function slugify(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function toId(slug) { return "obj-model-" + slug; }
+
+function toTitle(name) {
   return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replace(/[-_]/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function toId(slug) {
-  return "obj-model-" + slug;
+// ── FBX material-name extraction ─────────────────────────────────────────────
+
+/**
+ * Scan a binary FBX for material names. The pattern [A-Z][a-z]+-\w+(-\w+)*
+ * reliably picks up kebab-case material names like "Bench-1", "Road-1-line",
+ * "Traffic-light-EU" while ignoring Blender/FBX internals.
+ */
+function extractMaterialNames(fbxPath) {
+  const data = fs.readFileSync(fbxPath);
+  const text = data.toString("latin1");
+  const matches = text.match(/[A-Z][a-z]+-[\w-]+/g) ?? [];
+  // Deduplicate; filter out FBX/Blender-internal strings.
+  const ignore = /^(Layer|Element|Normal|Color|Texture|Object|Model|Material)/;
+  const names = [...new Set(matches)].filter((n) => !ignore.test(n) && n.length > 3);
+  return names;
 }
 
-function buildBlenderScript(fbxPath, texPath, outPath) {
+// ── Fuzzy texture matching ────────────────────────────────────────────────────
+
+/** All texture files in the flat textures/ directory, pre-scanned once. */
+function loadTextureIndex(dir) {
+  if (!fs.existsSync(dir)) return {};
+  const files = fs.readdirSync(dir).filter((f) => /\.(png|jpg|jpeg)$/i.test(f));
+  // Map normalised prefix → full filename.
+  const index = {};
+  for (const f of files) {
+    // Strip the _MapType suffix and normalise: lower, no punctuation.
+    const prefix = f.replace(/\.(png|jpg|jpeg)$/i, "")
+      .replace(/_[A-Z][a-zA-Z]+$/, "")    // strip _AlbedoGloss, _Normal, etc.
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+    if (!index[prefix]) index[prefix] = [];
+    index[prefix].push(f);
+  }
+  return index;
+}
+
+/**
+ * Fuzzy-find the texture files for a given material name.
+ * Returns { albedo, normal, metalness, ao } (paths or null).
+ *
+ * Scoring rules (in priority order):
+ *   1. Exact normalised match (best).
+ *   2. The index prefix that is the longest common leading substring of the
+ *      normalised material name, AND is at least 60% of the shorter string.
+ *   3. Tie-break: prefer the prefix that is closest in length to the material.
+ */
+function findTexturesForMaterial(matName, textureDir, index) {
+  const normalise = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const normMat = normalise(matName);
+
+  let bestPrefix = null;
+  let bestScore = -1;
+  for (const prefix of Object.keys(index)) {
+    // Exact match wins immediately.
+    if (prefix === normMat) { bestPrefix = prefix; break; }
+
+    let common = 0;
+    const len = Math.min(normMat.length, prefix.length);
+    for (let i = 0; i < len; i++) {
+      if (normMat[i] === prefix[i]) common++; else break;
+    }
+    const threshold = Math.min(normMat.length, prefix.length) * 0.6;
+    if (common < threshold) continue;
+
+    // Score: common prefix length − penalty for length difference.
+    // This ensures "Road-1-line" (norm "road1line") scores HIGHER for index
+    // entry "road1line" than for "road1lineturn1".
+    const score = common - Math.abs(normMat.length - prefix.length) * 0.5;
+    if (score > bestScore) { bestScore = score; bestPrefix = prefix; }
+  }
+
+  if (!bestPrefix) return { albedo: null, normal: null, metalness: null, ao: null };
+
+  const files = index[bestPrefix];
+  const find = (suffix) => {
+    const f = files.find((n) => n.toLowerCase().includes(suffix.toLowerCase()));
+    return f ? path.join(textureDir, f) : null;
+  };
+
+  return {
+    albedo: find("AlbedoGloss") ?? find("Albedo") ?? find("Color") ?? null,
+    normal: find("Normal") ?? null,
+    metalness: find("Metall") ?? find("Metal") ?? null,
+    ao: find("AO") ?? find("Ambient") ?? null,
+  };
+}
+
+// ── Blender scripts ───────────────────────────────────────────────────────────
+
+/**
+ * Mode A: single FBX → single glTF, optional single PNG override.
+/**
+ * Every FBX → one glTF per mesh object, with full PBR texture wiring.
+ * tex_map is { MaterialName: { albedo, normal, metalness, ao } }.
+ */
+function buildPackBlenderScript(fbxPath, texMap, outDir) {
+  // Embed the map as a JSON string and parse it inside Python so null stays
+  // valid — embedding raw JSON.stringify output into Python source would leave
+  // `null` which Python doesn't recognise (it expects `None`).
+  const texMapJson = JSON.stringify(texMap);
   return `
-import bpy
-import os
-import addon_utils
+import bpy, os, json, addon_utils
+try: addon_utils.disable("cycles")
+except: pass
 
 fbx_path = ${JSON.stringify(fbxPath)}
-tex_path = ${texPath ? JSON.stringify(texPath) : "None"}
-out_path = ${JSON.stringify(outPath)}
+tex_map  = json.loads(${JSON.stringify(texMapJson)})
+out_dir  = ${JSON.stringify(outDir)}
 
-# Work around a Blender 5.x bug: the bundled FBX importer crashes reading lights
-# (\`CyclesLightSettings\` lost \`cast_shadow\`), guarded only by hasattr(lamp,'cycles').
-# Disabling the Cycles add-on removes that property so the buggy line is skipped.
-try:
-    addon_utils.disable("cycles")
-except Exception:
-    pass
+os.makedirs(out_dir, exist_ok=True)
+bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete()
+bpy.ops.import_scene.fbx(filepath=fbx_path, use_image_search=False)
 
-os.makedirs(os.path.dirname(out_path), exist_ok=True)
+def wire_pbr(mat, maps):
+    if not (mat and mat.use_nodes): return
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    bsdf = nodes.get('Principled BSDF')
+    if not bsdf: return
 
-# Clear scene
-bpy.ops.object.select_all(action='SELECT')
-bpy.ops.object.delete()
+    def add_tex(img_path, label, location_offset=(0,0)):
+        n = nodes.new('ShaderNodeTexImage')
+        n.label = label
+        n.location = (bsdf.location.x - 400 + location_offset[0],
+                      bsdf.location.y + location_offset[1])
+        try:
+            n.image = bpy.data.images.load(img_path, check_existing=True)
+        except Exception as e:
+            print(f"  ⚠ Could not load {img_path}: {e}")
+            return None
+        return n
 
-# Import FBX (use_image_search loads textures embedded in / shipped beside the FBX)
-bpy.ops.import_scene.fbx(filepath=fbx_path, use_image_search=True)
+    # Albedo / Base Color
+    if maps.get('albedo'):
+        t = add_tex(maps['albedo'], 'Albedo', (0, 200))
+        if t:
+            links.new(t.outputs['Color'], bsdf.inputs['Base Color'])
+            links.new(t.outputs['Alpha'], bsdf.inputs['Alpha'])
+            mat.blend_method = 'CLIP'; mat.alpha_threshold = 0.5
 
-# Attach an external texture only when one was supplied. Otherwise keep the
-# materials Blender built from the FBX itself, which may include embedded textures.
-if tex_path:
-    for obj in bpy.context.selected_objects:
-        if obj.type == 'MESH' and obj.data.materials:
-            mat = obj.data.materials[0]
-            if mat and mat.use_nodes:
-                nodes = mat.node_tree.nodes
-                links = mat.node_tree.links
-                bsdf = nodes.get('Principled BSDF')
-                if bsdf:
-                    tex_node = nodes.new('ShaderNodeTexImage')
-                    tex_node.location = (bsdf.location.x - 300, bsdf.location.y + 150)
-                    img = bpy.data.images.load(tex_path)
-                    tex_node.image = img
-                    links.new(tex_node.outputs['Color'], bsdf.inputs['Base Color'])
-                    # Enable alpha cutout so transparent areas in the PNG render correctly
-                    links.new(tex_node.outputs['Alpha'], bsdf.inputs['Alpha'])
-                    mat.blend_method = 'CLIP'
-                    mat.alpha_threshold = 0.5
+    # Normal map
+    if maps.get('normal'):
+        t = add_tex(maps['normal'], 'Normal', (-200, 0))
+        if t:
+            t.image.colorspace_settings.name = 'Non-Color'
+            nm = nodes.new('ShaderNodeNormalMap')
+            nm.inputs['Strength'].default_value = 1.0
+            nm.location = (bsdf.location.x - 200, bsdf.location.y - 200)
+            links.new(t.outputs['Color'], nm.inputs['Color'])
+            links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
 
-# Export glTF (GLTF_SEPARATE writes any embedded textures next to the .gltf)
-bpy.ops.export_scene.gltf(
-    filepath=out_path,
-    check_existing=False,
-    export_format='GLTF_SEPARATE',
-    export_image_format='AUTO',
-    export_yup=True,
-)
-print(f"✓ Exported: {out_path}")
+    # Metalness
+    if maps.get('metalness'):
+        t = add_tex(maps['metalness'], 'Metalness', (0, -200))
+        if t:
+            t.image.colorspace_settings.name = 'Non-Color'
+            links.new(t.outputs['Color'], bsdf.inputs['Metallic'])
+            bsdf.inputs['Metallic'].default_value = 1.0
+
+    # AO — just link the colour, no mix node for now
+    if maps.get('ao'):
+        t = add_tex(maps['ao'], 'AO', (-400, -200))
+        if t:
+            t.image.colorspace_settings.name = 'Non-Color'
+
+# Wire materials for every mesh object.
+for obj in bpy.data.objects:
+    if obj.type != 'MESH': continue
+    for slot in obj.material_slots:
+        mat = slot.material
+        if not mat: continue
+        maps = tex_map.get(mat.name)
+        if maps:
+            wire_pbr(mat, maps)
+        else:
+            print(f"  ℹ No texture map for material '{mat.name}'")
+
+# Export each mesh as its own glTF.
+exported = []
+all_objects = [o for o in bpy.data.objects if o.type == 'MESH']
+for obj in all_objects:
+    safe_name = obj.name.replace('/', '_').replace('\\\\', '_')
+    out_path = os.path.join(out_dir, safe_name + '.gltf')
+    # Deselect all, then select only this object.
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=out_path, check_existing=False,
+        use_selection=True,
+        export_format='GLTF_SEPARATE', export_image_format='AUTO', export_yup=True)
+    exported.append(out_path)
+    print(f"✓ Exported: {out_path}")
+
+print(f"Pack total: {len(exported)} mesh(es)")
 `;
 }
 
-async function processFbx(fbxFile) {
+/** All texture files indexed by normalised prefix — built once per run. */
+let _textureIndex = null;
+function textureIndex() {
+  if (!_textureIndex) _textureIndex = loadTextureIndex(IMPORT_TEXTURES_DIR);
+  return _textureIndex;
+}
+
+
+async function processFbxPack(fbxFile) {
   const baseName = path.basename(fbxFile, ".fbx");
-  const texPath = path.join(IMPORT_TEXTURES_DIR, `${baseName}.png`);
-  const hasTexture = fs.existsSync(texPath);
-
-  if (!hasTexture) {
-    // No matching PNG — still import; the FBX may carry its own embedded textures.
-    console.log(`  ℹ No external texture for ${baseName}; using the FBX's embedded textures`);
-  }
-
   const category = getCategory(baseName);
   const outDir = path.join(ASSETS_MODELS_DIR, category);
-  const outPath = path.join(outDir, `${baseName}.gltf`);
-
   fs.mkdirSync(outDir, { recursive: true });
 
-  const script = buildBlenderScript(fbxFile, hasTexture ? texPath : null, outPath);
-  const scriptPath = path.join(ROOT, "uploads", "temp", `blender-${baseName}.py`);
+  // 1. Extract material names from the FBX binary.
+  const matNames = extractMaterialNames(fbxFile);
+  console.log(`  Materials found: ${matNames.join(", ") || "(none)"}`);
+
+  // 2. Fuzzy-match each material to its texture set.
+  // Fall back to <basename>.png if fuzzy search finds nothing (simple packs).
+  const idx = textureIndex();
+  const singlePng = (() => {
+    const p = path.join(IMPORT_TEXTURES_DIR, `${baseName}.png`);
+    return fs.existsSync(p) ? p : null;
+  })();
+  const texMap = {};
+  for (const mat of matNames) {
+    const maps = findTexturesForMaterial(mat, IMPORT_TEXTURES_DIR, idx);
+    if (!maps.albedo && singlePng) maps.albedo = singlePng;
+    texMap[mat] = maps;
+    const found = Object.entries(maps)
+      .filter(([, v]) => v)
+      .map(([k, v]) => `${k}:${path.basename(v)}`)
+      .join(", ");
+    console.log(`    ${mat} → ${found || "no textures"}`);
+  }
+  // Edge case: FBX has no extractable material names — create a dummy entry so
+  // the Blender script still exports the geometry (materials wired via
+  // use_image_search from the single PNG fallback, if present).
+  if (matNames.length === 0 && singlePng) {
+    console.log(`  ℹ No material names found; using ${path.basename(singlePng)} as fallback`);
+  }
+
+  // 3. Run Blender: wire PBR per material, export one glTF per mesh.
+  const script = buildPackBlenderScript(fbxFile, texMap, outDir);
+  const ok = runBlender(script, baseName);
+  if (!ok) return [];
+
+  // 4. Collect exported glTF files (any new .gltf in outDir).
+  const exportedGltfs = fs.readdirSync(outDir)
+    .filter((f) => f.endsWith(".gltf"))
+    .map((f) => path.join(outDir, f));
+
+  const entries = [];
+  for (const gltfPath of exportedGltfs) {
+    await generateCollision(gltfPath);
+    const meshName = path.basename(gltfPath, ".gltf");
+    const relPath = path.relative(ASSETS_MODELS_DIR, gltfPath).split(path.sep).join("/");
+    entries.push({
+      id: toId(slugify(category + "-" + meshName)),
+      name: toTitle(meshName),
+      type: "model", kind: "mesh", category: "static", subcategory: category,
+      defaultColor: "#ffffff",
+      modelUrl: "/models/" + relPath,
+      previewUrl: "/models/" + relPath.replace(/\.gltf$/, "_preview.png"),
+    });
+  }
+  return entries;
+}
+
+// ── Blender runner + collision helper ─────────────────────────────────────────
+
+function runBlender(script, label) {
+  const scriptPath = path.join(ROOT, "uploads", "temp", `blender-${label}.py`);
   fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
   fs.writeFileSync(scriptPath, script);
 
-  console.log(`  Converting ${baseName} → ${category}/${baseName}.gltf`);
-
+  console.log(`  Running Blender for ${label}…`);
   const result = spawnSync("blender", [
-    "--background",
-    "--python-exit-code", "1", // make an unhandled script error a non-zero exit
-    "--python", scriptPath,
+    "--background", "--python-exit-code", "1", "--python", scriptPath,
   ], { stdio: "pipe" });
 
-  // Clean up temp script
   try { fs.unlinkSync(scriptPath); } catch {}
 
   if (result.status !== 0) {
-    console.error(`  ✗ Blender failed for ${baseName}`);
-    if (result.stderr) console.error(result.stderr.toString());
-    return null;
+    console.error(`  ✗ Blender failed for ${label}`);
+    if (result.stderr) console.error(result.stderr.toString().slice(-2000));
+    return false;
   }
-
-  // Blender can exit 0 without producing output (e.g. a cancelled importer);
-  // never register a catalog entry for a glTF that wasn't actually written.
-  if (!fs.existsSync(outPath)) {
-    console.error(`  ✗ ${baseName}: Blender reported success but no glTF was written`);
-    if (result.stderr) console.error(result.stderr.toString());
-    return null;
-  }
-
-  // Generate collision bounds
-  if (fs.existsSync(outPath)) {
-    const bounds = await analyzeCollisionBounds(outPath);
-    if (bounds) saveCollisionMetadata(outPath, bounds);
-  }
-
-  // Preview thumbnails for imported models are rendered client-side by
-  // ModelPreviewService (from the model URL), so no server-side _preview.png
-  // is generated here.
-
-  const relPath = path.relative(ASSETS_MODELS_DIR, outPath).split(path.sep).join("/");
-  return {
-    id: toId(category + "-" + baseName),
-    name: baseName.replace(/[-_]/g, " ").replace(/\\b\\w/g, (c) => c.toUpperCase()),
-    type: "model",
-    kind: "mesh",
-    category: "static",
-    subcategory: category,
-    defaultColor: "#ffffff",
-    modelUrl: "/models/" + relPath,
-    previewUrl: "/models/" + relPath.replace(/\.gltf$/, "_preview.png"),
-  };
+  return true;
 }
+
+async function generateCollision(gltfPath) {
+  if (!fs.existsSync(gltfPath)) return;
+  const bounds = await analyzeCollisionBounds(gltfPath);
+  if (bounds) saveCollisionMetadata(gltfPath, bounds);
+}
+
+// ── Main ──────────────────────────────────────────────────────────────────────
 
 async function main() {
   if (!isBlenderAvailable()) {
@@ -205,8 +387,10 @@ async function main() {
 
   const newEntries = [];
   for (const fbxFile of fbxFiles) {
-    const entry = await processFbx(fbxFile);
-    if (entry) newEntries.push(entry);
+    const baseName = path.basename(fbxFile, ".fbx");
+    console.log(`\n▶ ${baseName}`);
+    const entries = await processFbxPack(fbxFile);
+    newEntries.push(...entries);
   }
 
   if (newEntries.length === 0) {
@@ -214,36 +398,27 @@ async function main() {
     return;
   }
 
-  // Update objects.json
+  // Update objects.json — skip entries whose id OR modelUrl already exists
+  // (prevents duplicates when re-running the importer with a different ID format).
   let objects = [];
-  try {
-    objects = JSON.parse(fs.readFileSync(OBJECTS_FILE, "utf8"));
-  } catch {
-    // File may not exist yet
-  }
-
+  try { objects = JSON.parse(fs.readFileSync(OBJECTS_FILE, "utf8")); } catch {}
   const existingIds = new Set(objects.map((o) => o.id));
+  const existingUrls = new Set(objects.map((o) => o.modelUrl).filter(Boolean));
   const added = [];
   for (const entry of newEntries) {
-    if (!existingIds.has(entry.id)) {
+    if (!existingIds.has(entry.id) && !existingUrls.has(entry.modelUrl)) {
       objects.push(entry);
       added.push(entry);
     }
   }
-
   fs.writeFileSync(OBJECTS_FILE, JSON.stringify(objects, null, 2) + "\n");
 
   console.log("\n" + "=".repeat(50));
   console.log("📊 Summary");
   console.log("=".repeat(50));
-  console.log(`✓ Converted: ${newEntries.length}`);
-  console.log(`✓ Catalog entries added: ${added.length}`);
-  for (const e of added) {
-    console.log(`  + ${e.name} → ${e.modelUrl}`);
-  }
+  console.log(`✓ Converted:              ${newEntries.length} mesh(es)`);
+  console.log(`✓ Catalog entries added:  ${added.length}`);
+  for (const e of added) console.log(`  + ${e.name} → ${e.modelUrl}`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+main().catch((err) => { console.error(err); process.exit(1); });

@@ -25,7 +25,7 @@ export class CollisionBoundsLoader {
       const bounds = await response.json();
       return new CollisionBounds(bounds);
     } catch (err) {
-      console.warn(`Could not load collision bounds: ${err.message}`);
+      console.warn(`Could not load collision bounds: ${(err as Error).message}`);
       return null;
     }
   }
@@ -55,7 +55,16 @@ export class CollisionBoundsLoader {
  * Represents collision bounds for a model
  */
 export class CollisionBounds {
-  constructor(data) {
+  raw: unknown;
+  aabb?: { min: Vector3; max: Vector3 };
+  center?: Vector3;
+  size?: Vector3;
+  sphere?: Sphere;
+  halfExtents?: Vector3;
+  capsule?: { center: Vector3; radius: number; height: number };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  constructor(data: any) {
     this.raw = data;
 
     // AABB (Axis-aligned bounding box)

@@ -17,6 +17,7 @@
     "build:server": "node tools/build-server.mjs",
     "build:desktop": "pnpm build && pnpm build:server",
     "dist:desktop": "pnpm build:desktop && electron-builder",
+    "dedup-objects": "node tools/dedup-objects.js",
     "download-fbx2gltf": "node tools/download-fbx2gltf.js",
     "convert-models": "node tools/convert-models.js",
     "convert-models:interactive": "node tools/convert-models.js --interactive",

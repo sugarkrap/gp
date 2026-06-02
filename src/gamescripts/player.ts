@@ -23,6 +23,8 @@ export class PlayerScript implements GameScript {
     [PLAYER_ACTION.IDLE]: "Android Rest",
     [PLAYER_ACTION.CROUCHING]: "Android Crouch Rest",
     [PLAYER_ACTION.WALKING]: "Android Walk",
+    [PLAYER_ACTION.JUMPING]: "Android Jump",
+    [PLAYER_ACTION.FALLING]: "Android Jump",
     [PlayerSpecialAction.WALK_CROUCH]: "Android Crouch Walk",
   };
 
@@ -93,12 +95,6 @@ export class PlayerScript implements GameScript {
         duration: tweenDuration,
         easing: "bezier",
       });
-
-      if (!event.isCrouching && actionKey === PLAYER_ACTION.WALKING) {
-        game.animate("Rose FBX", this.ANIMATIONS[PLAYER_ACTION.IDLE]!, {
-          blend: true, // we'll blend our super arms rest position to walking
-        });
-      }
     }
   }
 }

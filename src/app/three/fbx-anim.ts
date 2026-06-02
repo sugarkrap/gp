@@ -21,9 +21,10 @@ export async function loadFbxClip(file: File): Promise<FbxAnimData | null> {
   const group = new FBXLoader().parse(buf, "");
   const clip = group.animations?.[0];
   if (!clip) return null;
-  const boneNames = [
-    ...new Set(clip.tracks.map((t) => t.name.slice(0, t.name.lastIndexOf(".")))),
-  ];
+  const names = (clip.tracks as Array<{ name: string }>).map(
+    (t) => t.name.slice(0, t.name.lastIndexOf(".")),
+  );
+  const boneNames: string[] = [...new Set(names)];
   return { name: clip.name || file.name.replace(/\.fbx$/i, ""), duration: clip.duration, boneNames, clip };
 }
 

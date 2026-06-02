@@ -22,6 +22,8 @@ export class ObjectPlacerComponent {
       id: "obj-" + Date.now(),
       name: this.newName().trim(),
       type: this.newType(),
+      category: "static",
+      kind: "mesh",
     });
     this.newName.set("");
   }

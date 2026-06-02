@@ -16,6 +16,8 @@ import { GameSceneService } from "./game-scene.service";
 import { GameWorldService } from "./game-world.service";
 import { GameEntitiesService } from "./game-entities.service";
 import type { SpawnEntry, EntityEntry } from "./game-entities.service";
+import { ModelVisibilityService } from "./model-visibility.service";
+import { DebugRaycastService } from "./debug-raycast.service";
 
 export type { SpawnEntry, EntityEntry };
 
@@ -27,6 +29,8 @@ export class ThreeService {
   private readonly mapLoader = inject(MapLoaderService);
   private readonly injector = inject(Injector);
   private readonly bridge = inject(GameBridgeService);
+  private readonly modelVis = inject(ModelVisibilityService);
+  private readonly debugSvc = inject(DebugRaycastService);
 
   readonly fps = signal<number | null>(null);
   readonly loadingProgress = signal<number | null>(null);
@@ -81,20 +85,10 @@ export class ThreeService {
     modelStartPos: THREE.Vector3 | null;
   } | null = null;
 
-  private _debugRaycast = false;
-  private _debugArrow: THREE.ArrowHelper | null = null;
-  private readonly _debugBox = new THREE.Box3();
-  private _debugBoxHelper: THREE.Box3Helper | null = null;
-
   private readonly _onDocKeyDown = (e: KeyboardEvent): void => {
     if (e.code === "KeyH" && this.fpsController && !this.fpsController.frozen) {
-      this._debugRaycast = !this._debugRaycast;
-      console.log(`[Debug] Raycast debug ${this._debugRaycast ? "ON" : "OFF"}`);
-      if (this._debugRaycast) {
-        this._ensureDebugObjects();
-      } else {
-        this._hideDebugObjects();
-      }
+      const on = this.debugSvc.toggle();
+      console.log(`[Debug] Raycast debug ${on ? "ON" : "OFF"}`);
       return;
     }
     if (!this.scriptAPI || this.fpsController?.frozen) return;
@@ -422,26 +416,8 @@ export class ThreeService {
   }
 
   /**
-   * Toggle visibility of named meshes/bones.
-   *
-   * Keys can be either:
-   * - Plain node names (e.g. `'J_Bip_C_Head'`) — applied to every model.
-   * - Scoped paths (`'ModelName/NodeName'`) — applied only to that model.
-   *
-   * Scoped keys take precedence over plain keys.
-   */
-  /**
-   * Set a model node's camera visibility and shadow casting independently.
-   *
-   * - `visible`            → normal rendering.
-   * - `!visible && shadow` → invisible to the camera but still casts a shadow
-   *   (material `colorWrite`/`depthWrite` off; mesh stays in the shadow pass).
-   * - `!visible && !shadow` → fully hidden.
-   *
-   * For a renderable mesh (or a node with child meshes) all three states work.
-   * For a *bone* whose geometry is skinned to it (no child mesh), the node is
-   * collapsed via scale to hide it — which also drops its shadow, so `shadow`
-   * can't be preserved there (target the head *mesh* instead).
+   * Set a model node's camera visibility + shadow casting independently.
+   * Delegates to {@link ModelVisibilityService}.
    */
   setModelNodeVisibility(
     modelName: string,
@@ -449,175 +425,11 @@ export class ThreeService {
     visible: boolean,
     shadow: boolean,
   ): void {
-    const group = this.entitiesSvc.findGroupByName(modelName);
-    if (!group) {
-      console.warn(`[set] model '${modelName}' not found in the scene.`);
-      return;
-    }
-    const node = group.getObjectByName(nodeName);
-    if (!node) {
-      console.warn(`[set] node '${nodeName}' not found on '${modelName}'.`);
-      return;
-    }
-
-    const meshes: THREE.Mesh[] = [];
-    node.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
-    });
-
-    if (meshes.length > 0) {
-      for (const mesh of meshes) this._applyMeshVisibility(mesh, visible, shadow);
-    } else if ((node as THREE.Bone).isBone) {
-      // Skinned to the bone — find the mesh(es) predominantly weighted to this
-      // bone's subtree (e.g. a separate "Face" mesh) and toggle them directly,
-      // which keeps the colorWrite shadow-only path working. If the geometry is
-      // one shared body+head mesh, no head mesh is isolatable → collapse the
-      // bone to hide (and the shadow can't be kept there).
-      const headMeshes = this._meshesForBone(group, nodeName, node as THREE.Bone);
-      if (headMeshes.length > 0) {
-        node.scale.setScalar(1); // undo any legacy collapse
-        for (const mesh of headMeshes) {
-          this._applyMeshVisibility(mesh, visible, shadow);
-        }
-      } else {
-        node.scale.setScalar(visible ? 1 : 0);
-        if (!visible && shadow) {
-          console.warn(
-            `[set] '${modelName}/${nodeName}' is a skinned bone with no ` +
-              `isolatable mesh; hiding it also removes its shadow.`,
-          );
-        }
-      }
-    } else {
-      node.visible = visible;
-    }
-  }
-
-  /** Cache of bone → skinned meshes it dominates (keyed by group uuid + node). */
-  private readonly _headMeshCache = new Map<string, THREE.SkinnedMesh[]>();
-
-  /**
-   * Skinned meshes whose vertex weights are MAJORITY-bound to `bone` or its
-   * descendant bones — i.e. meshes that "belong" to that bone (a head/face/hair
-   * mesh for the head bone). Used so hiding a bone can target a discrete mesh
-   * (preserving shadows) rather than collapsing the bone.
-   */
-  private _meshesForBone(
-    group: THREE.Object3D,
-    nodeName: string,
-    bone: THREE.Bone,
-  ): THREE.SkinnedMesh[] {
-    const cacheKey = `${group.uuid}/${nodeName}`;
-    const cached = this._headMeshCache.get(cacheKey);
-    if (cached) return cached;
-
-    const subtree = new Set<THREE.Object3D>();
-    bone.traverse((o) => {
-      if ((o as THREE.Bone).isBone) subtree.add(o);
-    });
-
-    const result: THREE.SkinnedMesh[] = [];
-    group.traverse((o) => {
-      const sm = o as THREE.SkinnedMesh;
-      if (!sm.isSkinnedMesh || !sm.skeleton) return;
-      const si = sm.geometry.getAttribute("skinIndex");
-      const sw = sm.geometry.getAttribute("skinWeight");
-      if (!si || !sw) return;
-      const bones = sm.skeleton.bones;
-      let total = 0;
-      let inSubtree = 0;
-      for (let v = 0; v < si.count; v++) {
-        for (let k = 0; k < 4; k++) {
-          const w = sw.getComponent(v, k);
-          if (w <= 0.0001) continue;
-          total += w;
-          if (subtree.has(bones[si.getComponent(v, k)])) inSubtree += w;
-        }
-      }
-      if (total > 0 && inSubtree / total > 0.5) result.push(sm);
-    });
-
-    this._headMeshCache.set(cacheKey, result);
-    if (result.length) {
-      console.info(
-        `[set] '${nodeName}' → mesh(es): ${result
-          .map((m) => m.name || "(unnamed)")
-          .join(", ")}`,
-      );
-    }
-    return result;
-  }
-
-  private _applyMeshVisibility(
-    mesh: THREE.Mesh,
-    visible: boolean,
-    shadow: boolean,
-  ): void {
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    if (visible) {
-      mesh.visible = true;
-      mesh.castShadow = true;
-      for (const m of mats) {
-        m.colorWrite = true;
-        m.depthWrite = true;
-      }
-    } else if (shadow) {
-      // Invisible to the camera (no color, no depth occlusion) but still drawn
-      // into the shadow map (which uses a depth material, ignoring these flags).
-      mesh.visible = true;
-      mesh.castShadow = true;
-      for (const m of mats) {
-        m.colorWrite = false;
-        m.depthWrite = false;
-      }
-    } else {
-      mesh.visible = false;
-    }
+    this.modelVis.setNodeVisibility(modelName, nodeName, visible, shadow);
   }
 
   debugCollision(): void {
-    const ctrl = this.fpsController;
-    const bounds = this.entitiesSvc.staticBounds;
-    const fmt = (v: number) => +v.toFixed(2);
-    const playerPos = ctrl?.position ?? new THREE.Vector3();
-    const feetY = playerPos.y - (ctrl?.eyeHeight ?? 1.6);
-    const headY = playerPos.y + 0.2;
-    const r = 0.3;
-    console.group("[DebugCollision]");
-    console.log("Player pos:", playerPos.toArray().map(fmt));
-    console.log("Frozen:", ctrl?.frozen, " | Mounted:", ctrl?.isMounted);
-    console.log("Static bounds count:", bounds.length);
-    bounds.forEach((b, i) => {
-      if (b.kind === "obb") {
-        const localPos = new THREE.Vector3();
-        b.worldToLocal(playerPos, localPos);
-        const hx = b.halfExtents.x + r,
-          hz = b.halfExtents.z + r,
-          hy = b.halfExtents.y;
-        const inside =
-          Math.abs(localPos.x) < hx &&
-          Math.abs(localPos.z) < hz &&
-          feetY < b.center.y + hy &&
-          headY > b.center.y - hy;
-        if (inside)
-          console.warn(
-            `  [${i}] OBB OVERLAPS PLAYER center:`,
-            b.center.toArray().map(fmt),
-            "half:",
-            b.halfExtents.toArray().map(fmt),
-          );
-        else
-          console.log(
-            `  [${i}] OBB ok  center:`,
-            b.center.toArray().map(fmt),
-            "half:",
-            b.halfExtents.toArray().map(fmt),
-          );
-      } else {
-        console.log(`  [${i}] capsule  p0:`, b.p0.toArray().map(fmt));
-      }
-    });
-    console.groupEnd();
+    this.debugSvc.logCollision(this.fpsController);
   }
 
   private animate(): void {
@@ -727,8 +539,8 @@ export class ThreeService {
       if (t >= 1) this._cameraTween = null;
     }
 
-    if (this._debugRaycast) {
-      this._updateDebugRaycast();
+    if (this.debugSvc.enabled) {
+      this.debugSvc.update(this.followModelId);
     }
 
     this.sceneSvc.render(now);
@@ -754,138 +566,6 @@ export class ThreeService {
       result.catch((err) =>
         console.error(`[GameScript:${script.constructor.name}]`, err),
       );
-    }
-  }
-
-  private _ensureDebugObjects(): void {
-    if (!this._debugArrow) {
-      this._debugArrow = new THREE.ArrowHelper(
-        new THREE.Vector3(0, 0, -1),
-        new THREE.Vector3(),
-        2,
-        0x00ff00,
-        0.3,
-        0.15,
-      );
-      this._debugArrow.frustumCulled = false;
-      this.sceneSvc.scene.add(this._debugArrow);
-    }
-    if (!this._debugBoxHelper) {
-      this._debugBoxHelper = new THREE.Box3Helper(this._debugBox, 0xffff00);
-      this._debugBoxHelper.frustumCulled = false;
-      (this._debugBoxHelper.material as THREE.LineBasicMaterial).depthTest = false;
-      this._debugBoxHelper.renderOrder = 999;
-      this.sceneSvc.scene.add(this._debugBoxHelper);
-    }
-    this._debugArrow.visible = true;
-    this._debugBoxHelper.visible = false;
-  }
-
-  private _hideDebugObjects(): void {
-    if (this._debugArrow) this._debugArrow.visible = false;
-    if (this._debugBoxHelper) this._debugBoxHelper.visible = false;
-  }
-
-  private _updateDebugRaycast(): void {
-    const camera = this.sceneSvc.camera;
-    const distance = 2;
-    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-
-    // Update arrow
-    if (this._debugArrow) {
-      this._debugArrow.position.copy(camera.position);
-      this._debugArrow.setDirection(dir);
-    }
-
-    // Replicate getFacingObject logic to find the matched entry
-    const entries = this.entitiesSvc.spawnEntries;
-    const entityEntries = this.entitiesSvc.entityEntries;
-    const followId = this.followModelId;
-    const ray = new THREE.Ray(camera.position, dir);
-
-    const _localOrigin = new THREE.Vector3();
-    const _localDir = new THREE.Vector3();
-    const _localRay = new THREE.Ray();
-    const _localHit = new THREE.Vector3();
-    const _worldHit = new THREE.Vector3();
-    const _center = new THREE.Vector3();
-
-    let bestDist = distance;
-    let bestEntry: SpawnEntry | EntityEntry | null = null;
-
-    const getInv = (entry: SpawnEntry | EntityEntry): THREE.Matrix4 | null => {
-      const m = entry.group.matrixWorld;
-      const hash =
-        m.elements[0] +
-        m.elements[5] +
-        m.elements[10] +
-        m.elements[12] +
-        m.elements[13] +
-        m.elements[14];
-      if (!entry._invMatrixWorld || entry._matrixHash !== hash) {
-        entry._invMatrixWorld = new THREE.Matrix4().copy(m).invert();
-        entry._matrixHash = hash;
-      }
-      return entry._invMatrixWorld;
-    };
-
-    for (const entry of entries) {
-      const bbox = entry.localBbox;
-      if (!bbox || bbox.isEmpty() || (followId && entry.id === followId))
-        continue;
-
-      bbox.getCenter(_center);
-      _center.applyMatrix4(entry.group.matrixWorld);
-      const radius = bbox.getSize(_worldHit).length() * 0.5;
-      if (
-        _center.distanceToSquared(camera.position) >
-        (bestDist + radius) ** 2
-      )
-        continue;
-
-      const inv = getInv(entry);
-      if (!inv) continue;
-      _localOrigin.copy(ray.origin).applyMatrix4(inv);
-      _localDir.copy(ray.direction).transformDirection(inv).normalize();
-      _localRay.set(_localOrigin, _localDir);
-
-      if (_localRay.intersectBox(bbox, _localHit)) {
-        _worldHit.copy(_localHit).applyMatrix4(entry.group.matrixWorld);
-        const d = camera.position.distanceTo(_worldHit);
-        if (d >= 0.1 && d < bestDist) {
-          bestDist = d;
-          bestEntry = entry;
-        }
-      }
-    }
-
-    for (const entry of entityEntries) {
-      const bbox = entry.localBbox;
-      if (!bbox || bbox.isEmpty()) continue;
-
-      const inv = getInv(entry);
-      if (!inv) continue;
-      _localOrigin.copy(ray.origin).applyMatrix4(inv);
-      _localDir.copy(ray.direction).transformDirection(inv).normalize();
-      _localRay.set(_localOrigin, _localDir);
-
-      if (_localRay.intersectBox(bbox, _localHit)) {
-        _worldHit.copy(_localHit).applyMatrix4(entry.group.matrixWorld);
-        const d = camera.position.distanceTo(_worldHit);
-        if (d >= 0.1 && d < bestDist) {
-          bestDist = d;
-          bestEntry = entry;
-        }
-      }
-    }
-
-    if (bestEntry && this._debugBoxHelper) {
-      const bbox = bestEntry.localBbox!;
-      this._debugBox.copy(bbox).applyMatrix4(bestEntry.group.matrixWorld);
-      this._debugBoxHelper.updateMatrixWorld();
-      this._debugBoxHelper.visible = true;
-    } else if (this._debugBoxHelper) {
-      this._debugBoxHelper.visible = false;
     }
   }
 
