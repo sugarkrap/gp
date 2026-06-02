@@ -592,7 +592,7 @@ export class GameEntitiesService {
   playAnimation(
     modelName: string,
     clipName: string,
-    transition?: boolean | { duration: number; easing?: EasingType },
+    options?: boolean | { duration?: number; easing?: EasingType; blend?: boolean },
   ): void {
     const group = this.findGroupByName(modelName);
     if (!group) {
@@ -619,6 +619,30 @@ export class GameEntitiesService {
       group.userData["mixer"] = mixer;
     }
 
+    // Track every action that may still carry weight, so a new crossfade can
+    // fade them ALL out from wherever they currently are (mid-tween included).
+    let live = group.userData["liveActions"] as
+      | Set<THREE.AnimationAction>
+      | undefined;
+    if (!live) {
+      live = new Set<THREE.AnimationAction>();
+      group.userData["liveActions"] = live;
+    }
+
+    // ── Blend mode: layer alongside existing clips without stopping them ──────
+    const blend =
+      typeof options === "object" && options !== null && options.blend === true;
+    if (blend) {
+      const action = mixer
+        .clipAction(clip)
+        .setLoop(THREE.LoopRepeat, Infinity);
+      if (!action.isRunning()) {
+        action.reset().setEffectiveWeight(1).play();
+      }
+      live.add(action);
+      return;
+    }
+
     const newAction = mixer
       .clipAction(clip)
       .setLoop(THREE.LoopRepeat, Infinity);
@@ -628,10 +652,10 @@ export class GameEntitiesService {
 
     // Resolve transition options.
     const opts =
-      transition === true
+      options === true
         ? { duration: 300, easing: "linear" as EasingType }
-        : transition && typeof transition === "object"
-          ? transition
+        : options && typeof options === "object" && options.duration != null
+          ? { duration: options.duration, easing: options.easing }
           : null;
 
     // Cancel any in-flight crossfade so it stops driving weights — otherwise
@@ -642,16 +666,6 @@ export class GameEntitiesService {
       | undefined;
     if (inflight) inflight.cancelled = true;
     group.userData["animTween"] = undefined;
-
-    // Track every action that may still carry weight, so a new crossfade can
-    // fade them ALL out from wherever they currently are (mid-tween included).
-    let live = group.userData["liveActions"] as
-      | Set<THREE.AnimationAction>
-      | undefined;
-    if (!live) {
-      live = new Set<THREE.AnimationAction>();
-      group.userData["liveActions"] = live;
-    }
 
     if (opts && prevAction && prevAction !== newAction) {
       // Make sure the target is playing, but keep its current weight if it was

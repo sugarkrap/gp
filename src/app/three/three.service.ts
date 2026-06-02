@@ -336,9 +336,9 @@ export class ThreeService {
   playAnimation(
     modelName: string,
     clipName: string,
-    transition?: boolean | { duration: number; easing?: string },
+    options?: boolean | { duration?: number; easing?: string; blend?: boolean },
   ): void {
-    this.entitiesSvc.playAnimation(modelName, clipName, transition as never);
+    this.entitiesSvc.playAnimation(modelName, clipName, options as never);
   }
 
   /** Dismount the player camera and return to free-roaming FPS. */
