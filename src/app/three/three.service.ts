@@ -129,6 +129,12 @@ export class ThreeService {
       this.sceneSvc.cloudSvc.speed.set(map.cloudSpeed);
       this.sceneSvc.moonSvc.enabled.set(map.moonEnabled);
       this.sceneSvc.moonSvc.textureId.set(map.moonTextureId);
+      this.sceneSvc.moonSvc.elevation.set(map.moonElevation);
+      this.sceneSvc.moonSvc.azimuth.set(map.moonAzimuth);
+      this.sceneSvc.moonSvc.lightEnabled.set(map.moonLightEnabled);
+      this.sceneSvc.moonSvc.lightIntensity.set(map.moonLightIntensity);
+      this.sceneSvc.moonSvc.lightColor.set(map.moonLightColor);
+      this.sceneSvc.moonSvc.lightShadow.set(map.moonLightShadow);
       this.sceneSvc.moonSvc.bloomEnabled.set(map.moonBloomEnabled);
       this.sceneSvc.moonSvc.bloom.set(map.moonBloomStrength);
       this.worldSvc.buildFromTiles(map.tiles);
@@ -272,6 +278,16 @@ export class ThreeService {
     if (this.fpsController) this.fpsController.crouchCooldown = Math.max(0, ms);
   }
 
+  /** Walk speed (FpsOptions.speed). */
+  setControllerSpeed(speed: number): void {
+    if (this.fpsController) this.fpsController.speed = Math.max(0, speed);
+  }
+
+  /** Crouch speed as a fraction of walk speed (FpsOptions.crouchSpeedFactor). */
+  setCrouchSpeedFactor(factor: number): void {
+    if (this.fpsController) this.fpsController.crouchSpeedFactor = Math.max(0, factor);
+  }
+
   /**
    * Mount the player camera into the named prop-camera on the named model.
    * Returns true on success, false when the mount path is not found.
@@ -336,7 +352,9 @@ export class ThreeService {
   playAnimation(
     modelName: string,
     clipName: string,
-    options?: boolean | { duration?: number; easing?: string; blend?: boolean },
+    options?:
+      | boolean
+      | { duration?: number; easing?: string; blend?: boolean; immediate?: boolean },
   ): void {
     this.entitiesSvc.playAnimation(modelName, clipName, options as never);
   }
@@ -412,25 +430,148 @@ export class ThreeService {
    *
    * Scoped keys take precedence over plain keys.
    */
-  setModelVisibility(vis: Record<string, boolean>): void {
-    for (const entry of this.entitiesSvc.spawnEntries) {
-      entry.group.traverse((node: THREE.Object3D) => {
-        if (!node.name) return;
-        const scopedKey = `${entry.name}/${node.name}`;
-        let value: boolean | undefined;
-        if (scopedKey in vis) value = vis[scopedKey];
-        else if (node.name in vis) value = vis[node.name];
-        if (value === undefined) return;
-        if (node instanceof THREE.Bone) {
-          // Setting visible=false on a Bone has no effect on skinned mesh
-          // rendering. Scaling to 0 collapses all vertices weighted to the
-          // bone, which is the standard FPS head-hiding trick.
-          const s = value ? 1 : 0;
-          node.scale.set(s, s, s);
-        } else {
-          node.visible = value;
+  /**
+   * Set a model node's camera visibility and shadow casting independently.
+   *
+   * - `visible`            → normal rendering.
+   * - `!visible && shadow` → invisible to the camera but still casts a shadow
+   *   (material `colorWrite`/`depthWrite` off; mesh stays in the shadow pass).
+   * - `!visible && !shadow` → fully hidden.
+   *
+   * For a renderable mesh (or a node with child meshes) all three states work.
+   * For a *bone* whose geometry is skinned to it (no child mesh), the node is
+   * collapsed via scale to hide it — which also drops its shadow, so `shadow`
+   * can't be preserved there (target the head *mesh* instead).
+   */
+  setModelNodeVisibility(
+    modelName: string,
+    nodeName: string,
+    visible: boolean,
+    shadow: boolean,
+  ): void {
+    const group = this.entitiesSvc.findGroupByName(modelName);
+    if (!group) {
+      console.warn(`[set] model '${modelName}' not found in the scene.`);
+      return;
+    }
+    const node = group.getObjectByName(nodeName);
+    if (!node) {
+      console.warn(`[set] node '${nodeName}' not found on '${modelName}'.`);
+      return;
+    }
+
+    const meshes: THREE.Mesh[] = [];
+    node.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+    });
+
+    if (meshes.length > 0) {
+      for (const mesh of meshes) this._applyMeshVisibility(mesh, visible, shadow);
+    } else if ((node as THREE.Bone).isBone) {
+      // Skinned to the bone — find the mesh(es) predominantly weighted to this
+      // bone's subtree (e.g. a separate "Face" mesh) and toggle them directly,
+      // which keeps the colorWrite shadow-only path working. If the geometry is
+      // one shared body+head mesh, no head mesh is isolatable → collapse the
+      // bone to hide (and the shadow can't be kept there).
+      const headMeshes = this._meshesForBone(group, nodeName, node as THREE.Bone);
+      if (headMeshes.length > 0) {
+        node.scale.setScalar(1); // undo any legacy collapse
+        for (const mesh of headMeshes) {
+          this._applyMeshVisibility(mesh, visible, shadow);
         }
-      });
+      } else {
+        node.scale.setScalar(visible ? 1 : 0);
+        if (!visible && shadow) {
+          console.warn(
+            `[set] '${modelName}/${nodeName}' is a skinned bone with no ` +
+              `isolatable mesh; hiding it also removes its shadow.`,
+          );
+        }
+      }
+    } else {
+      node.visible = visible;
+    }
+  }
+
+  /** Cache of bone → skinned meshes it dominates (keyed by group uuid + node). */
+  private readonly _headMeshCache = new Map<string, THREE.SkinnedMesh[]>();
+
+  /**
+   * Skinned meshes whose vertex weights are MAJORITY-bound to `bone` or its
+   * descendant bones — i.e. meshes that "belong" to that bone (a head/face/hair
+   * mesh for the head bone). Used so hiding a bone can target a discrete mesh
+   * (preserving shadows) rather than collapsing the bone.
+   */
+  private _meshesForBone(
+    group: THREE.Object3D,
+    nodeName: string,
+    bone: THREE.Bone,
+  ): THREE.SkinnedMesh[] {
+    const cacheKey = `${group.uuid}/${nodeName}`;
+    const cached = this._headMeshCache.get(cacheKey);
+    if (cached) return cached;
+
+    const subtree = new Set<THREE.Object3D>();
+    bone.traverse((o) => {
+      if ((o as THREE.Bone).isBone) subtree.add(o);
+    });
+
+    const result: THREE.SkinnedMesh[] = [];
+    group.traverse((o) => {
+      const sm = o as THREE.SkinnedMesh;
+      if (!sm.isSkinnedMesh || !sm.skeleton) return;
+      const si = sm.geometry.getAttribute("skinIndex");
+      const sw = sm.geometry.getAttribute("skinWeight");
+      if (!si || !sw) return;
+      const bones = sm.skeleton.bones;
+      let total = 0;
+      let inSubtree = 0;
+      for (let v = 0; v < si.count; v++) {
+        for (let k = 0; k < 4; k++) {
+          const w = sw.getComponent(v, k);
+          if (w <= 0.0001) continue;
+          total += w;
+          if (subtree.has(bones[si.getComponent(v, k)])) inSubtree += w;
+        }
+      }
+      if (total > 0 && inSubtree / total > 0.5) result.push(sm);
+    });
+
+    this._headMeshCache.set(cacheKey, result);
+    if (result.length) {
+      console.info(
+        `[set] '${nodeName}' → mesh(es): ${result
+          .map((m) => m.name || "(unnamed)")
+          .join(", ")}`,
+      );
+    }
+    return result;
+  }
+
+  private _applyMeshVisibility(
+    mesh: THREE.Mesh,
+    visible: boolean,
+    shadow: boolean,
+  ): void {
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    if (visible) {
+      mesh.visible = true;
+      mesh.castShadow = true;
+      for (const m of mats) {
+        m.colorWrite = true;
+        m.depthWrite = true;
+      }
+    } else if (shadow) {
+      // Invisible to the camera (no color, no depth occlusion) but still drawn
+      // into the shadow map (which uses a depth material, ignoring these flags).
+      mesh.visible = true;
+      mesh.castShadow = true;
+      for (const m of mats) {
+        m.colorWrite = false;
+        m.depthWrite = false;
+      }
+    } else {
+      mesh.visible = false;
     }
   }
 

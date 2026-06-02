@@ -88,6 +88,10 @@ export interface ParsedMap {
   moonTextureId: string | null;
   moonElevation: number;
   moonAzimuth: number;
+  moonLightEnabled: boolean;
+  moonLightIntensity: number;
+  moonLightColor: string;
+  moonLightShadow: boolean;
   moonBloomEnabled: boolean;
   moonBloomStrength: number;
   tiles: ParsedMapTile[];
@@ -102,6 +106,8 @@ export interface ParsedMap {
   /** Canvas-based decal paint layer (base64 PNG + world bounds). */
   decalLayer?: {
     imageData: string;
+    normalImageData?: string;
+    roughImageData?: string;
     minX: number;
     maxX: number;
     minZ: number;

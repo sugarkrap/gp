@@ -1476,6 +1476,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         const texId = this.selectedTextureId();
         if (!texId) return;
         const isImage = !!this.tilesSvc.registry.textures().find(t => t.id === texId)?.url;
+        this.tilesSvc.resetDecalStroke();
         if (isImage || this.decalMode()) this.tilesSvc.paintDecal(e, texId);
         else this.tilesSvc.paintColors(e, texId);
       }

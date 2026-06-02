@@ -7,7 +7,7 @@ import { WaterService } from "./world/water.service";
 import { FogService } from "./world/fog.service";
 import { CloudService } from "./world/cloud.service";
 import { MoonService } from "./world/moon.service";
-import { MoonMesh } from "./world/moon-mesh";
+import { MoonMesh, syncMoonLight } from "./world/moon-mesh";
 import { WaterMesh } from "./world/water-mesh";
 import { createSky } from "./world/sky-helper";
 import { AssetRegistryService } from "../common/services/asset-registry.service";
@@ -31,6 +31,8 @@ export class GameSceneService {
 
   /** Moon billboard (disc + glow halo); null until init. */
   private moon: MoonMesh | null = null;
+  /** Directional moonlight, created on demand from the Moon settings. */
+  private moonLight: THREE.DirectionalLight | null = null;
 
   private readonly _onResize = this.onResize.bind(this);
 
@@ -133,6 +135,14 @@ export class GameSceneService {
       bloomEnabled: this.moonSvc.bloomEnabled(),
       bloom: this.moonSvc.bloom(),
     });
+    this.moonLight = syncMoonLight(this.scene, this.moonLight, {
+      enabled: this.moonSvc.lightEnabled(),
+      elevation: this.moonSvc.elevation(),
+      azimuth: this.moonSvc.azimuth(),
+      intensity: this.moonSvc.lightIntensity(),
+      color: this.moonSvc.lightColor(),
+      shadow: this.moonSvc.lightShadow(),
+    });
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }
@@ -150,6 +160,14 @@ export class GameSceneService {
       this.moon.dispose();
       this.moon = null;
     }
+    this.moonLight = syncMoonLight(this.scene, this.moonLight, {
+      enabled: false,
+      elevation: 0,
+      azimuth: 0,
+      intensity: 0,
+      color: "#000000",
+      shadow: false,
+    });
     try {
       (this.renderer as unknown as { dispose?: () => void })?.dispose?.();
     } catch (_) {

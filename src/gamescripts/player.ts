@@ -1,3 +1,4 @@
+import { visitAll } from "@angular/compiler";
 import {
   AnimationClipsFor,
   CONTROLLER_EVENT_TYPE,
@@ -35,11 +36,18 @@ export class PlayerScript implements GameScript {
     game.set({
       "fps.controller": {
         model: "Rose FBX",
-        "crouch.cooldown": 300, // debounce crouch-spam
+        speed: 5,
+        crouch: {
+          cooldown: 300,
+          speedMultiplier: 0.7,
+        },
       },
       model: {
-        visibility: {
-          "Rose FBX/J_Bip_C_Head": false, // hide the head since we have a separate camera there
+        "Rose FBX/J_Bip_C_Head": {
+          visibility: {
+            visible: false,
+            shadow: true,
+          },
         },
       },
       camera: "Rose FBX/head",
@@ -85,6 +93,12 @@ export class PlayerScript implements GameScript {
         duration: tweenDuration,
         easing: "bezier",
       });
+
+      if (!event.isCrouching && actionKey === PLAYER_ACTION.WALKING) {
+        game.animate("Rose FBX", this.ANIMATIONS[PLAYER_ACTION.IDLE]!, {
+          blend: true, // we'll blend our super arms rest position to walking
+        });
+      }
     }
   }
 }

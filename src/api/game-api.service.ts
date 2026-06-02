@@ -273,8 +273,8 @@ export class GameApiService {
       animate: (
         modelName: string,
         clipName: string,
-        transition?: boolean | TweenOptions,
-      ) => this.animate(modelName, clipName, transition),
+        options?: boolean | AnimateOptions,
+      ) => this.animate(modelName, clipName, options),
       tween: (
         from: number,
         to: number,
@@ -309,20 +309,71 @@ export class GameApiService {
         }
         this.three.setCrouchCooldown(value);
         break;
-      case "model.visibility": {
+      case "fps.controller.speed":
+        this.three.setControllerSpeed(this._asNonNegNumber(key, value));
+        break;
+      case "fps.controller.crouch.speedMultiplier":
+        this.three.setCrouchSpeedFactor(this._asNonNegNumber(key, value));
+        break;
+      case "model": {
         if (!value || typeof value !== "object" || Array.isArray(value)) {
-          throw new Error(
-            `[set] '${key}' expects Record<string,boolean>, got: ${value}`,
-          );
+          throw new Error(`[set] 'model' expects an object keyed by node path.`);
         }
-        this.three.setModelVisibility(value as Record<string, boolean>);
+        this._applyModelSettings(value as Record<string, unknown>);
         break;
       }
       default:
         throw new Error(
-          `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'camera', 'fps.controller.crouch.cooldown', 'model.visibility'.`,
+          `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'fps.controller.speed', 'fps.controller.crouch.cooldown', 'fps.controller.crouch.speedMultiplier', 'camera', 'model'.`,
         );
     }
+  }
+
+  /**
+   * Apply a `model` settings map. Keys are `'<Model>/<Node>'`; each value is
+   * `{ visibility: { visible?, shadow? } | boolean }` (or a bare boolean as a
+   * shortcut for `visibility`).
+   *
+   * @example
+   * game.set({ model: { 'Rose FBX/J_Bip_C_Head': { visibility: { visible: false, shadow: true } } } });
+   */
+  private _applyModelSettings(model: Record<string, unknown>): void {
+    for (const [nodePath, cfg] of Object.entries(model)) {
+      const slash = nodePath.indexOf("/");
+      if (slash < 0) {
+        throw new Error(
+          `[set] model key '${nodePath}' must be '<Model>/<Node>'.`,
+        );
+      }
+      const modelName = nodePath.slice(0, slash);
+      const nodeName = nodePath.slice(slash + 1);
+
+      // Normalise `visibility` to { visible, shadow }.
+      const vis =
+        typeof cfg === "boolean"
+          ? cfg
+          : ((cfg as { visibility?: unknown } | null)?.visibility ?? undefined);
+      let visible = true;
+      let shadow = true;
+      if (typeof vis === "boolean") {
+        visible = vis;
+        shadow = vis;
+      } else if (vis && typeof vis === "object") {
+        const v = vis as { visible?: boolean; shadow?: boolean };
+        visible = v.visible ?? true;
+        shadow = v.shadow ?? visible; // default: shadow follows visibility
+      }
+      this.three.setModelNodeVisibility(modelName, nodeName, visible, shadow);
+    }
+  }
+
+  private _asNonNegNumber(key: string, value: SettingValue): number {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      throw new Error(
+        `[set] '${key}' expects a non-negative number, got: ${value}`,
+      );
+    }
+    return value;
   }
 
   /** Mount/teleport the active camera. `null` dismounts. */
@@ -433,8 +484,9 @@ function flattenSettings(
   const out: Array<[string, SettingValue]> = [];
   for (const [k, v] of Object.entries(tree)) {
     const key = prefix ? `${prefix}.${k}` : k;
-    // Leaf keys whose value is an object (e.g. model.visibility)
-    if (key === "model.visibility") {
+    // `model` is a leaf: its value is a per-node settings map, not flattened
+    // (node paths contain "/" and nest their own { visibility } objects).
+    if (key === "model") {
       out.push([key, v as SettingValue]);
       continue;
     }

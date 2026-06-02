@@ -592,7 +592,9 @@ export class GameEntitiesService {
   playAnimation(
     modelName: string,
     clipName: string,
-    options?: boolean | { duration?: number; easing?: EasingType; blend?: boolean },
+    options?:
+      | boolean
+      | { duration?: number; easing?: EasingType; blend?: boolean; immediate?: boolean },
   ): void {
     const group = this.findGroupByName(modelName);
     if (!group) {
@@ -650,9 +652,15 @@ export class GameEntitiesService {
       | THREE.AnimationAction
       | undefined;
 
-    // Resolve transition options.
-    const opts =
-      options === true
+    // Resolve transition options. `immediate` forces a hard cut (no cross-fade)
+    // regardless of any duration/easing — used for snapping to poses.
+    const immediate =
+      typeof options === "object" &&
+      options !== null &&
+      options.immediate === true;
+    const opts = immediate
+      ? null
+      : options === true
         ? { duration: 300, easing: "linear" as EasingType }
         : options && typeof options === "object" && options.duration != null
           ? { duration: options.duration, easing: options.easing }

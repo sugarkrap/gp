@@ -19,6 +19,14 @@ export class MoonService {
   readonly elevation = signal(30);
   /** Compass azimuth, in degrees (0–360). 180 ≈ the default spawn look direction. */
   readonly azimuth = signal(180);
+  /** Whether a directional "moonlight" is cast from the moon's sky position. */
+  readonly lightEnabled = signal(false);
+  /** Moonlight strength. */
+  readonly lightIntensity = signal(1.0);
+  /** Moonlight color (hex). Defaults to a pale blue. */
+  readonly lightColor = signal("#9bb0ff");
+  /** Whether the moonlight casts shadows. */
+  readonly lightShadow = signal(false);
   /** Whether the moon emits a glow halo ("bloom"). */
   readonly bloomEnabled = signal(false);
   /** Bloom strength (0–1): drives the halo's size and brightness. */

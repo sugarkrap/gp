@@ -17,6 +17,16 @@ import { CloudService } from "../../../../../three/world/cloud.service";
 import { MoonService } from "../../../../../three/world/moon.service";
 import type { PlacedObject } from "../terrain.types";
 
+/** Encode a canvas to a PNG Blob (async — avoids the synchronous toDataURL stall). */
+function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("canvas.toBlob returned null"))),
+      "image/png",
+    ),
+  );
+}
+
 @Injectable()
 export class TerrainSaveService {
   private readonly sceneService = inject(TerrainSceneService);
@@ -62,6 +72,10 @@ export class TerrainSaveService {
     this.moonSvc.textureId.set(map.moonTextureId);
     this.moonSvc.elevation.set(map.moonElevation);
     this.moonSvc.azimuth.set(map.moonAzimuth);
+    this.moonSvc.lightEnabled.set(map.moonLightEnabled);
+    this.moonSvc.lightIntensity.set(map.moonLightIntensity);
+    this.moonSvc.lightColor.set(map.moonLightColor);
+    this.moonSvc.lightShadow.set(map.moonLightShadow);
     this.moonSvc.bloomEnabled.set(map.moonBloomEnabled);
     this.moonSvc.bloom.set(map.moonBloomStrength);
     this.tilesService.buildTileGrid(
@@ -568,6 +582,12 @@ export class TerrainSaveService {
           cloudSpeed: this.cloudSvc.speed(),
           moonEnabled: this.moonSvc.enabled(),
           moonTextureId: this.moonSvc.textureId(),
+          moonElevation: this.moonSvc.elevation(),
+          moonAzimuth: this.moonSvc.azimuth(),
+          moonLightEnabled: this.moonSvc.lightEnabled(),
+          moonLightIntensity: this.moonSvc.lightIntensity(),
+          moonLightColor: this.moonSvc.lightColor(),
+          moonLightShadow: this.moonSvc.lightShadow(),
           moonBloomEnabled: this.moonSvc.bloomEnabled(),
           moonBloomStrength: this.moonSvc.bloom(),
           lodLevels: lods,
@@ -593,7 +613,24 @@ export class TerrainSaveService {
       rimIntensity: parseFloat(s.rimIntensity.toFixed(3)),
     }));
 
-    const decalLayer = this.tilesService.getCanvasDecalRecord() ?? null;
+    // Decal channels are saved as binary PNGs (stored, not deflated — they're
+    // already compressed) and referenced by bounds only. Embedding them as
+    // base64 in scene.json and DEFLATEing that was the bulk of the save cost.
+    const decal = this.tilesService.canvasDecal;
+    let decalLayer: { minX: number; maxX: number; minZ: number; maxZ: number } | null =
+      null;
+    if (decal) {
+      decalLayer = {
+        minX: decal.minX,
+        maxX: decal.maxX,
+        minZ: decal.minZ,
+        maxZ: decal.maxZ,
+      };
+      const store = { compression: "STORE" as const };
+      zip.file("decal-color.png", await canvasToPng(decal.canvas), store);
+      zip.file("decal-normal.png", await canvasToPng(decal.normalCanvas), store);
+      zip.file("decal-rough.png", await canvasToPng(decal.roughCanvas), store);
+    }
     zip.file("scene.json", JSON.stringify({ objects, spawners, decals: [], decalLayer }, null, 2));
 
     const buffer = await zip.generateAsync({

@@ -4,6 +4,74 @@ import { AssetRegistryService } from "../../common/services/asset-registry.servi
 /** World distance from the camera at which the moon billboard is parked. */
 const MOON_DIST = 7000;
 
+const _moonLightTmp = new THREE.Vector3();
+
+/**
+ * Unit vector pointing from the world origin toward the moon, from its sky
+ * elevation (0 = horizon, 90 = zenith) and compass azimuth (degrees).
+ */
+export function moonDirection(
+  elevation: number,
+  azimuth: number,
+  target = new THREE.Vector3(),
+): THREE.Vector3 {
+  return target.setFromSphericalCoords(
+    1,
+    THREE.MathUtils.degToRad(90 - elevation),
+    THREE.MathUtils.degToRad(azimuth),
+  );
+}
+
+/**
+ * Add / move / remove a directional "moonlight" in a scene to match the moon's
+ * sky position. The light is parked along the moon direction and aimed at the
+ * origin, so it shines FROM the moon toward the ground (the moon→ground
+ * direction is the moon vector rotated by π). Returns the current light (or
+ * null when disabled) for the caller to store.
+ */
+export function syncMoonLight(
+  scene: THREE.Scene,
+  light: THREE.DirectionalLight | null,
+  opts: {
+    enabled: boolean;
+    elevation: number;
+    azimuth: number;
+    intensity: number;
+    color: string;
+    shadow: boolean;
+  },
+): THREE.DirectionalLight | null {
+  if (!opts.enabled) {
+    if (light) {
+      scene.remove(light);
+      scene.remove(light.target);
+      light.dispose();
+    }
+    return null;
+  }
+  if (!light) {
+    light = new THREE.DirectionalLight(0x9bb0ff, 1.0);
+    // Shadow frustum mirrors the scene's main directional light.
+    light.shadow.mapSize.set(2048, 2048);
+    const cam = light.shadow.camera;
+    cam.top = 40;
+    cam.right = 40;
+    cam.bottom = -40;
+    cam.left = -40;
+    cam.near = 1;
+    cam.far = 300;
+    scene.add(light);
+    scene.add(light.target); // target stays at the origin
+  }
+  moonDirection(opts.elevation, opts.azimuth, _moonLightTmp).multiplyScalar(100);
+  light.position.copy(_moonLightTmp);
+  light.target.position.set(0, 0, 0);
+  light.intensity = opts.intensity;
+  light.color.set(opts.color);
+  light.castShadow = opts.shadow;
+  return light;
+}
+
 /**
  * Moon billboard: a textured disc plus an optional additive glow halo
  * ("bloom"). Lives in both the game scene and the editor scene via a shared
@@ -82,12 +150,8 @@ export class MoonMesh {
     }
 
     // Direction the moon hangs in (decoupled from the sun/moonlight vector):
-    // polar angle measured from +Y, so elevation 0 = horizon, 90 = zenith.
-    this._dir.setFromSphericalCoords(
-      1,
-      THREE.MathUtils.degToRad(90 - opts.elevation),
-      THREE.MathUtils.degToRad(opts.azimuth),
-    );
+    // elevation 0 = horizon, 90 = zenith.
+    moonDirection(opts.elevation, opts.azimuth, this._dir);
 
     // Park far along the moon direction, relative to the camera, billboarded.
     this.group.position

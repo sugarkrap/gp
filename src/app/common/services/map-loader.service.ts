@@ -81,6 +81,10 @@ export class MapLoaderService {
       moonTextureId?: string | null;
       moonElevation?: number;
       moonAzimuth?: number;
+      moonLightEnabled?: boolean;
+      moonLightIntensity?: number;
+      moonLightColor?: string;
+      moonLightShadow?: boolean;
       moonBloomEnabled?: boolean;
       moonBloomStrength?: number;
       lodLevels: number[];
@@ -99,7 +103,11 @@ export class MapLoaderService {
           spawners?: Record<string, unknown>[];
           decals?: Record<string, unknown>[];
           decalLayer?: {
-            imageData: string;
+            /** Legacy: base64 PNG embedded inline. New saves store binary
+             *  decal-*.png files in the zip and omit these. */
+            imageData?: string;
+            normalImageData?: string;
+            roughImageData?: string;
             minX: number;
             maxX: number;
             minZ: number;
@@ -110,7 +118,32 @@ export class MapLoaderService {
     const rawObjects: Record<string, unknown>[] = sceneJson?.objects ?? [];
     const rawSpawners: Record<string, unknown>[] = sceneJson?.spawners ?? [];
     const rawDecals: Record<string, unknown>[] = sceneJson?.decals ?? [];
-    const decalLayer = sceneJson?.decalLayer ?? null;
+
+    // Decal channels: prefer the binary decal-*.png files (new saves); fall
+    // back to inline base64 in scene.json (legacy maps). Binary files are read
+    // as blob URLs, which Image.src consumes just like a data URL.
+    let decalLayer: ParsedMap["decalLayer"] = null;
+    if (sceneJson?.decalLayer) {
+      const dl = sceneJson.decalLayer;
+      const blobUrl = async (name: string): Promise<string | undefined> => {
+        const file = zip.file(name);
+        return file ? URL.createObjectURL(await file.async("blob")) : undefined;
+      };
+      const imageData = (await blobUrl("decal-color.png")) ?? dl.imageData;
+      if (imageData) {
+        decalLayer = {
+          imageData,
+          normalImageData:
+            (await blobUrl("decal-normal.png")) ?? dl.normalImageData,
+          roughImageData:
+            (await blobUrl("decal-rough.png")) ?? dl.roughImageData,
+          minX: dl.minX,
+          maxX: dl.maxX,
+          minZ: dl.minZ,
+          maxZ: dl.maxZ,
+        };
+      }
+    }
     // Normalise legacy maps: generate id/name if absent.
     const objects: ParsedMapObject[] = rawObjects.map((o) => ({
       id: (o["id"] as string | undefined) ?? crypto.randomUUID(),
@@ -267,6 +300,10 @@ export class MapLoaderService {
       moonTextureId: mapJson.moonTextureId ?? "tex-moon",
       moonElevation: mapJson.moonElevation ?? 30,
       moonAzimuth: mapJson.moonAzimuth ?? 180,
+      moonLightEnabled: mapJson.moonLightEnabled ?? false,
+      moonLightIntensity: mapJson.moonLightIntensity ?? 1.0,
+      moonLightColor: mapJson.moonLightColor ?? "#9bb0ff",
+      moonLightShadow: mapJson.moonLightShadow ?? false,
       moonBloomEnabled: mapJson.moonBloomEnabled ?? false,
       moonBloomStrength: mapJson.moonBloomStrength ?? 0.5,
       tiles,

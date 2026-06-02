@@ -43,6 +43,11 @@ export interface AnimateOptions {
   /** Interpolation curve for the transition. Defaults to `'linear'`. */
   easing?: _EasingType;
   /**
+   * Snap straight to the clip with no cross-fade, overriding `duration`/`easing`.
+   * Intended for poses, where you want the target stance set instantly.
+   */
+  immediate?: boolean;
+  /**
    * Layer this clip on top of whatever is already playing instead of replacing it.
    * Bones only present in the new clip are driven exclusively by it; bones that
    * appear in multiple playing clips are averaged by the AnimationMixer. This lets
@@ -150,6 +155,21 @@ export interface PlayerAPI {
 export type SettingValue = string | number | boolean | null;
 
 /**
+ * Per-node settings for the `model` block of `game.set(...)`, keyed by
+ * `'<Model>/<Node>'`.
+ *
+ * `visibility` controls camera visibility and shadow casting independently:
+ * `{ visible: false, shadow: true }` hides the node from the camera but keeps
+ * it casting a shadow (e.g. an FPS head). A bare boolean toggles both.
+ *
+ * Note: for geometry skinned to a *bone* (no discrete mesh), hiding collapses
+ * the bone and the shadow can't be kept — target the head *mesh* instead.
+ */
+export interface ModelNodeSettings {
+  visibility?: { visible?: boolean; shadow?: boolean } | boolean;
+}
+
+/**
  * Object form for `game.set({ ... })`.
  *
  * Keys may be full dotted paths (`'fps.controller.model'`) or nested groups
@@ -214,6 +234,7 @@ export interface GameScriptAPI {
    * game.set({
    *   'fps.controller': { model: 'Rose FBX', 'crouch.cooldown': 500 },
    *   camera: 'Rose FBX/head',
+   *   model: { 'Rose FBX/J_Bip_C_Head': { visibility: { visible: false, shadow: true } } },
    * });
    */
   set(key: "fps.controller.model", value: _ModelName | null): void;
@@ -223,7 +244,8 @@ export interface GameScriptAPI {
     options?: { tween?: CameraTweenOptions | boolean } | boolean,
   ): void;
   set(key: "fps.controller.crouch.cooldown", value: number): void;
-  set(key: "model.visibility", value: Record<string, boolean>): void;
+  set(key: "fps.controller.speed", value: number): void;
+  set(key: "fps.controller.crouch.speedMultiplier", value: number): void;
   set(settings: SettingsTree): void;
   freezeController(): void;
   unfreezeController(): void;
@@ -276,6 +298,7 @@ export interface GameScriptAPI {
    * game.animate('Rose FBX', 'Rose Run', true);                         // 300ms linear
    * game.animate('Rose FBX', 'Rose Run', { duration: 400, easing: 'bezier' });
    * game.animate('Rose FBX', 'Wave Arm', { blend: true });              // layer on top
+   * game.animate('Rose FBX', 'T-Pose', { immediate: true });           // snap, no tween
    */
   animate<M extends _ModelName>(
     modelName: M,

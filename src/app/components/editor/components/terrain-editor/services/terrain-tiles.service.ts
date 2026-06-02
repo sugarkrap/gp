@@ -6,8 +6,23 @@ import type { GameTexture } from "../../../../../common/models/texture.model";
 import type { TerrainTile } from "../terrain.types";
 import type { BrushMode } from "../terrain.types";
 
+/**
+ * Debug aid: when true, the decal layer's color + normal canvases are mirrored
+ * into a small fixed panel (bottom-left) so you can watch what's actually being
+ * painted vs. what reaches the GPU. Flip to false to hide.
+ */
+const DEBUG_DECAL_CANVASES = true;
+
+/** Flat roughness fill (~0.85 in the green channel) — the decal's default gloss
+ *  where a texture supplies no roughness map. */
+const FLAT_ROUGH = "rgb(217,217,217)";
+
 export interface DecalLayerRecord {
   imageData: string;
+  /** Base64 PNG of the normal-map canvas. Absent in legacy saves. */
+  normalImageData?: string;
+  /** Base64 PNG of the roughness/gloss canvas. Absent in legacy saves. */
+  roughImageData?: string;
   minX: number;
   maxX: number;
   minZ: number;
@@ -18,6 +33,14 @@ interface CanvasDecalLayer {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   texture: THREE.CanvasTexture;
+  /** Normal-map canvas — stores tangent-space normals for the decal layer. */
+  normalCanvas: HTMLCanvasElement;
+  normalCtx: CanvasRenderingContext2D;
+  normalTexture: THREE.CanvasTexture;
+  /** Roughness/gloss canvas — green channel drives MeshStandardMaterial roughness. */
+  roughCanvas: HTMLCanvasElement;
+  roughCtx: CanvasRenderingContext2D;
+  roughTexture: THREE.CanvasTexture;
   mesh: THREE.Mesh;
   minX: number;
   maxX: number;
@@ -122,6 +145,12 @@ export class TerrainTilesService {
 
   /** Single shared canvas decal layer painted over terrain. */
   canvasDecal: CanvasDecalLayer | null = null;
+
+  /** DOM panel mirroring the decal canvases (see DEBUG_DECAL_CANVASES). */
+  private _decalDebugPanel: HTMLDivElement | null = null;
+
+  /** World-XZ of the last decal dab, used to space stamps along a stroke. */
+  private _lastDecalStamp: { x: number; z: number } | null = null;
 
   private snapshots: TerrainSnapshot[] = [];
   private snapIdx = signal(-1);
@@ -724,8 +753,21 @@ export class TerrainTilesService {
     if (!hits.length) return;
 
     const worldPt = hits[0].point;
+
+    // Space brush dabs along the stroke: skip this stamp if the cursor hasn't
+    // moved ~⅓ of a brush radius since the last one. onMouseMove fires far more
+    // than once per dab-worth of motion, so without this we re-stamp the
+    // identical blended circle dozens of times a second (laggy + over-darkens).
+    const worldRadius = this.brushSize() * (this.SIZE / this.currentSegments);
+    if (this._lastDecalStamp) {
+      const ddx = worldPt.x - this._lastDecalStamp.x;
+      const ddz = worldPt.z - this._lastDecalStamp.z;
+      if (ddx * ddx + ddz * ddz < (worldRadius * 0.33) ** 2) return;
+    }
+    this._lastDecalStamp = { x: worldPt.x, z: worldPt.z };
+
     const layer = this.getOrCreateCanvasDecal();
-    const { canvas, ctx, texture, minX, maxX, minZ, maxZ } = layer;
+    const { canvas, ctx, texture, normalCtx, normalTexture, roughCtx, roughTexture, minX, maxX, minZ, maxZ } = layer;
     const W = canvas.width;
     const H = canvas.height;
 
@@ -736,50 +778,85 @@ export class TerrainTilesService {
     const cx = u * W;
     const cy = v * H;
 
-    const worldRadius = this.brushSize() * (this.SIZE / this.currentSegments);
     const rx = (worldRadius / (maxX - minX)) * W;
     const ry = (worldRadius / (maxZ - minZ)) * H;
     const r = Math.max(rx, ry);
     const str = this.brushStrength();
 
-    if (tex.url) {
-      const img = this.getOrLoadImage(tex.url);
-      if (img.complete && img.naturalWidth > 0) {
-        // Paint to a temp dab canvas so we can apply a smooth radial fade,
-        // avoiding the hard-edged circle stamp look.
+    // Helper: build a radially-masked dab at (cx,cy) and stamp it onto a target canvas.
+    const stampDab = (
+      sourceImg: HTMLImageElement | null,
+      flatColor: string | null,
+      targetCtx: CanvasRenderingContext2D,
+    ) => {
+      const dabSize = Math.ceil(r * 2);
+      const dab = document.createElement("canvas");
+      dab.width = dabSize;
+      dab.height = dabSize;
+      const dabCtx = dab.getContext("2d")!;
+
+      if (sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0) {
         const texWorldSize = this.SIZE / 4;
         const texPixelSize = (texWorldSize / (maxX - minX)) * W;
-        const scale = texPixelSize / img.naturalWidth;
-
-        const dabSize = Math.ceil(r * 2);
-        const dab = document.createElement("canvas");
-        dab.width = dabSize;
-        dab.height = dabSize;
-        const dabCtx = dab.getContext("2d")!;
-
-        // Tile the texture, offsetting so it aligns with the main canvas
-        // position (seamless across overlapping strokes).
-        const pattern = dabCtx.createPattern(img, "repeat");
+        const scale = texPixelSize / sourceImg.naturalWidth;
+        const pattern = dabCtx.createPattern(sourceImg, "repeat");
         if (pattern) {
           const ox = ((cx - r) % texPixelSize + texPixelSize) % texPixelSize;
           const oy = ((cy - r) % texPixelSize + texPixelSize) % texPixelSize;
           pattern.setTransform(new DOMMatrix([scale, 0, 0, scale, -ox, -oy]));
           dabCtx.fillStyle = pattern;
           dabCtx.fillRect(0, 0, dabSize, dabSize);
-
-          // Knock out edges: radial gradient mask via destination-in.
-          const grad = dabCtx.createRadialGradient(r, r, 0, r, r, r);
-          grad.addColorStop(0, `rgba(0,0,0,${str})`);
-          grad.addColorStop(0.6, `rgba(0,0,0,${str * 0.4})`);
-          grad.addColorStop(1, "rgba(0,0,0,0)");
-          dabCtx.globalCompositeOperation = "destination-in";
-          dabCtx.fillStyle = grad;
-          dabCtx.fillRect(0, 0, dabSize, dabSize);
-
-          ctx.drawImage(dab, Math.round(cx - r), Math.round(cy - r));
         }
+      } else if (flatColor) {
+        dabCtx.fillStyle = flatColor;
+        dabCtx.fillRect(0, 0, dabSize, dabSize);
+      }
+
+      // Knock out edges: radial gradient mask via destination-in.
+      const grad = dabCtx.createRadialGradient(r, r, 0, r, r, r);
+      grad.addColorStop(0, `rgba(0,0,0,${str})`);
+      grad.addColorStop(0.6, `rgba(0,0,0,${str * 0.4})`);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      dabCtx.globalCompositeOperation = "destination-in";
+      dabCtx.fillStyle = grad;
+      dabCtx.fillRect(0, 0, dabSize, dabSize);
+
+      targetCtx.drawImage(dab, Math.round(cx - r), Math.round(cy - r));
+    };
+
+    if (tex.url) {
+      const img = this.getOrLoadImage(tex.url);
+      if (img.complete && img.naturalWidth > 0) {
+        stampDab(img, null, ctx);
+      }
+      // Normal map: use the texture's normalUrl if available, otherwise flat.
+      if (tex.normalUrl) {
+        const nImg = this.getOrLoadImage(tex.normalUrl);
+        if (nImg.complete && nImg.naturalWidth > 0) {
+          stampDab(nImg, null, normalCtx);
+        } else {
+          // Image not ready yet — stamp flat normal so the brush area is
+          // at least cleared from any previous normal paint. We'll re-paint
+          // with the real normal once the image loads (see preload below).
+          stampDab(null, "rgb(128,128,255)", normalCtx);
+        }
+      } else {
+        stampDab(null, "rgb(128,128,255)", normalCtx);
+      }
+      // Roughness/gloss map: the texture's roughnessUrl if available, else flat.
+      if (tex.roughnessUrl) {
+        const rImg = this.getOrLoadImage(tex.roughnessUrl);
+        if (rImg.complete && rImg.naturalWidth > 0) {
+          stampDab(rImg, null, roughCtx);
+        } else {
+          stampDab(null, FLAT_ROUGH, roughCtx);
+        }
+      } else {
+        stampDab(null, FLAT_ROUGH, roughCtx);
       }
     } else {
+      // Solid-color decal: radial gradient on color canvas, flat normal + flat
+      // roughness on the other two canvases.
       const [cr, cg, cb] = this.hexToRgb(tex.color);
       const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
       grad.addColorStop(0, `rgba(${Math.round(cr * 255)},${Math.round(cg * 255)},${Math.round(cb * 255)},${str})`);
@@ -788,9 +865,15 @@ export class TerrainTilesService {
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
+
+      stampDab(null, "rgb(128,128,255)", normalCtx);
+      stampDab(null, FLAT_ROUGH, roughCtx);
     }
 
     texture.needsUpdate = true;
+    normalTexture.needsUpdate = true; // CanvasTexture re-reads normalCanvas
+    roughTexture.needsUpdate = true;
+
     this.scene.hasChanges.set(true);
   }
 
@@ -824,6 +907,34 @@ export class TerrainTilesService {
     const ctx = canvas.getContext("2d")!;
 
     const texture = new THREE.CanvasTexture(canvas);
+
+    // Normal-map canvas: flat normal (128,128,255) = up in tangent space.
+    const normalCanvas = document.createElement("canvas");
+    normalCanvas.width = 2048;
+    normalCanvas.height = 2048;
+    const normalCtx = normalCanvas.getContext("2d")!;
+    normalCtx.fillStyle = "rgb(128,128,255)";
+    normalCtx.fillRect(0, 0, 2048, 2048);
+
+    // Normal map mirrors the color map's CanvasTexture path (which works, as do
+    // the tiles' image-based normal maps). A DataTexture was tried here but its
+    // buffer never reached the GPU as a usable normal map; a CanvasTexture
+    // re-reads the canvas on `needsUpdate` and shares the color map's flipY, so
+    // painted normals line up automatically.
+    const normalTexture = new THREE.CanvasTexture(normalCanvas);
+    normalTexture.colorSpace = THREE.NoColorSpace;
+
+    // Roughness/gloss canvas — green channel drives roughness. Starts at the
+    // flat default; `material.roughness = 1` so the map value applies directly.
+    const roughCanvas = document.createElement("canvas");
+    roughCanvas.width = 2048;
+    roughCanvas.height = 2048;
+    const roughCtx = roughCanvas.getContext("2d")!;
+    roughCtx.fillStyle = FLAT_ROUGH;
+    roughCtx.fillRect(0, 0, 2048, 2048);
+    const roughTexture = new THREE.CanvasTexture(roughCanvas);
+    roughTexture.colorSpace = THREE.NoColorSpace;
+
     const W = maxX - minX;
     const H = maxZ - minZ;
     const segsX = this.gridCols() * this.currentSegments;
@@ -832,32 +943,47 @@ export class TerrainTilesService {
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshStandardMaterial({
       map: texture,
+      normalMap: normalTexture,
+      normalScale: new THREE.Vector2(1.5, 1.5),
+      roughnessMap: roughTexture,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
-      roughness: 0.85,
+      roughness: 1, // let the roughnessMap drive gloss directly
       metalness: 0,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
     mesh.renderOrder = 1;
+    mesh.receiveShadow = true;
     this.scene.scene.add(mesh);
 
-    this.canvasDecal = { canvas, ctx, texture, mesh, minX, maxX, minZ, maxZ };
+    this.canvasDecal = {
+      canvas, ctx, texture,
+      normalCanvas, normalCtx, normalTexture,
+      roughCanvas, roughCtx, roughTexture,
+      mesh, minX, maxX, minZ, maxZ,
+    };
     this.updateDecalMeshHeights();
+    this.appendDecalDebugCanvases();
     return this.canvasDecal;
   }
 
   getCanvasDecalRecord(): DecalLayerRecord | null {
     if (!this.canvasDecal) return null;
-    const { canvas, minX, maxX, minZ, maxZ } = this.canvasDecal;
-    return { imageData: canvas.toDataURL("image/png"), minX, maxX, minZ, maxZ };
+    const { canvas, normalCanvas, roughCanvas, minX, maxX, minZ, maxZ } = this.canvasDecal;
+    return {
+      imageData: canvas.toDataURL("image/png"),
+      normalImageData: normalCanvas.toDataURL("image/png"),
+      roughImageData: roughCanvas.toDataURL("image/png"),
+      minX, maxX, minZ, maxZ,
+    };
   }
 
   loadCanvasDecal(record: DecalLayerRecord): void {
     this.clearCanvasDecal();
-    const { imageData, minX, maxX, minZ, maxZ } = record;
+    const { imageData, normalImageData, roughImageData, minX, maxX, minZ, maxZ } = record;
 
     const canvas = document.createElement("canvas");
     canvas.width = 2048;
@@ -871,7 +997,48 @@ export class TerrainTilesService {
     };
     img.src = imageData;
 
+    // Normal-map canvas: load saved normal data or init flat.
+    const normalCanvas = document.createElement("canvas");
+    normalCanvas.width = 2048;
+    normalCanvas.height = 2048;
+    const normalCtx = normalCanvas.getContext("2d")!;
+    normalCtx.fillStyle = "rgb(128,128,255)";
+    normalCtx.fillRect(0, 0, 2048, 2048);
+
+    const normalTexture = new THREE.CanvasTexture(normalCanvas);
+    normalTexture.colorSpace = THREE.NoColorSpace;
+
+    if (normalImageData) {
+      const nImg = new Image();
+      nImg.onload = () => {
+        normalCtx.drawImage(nImg, 0, 0);
+        if (this.canvasDecal) this.canvasDecal.normalTexture.needsUpdate = true;
+      };
+      nImg.src = normalImageData;
+    }
+
+    // Roughness/gloss canvas: load saved data or init flat.
+    const roughCanvas = document.createElement("canvas");
+    roughCanvas.width = 2048;
+    roughCanvas.height = 2048;
+    const roughCtx = roughCanvas.getContext("2d")!;
+    roughCtx.fillStyle = FLAT_ROUGH;
+    roughCtx.fillRect(0, 0, 2048, 2048);
+
+    const roughTexture = new THREE.CanvasTexture(roughCanvas);
+    roughTexture.colorSpace = THREE.NoColorSpace;
+
+    if (roughImageData) {
+      const rImg = new Image();
+      rImg.onload = () => {
+        roughCtx.drawImage(rImg, 0, 0);
+        if (this.canvasDecal) this.canvasDecal.roughTexture.needsUpdate = true;
+      };
+      rImg.src = roughImageData;
+    }
+
     const texture = new THREE.CanvasTexture(canvas);
+
     const W = maxX - minX;
     const H = maxZ - minZ;
     const segsX = Math.round((maxX - minX) / this.SIZE) * this.currentSegments;
@@ -880,28 +1047,101 @@ export class TerrainTilesService {
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshStandardMaterial({
       map: texture,
+      normalMap: normalTexture,
+      normalScale: new THREE.Vector2(1.5, 1.5),
+      roughnessMap: roughTexture,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
-      roughness: 0.85,
+      roughness: 1, // let the roughnessMap drive gloss directly
       metalness: 0,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
     mesh.renderOrder = 1;
+    mesh.receiveShadow = true;
     this.scene.scene.add(mesh);
 
-    this.canvasDecal = { canvas, ctx, texture, mesh, minX, maxX, minZ, maxZ };
+    this.canvasDecal = {
+      canvas, ctx, texture,
+      normalCanvas, normalCtx, normalTexture,
+      roughCanvas, roughCtx, roughTexture,
+      mesh, minX, maxX, minZ, maxZ,
+    };
     this.updateDecalMeshHeights();
+    this.appendDecalDebugCanvases();
+  }
+
+  /**
+   * Mirror the current decal layer's color + normal canvases into a small
+   * fixed debug panel (bottom-left). The real canvas elements are re-parented
+   * into the panel and scaled with CSS, so they update live as you paint —
+   * letting you compare what's drawn against what shows in the 3D view.
+   */
+  private appendDecalDebugCanvases(): void {
+    if (!DEBUG_DECAL_CANVASES || !this.canvasDecal) return;
+
+    // Rebuild for the current layer (canvases change when the layer is recreated).
+    this._decalDebugPanel?.remove();
+
+    // Prefer flowing at the bottom of the editor sidebar; fall back to a fixed
+    // overlay if the toolbar isn't in the DOM.
+    const sidebar = document.querySelector(".floating-toolbar");
+
+    const panel = document.createElement("div");
+    panel.style.cssText = sidebar
+      ? "display:flex;flex-direction:column;gap:6px;margin-top:10px;" +
+        "padding-top:8px;border-top:1px solid #888;font:10px/1.4 monospace;color:#444;"
+      : "position:fixed;left:8px;bottom:8px;z-index:9999;display:flex;" +
+        "flex-direction:column;gap:6px;padding:6px;background:rgba(0,0,0,0.65);" +
+        "border:1px solid #555;border-radius:4px;font:10px/1.4 monospace;color:#ddd;" +
+        "pointer-events:none;";
+
+    const cell = (label: string, c: HTMLCanvasElement): HTMLDivElement => {
+      const wrap = document.createElement("div");
+      wrap.style.cssText =
+        "display:flex;flex-direction:column;align-items:center;gap:2px;";
+      const cap = document.createElement("span");
+      cap.textContent = label;
+      // Scale the 2048² backing store down to a square thumbnail; checker bg
+      // reveals alpha. width:100% fills the sidebar column.
+      c.style.cssText =
+        "width:100%;aspect-ratio:1/1;height:auto;image-rendering:pixelated;" +
+        "border:1px solid #888;background-image:" +
+        "linear-gradient(45deg,#333 25%,transparent 25%)," +
+        "linear-gradient(-45deg,#333 25%,transparent 25%)," +
+        "linear-gradient(45deg,transparent 75%,#333 75%)," +
+        "linear-gradient(-45deg,transparent 75%,#333 75%);" +
+        "background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;";
+      wrap.append(cap, c);
+      return wrap;
+    };
+
+    panel.append(
+      cell("decal · color", this.canvasDecal.canvas),
+      cell("decal · normal", this.canvasDecal.normalCanvas),
+      cell("decal · gloss", this.canvasDecal.roughCanvas),
+    );
+    (sidebar ?? document.body).appendChild(panel);
+    this._decalDebugPanel = panel;
+  }
+
+  /** Reset dab spacing so the next stroke's first dab always lands. */
+  resetDecalStroke(): void {
+    this._lastDecalStamp = null;
   }
 
   clearCanvasDecal(): void {
     if (!this.canvasDecal) return;
+    this._decalDebugPanel?.remove();
+    this._decalDebugPanel = null;
     this.scene.scene.remove(this.canvasDecal.mesh);
     this.canvasDecal.mesh.geometry.dispose();
     (this.canvasDecal.mesh.material as THREE.Material).dispose();
     this.canvasDecal.texture.dispose();
+    this.canvasDecal.normalTexture.dispose();
+    this.canvasDecal.roughTexture.dispose();
     this.canvasDecal = null;
   }
 
@@ -916,6 +1156,15 @@ export class TerrainTilesService {
       this._imgCache.set(url, img);
     }
     return img;
+  }
+
+  /** Preload diffuse + normal + roughness images for a texture so they're ready when painting. */
+  preloadTextureImages(texId: string): void {
+    const tex = this.registry.textures().find((t) => t.id === texId);
+    if (!tex) return;
+    if (tex.url) this.getOrLoadImage(tex.url);
+    if (tex.normalUrl) this.getOrLoadImage(tex.normalUrl);
+    if (tex.roughnessUrl) this.getOrLoadImage(tex.roughnessUrl);
   }
 
   fillAll(texId: string): void {

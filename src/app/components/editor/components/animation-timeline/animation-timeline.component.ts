@@ -414,6 +414,42 @@ export class AnimationTimelineComponent implements OnDestroy {
     if (max > 0) this.setDuration(parseFloat(max.toFixed(4)));
   }
 
+  /**
+   * Extend the clip into a seamless ping-pong loop: double the duration and
+   * append a time-reversed copy of every keyframe in the new second half
+   * (each key at `t` is mirrored to `2·duration − t`). The motion then plays
+   * forward across the original span, then backward, returning to the exact
+   * start pose — ideal for looping walk/idle cycles.
+   *
+   * Mirrors in TIME only — bones/poses are untouched (that's "Mirror bones").
+   * The original last keyframe becomes the turnaround point (it maps onto
+   * itself and is left intact); existing keys at a target time are preserved.
+   */
+  mirrorKeyframes(): void {
+    const anim = this.activeAnim();
+    if (!anim) return;
+    const newDuration = parseFloat((anim.duration * 2).toFixed(4));
+    const updated = structuredClone(anim) as PropAnimation;
+
+    for (const track of updated.tracks) {
+      // Snapshot originals so freshly-added mirrors aren't themselves mirrored.
+      const originals = [...track.keyframes];
+      for (const kf of originals) {
+        const mirroredTime = parseFloat((newDuration - kf.time).toFixed(4));
+        const exists = track.keyframes.some(
+          (k) => Math.abs(k.time - mirroredTime) <= 0.001,
+        );
+        if (exists) continue;
+        const mirror = structuredClone(kf);
+        mirror.time = mirroredTime;
+        track.keyframes.push(mirror);
+      }
+      track.keyframes.sort((a, b) => a.time - b.time);
+    }
+    updated.duration = newDuration;
+    this.updateAnim(updated);
+  }
+
   readonly hasKeyframes = computed(() => {
     const anim = this.activeAnim();
     if (!anim) return false;

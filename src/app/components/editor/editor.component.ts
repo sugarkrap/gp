@@ -253,6 +253,11 @@ export class EditorComponent implements HasUnsavedChanges {
     this.propActiveTool.set(tool);
   }
 
+  onTextureSelect(texId: string): void {
+    this.selectedTextureId.set(texId);
+    this.terrain?.tilesSvc.preloadTextureImages(texId);
+  }
+
   onToolChange(tool: EditorTool): void {
     if (this.activeTool() === "preview" && tool !== "preview") {
       this.previewLod.set(null);

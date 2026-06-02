@@ -18,9 +18,9 @@
       class="ctrl-btn"
       [class.active]="mirrorEnabled()"
       [disabled]="!activeAnim()"
-      title="Mirror edits to the opposite side"
+      title="Mirror live bone edits to the opposite-side bone"
       (click)="toggleMirror()"
-    >⇋ Mirror</button>
+    >⇋ Mirror bones</button>
     <div class="ctrl-divider"></div>
     <button class="ctrl-btn" title="Rewind" (click)="stop()">⏮</button>
     <button class="ctrl-btn play-btn" (click)="togglePlay()">{{ isPlaying() ? '⏸' : '▶' }}</button>
@@ -151,6 +151,12 @@
         >{{ exporting() ? '…' : '⬇ FBX' }}</button>
       }
       <div class="spacer"></div>
+      <button
+        class="ctrl-btn"
+        [disabled]="!hasKeyframes()"
+        title="Mirror keyframes: double the duration and append a time-reversed copy, turning a one-way motion into a seamless ping-pong loop"
+        (click)="mirrorKeyframes()"
+      >⇋ Mirror keyframes</button>
       <button
         class="ctrl-btn"
         [disabled]="!hasKeyframes()"

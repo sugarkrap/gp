@@ -11,7 +11,7 @@ import { FogService } from "../../../../../three/world/fog.service";
 import { CloudService } from "../../../../../three/world/cloud.service";
 import { MoonService } from "../../../../../three/world/moon.service";
 import { WaterMesh } from "../../../../../three/world/water-mesh";
-import { MoonMesh } from "../../../../../three/world/moon-mesh";
+import { MoonMesh, syncMoonLight } from "../../../../../three/world/moon-mesh";
 import { createSky } from "../../../../../three/world/sky-helper";
 import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
 
@@ -33,6 +33,7 @@ export class TerrainSceneService {
   pipeline: StylePipeline | null = null;
   water: WaterMesh | null = null;
   moon: MoonMesh | null = null;
+  moonLight: THREE.DirectionalLight | null = null;
   raycaster = new THREE.Raycaster();
 
   mouse = new THREE.Vector2();
@@ -309,6 +310,14 @@ export class TerrainSceneService {
       bloomEnabled: this.moonSvc.bloomEnabled(),
       bloom: this.moonSvc.bloom(),
     });
+    this.moonLight = syncMoonLight(this.scene, this.moonLight, {
+      enabled: this.moonSvc.lightEnabled(),
+      elevation: this.moonSvc.elevation(),
+      azimuth: this.moonSvc.azimuth(),
+      intensity: this.moonSvc.lightIntensity(),
+      color: this.moonSvc.lightColor(),
+      shadow: this.moonSvc.lightShadow(),
+    });
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }
@@ -321,6 +330,14 @@ export class TerrainSceneService {
     this.transformControls?.dispose();
     this.moon?.dispose();
     this.moon = null;
+    this.moonLight = syncMoonLight(this.scene, this.moonLight, {
+      enabled: false,
+      elevation: 0,
+      azimuth: 0,
+      intensity: 0,
+      color: "#000000",
+      shadow: false,
+    });
     this.pipeline?.dispose();
     this.renderer.dispose();
     this.controls.dispose();

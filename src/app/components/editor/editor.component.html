@@ -33,7 +33,7 @@
     [canRedo]="terrain.canRedo()"
     (toolChange)="onToolChange($event)"
     (propToolChange)="onPropToolChange($event)"
-    (textureSelect)="selectedTextureId.set($event)"
+    (textureSelect)="onTextureSelect($event)"
     (objectSelect)="selectedObjectId.set($event)"
     (segmentsChange)="onSegmentsChange($event)"
     (brushModeChange)="terrain.setBrushMode($event)"
