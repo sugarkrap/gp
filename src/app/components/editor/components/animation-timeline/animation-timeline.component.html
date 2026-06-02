@@ -84,6 +84,12 @@
             <span class="ruler-mark" [style.left.px]="m.x">{{ m.label }}</span>
           }
           <div class="playhead" [style.left.px]="playheadX()"></div>
+          <div
+            class="dur-handle"
+            [class.dur-handle-active]="isResizing()"
+            title="Drag to resize · Shift+drag to rescale keyframes"
+            (mousedown)="onResizeHandleMouseDown($event)"
+          ></div>
         </div>
 
         <!-- Bone tracks -->

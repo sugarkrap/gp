@@ -145,6 +145,14 @@ export class AnimationTimelineComponent implements OnDestroy {
       startTime: number;
     }>;
   } | null = null;
+  private resizeDrag: {
+    startX: number;
+    startDuration: number;
+    shiftHeld: boolean;
+    origKeyframeTimes: Map<string, number[]>;
+  } | null = null;
+  readonly isResizing = signal(false);
+
   // Scrub state: clicking/dragging anywhere on the ruler moves the playhead.
   private scrubbing = false;
   private scrubRulerEl: HTMLElement | null = null;
@@ -772,6 +780,25 @@ export class AnimationTimelineComponent implements OnDestroy {
     this.scrubTo(e);
   }
 
+  onResizeHandleMouseDown(e: MouseEvent): void {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    const anim = this.activeAnim();
+    if (!anim) return;
+    const origKeyframeTimes = new Map<string, number[]>();
+    for (const track of anim.tracks) {
+      origKeyframeTimes.set(track.bone, track.keyframes.map((kf) => kf.time));
+    }
+    this.resizeDrag = {
+      startX: e.clientX,
+      startDuration: anim.duration,
+      shiftHeld: e.shiftKey,
+      origKeyframeTimes,
+    };
+    this.isResizing.set(true);
+  }
+
   private scrubTo(e: MouseEvent): void {
     if (!this.scrubRulerEl || !this.scrubTracksWrapEl) return;
     const rect = this.scrubRulerEl.getBoundingClientRect();
@@ -845,12 +872,40 @@ export class AnimationTimelineComponent implements OnDestroy {
       this.selectedKfs.set(next);
       return;
     }
+    if (this.resizeDrag) {
+      const { startX, startDuration, shiftHeld, origKeyframeTimes } = this.resizeDrag;
+      const anim = this.activeAnim();
+      if (!anim) return;
+      const dx = (e.clientX - startX) / this.pxPerSec();
+      const newDuration = Math.max(0.1, startDuration + dx);
+      anim.duration = newDuration;
+      if (shiftHeld && startDuration > 0) {
+        const scale = newDuration / startDuration;
+        for (const track of anim.tracks) {
+          const origTimes = origKeyframeTimes.get(track.bone);
+          if (origTimes) {
+            track.keyframes.forEach((kf, i) => {
+              if (origTimes[i] !== undefined) {
+                kf.time = parseFloat((origTimes[i] * scale).toFixed(4));
+              }
+            });
+          }
+        }
+      }
+      this.animations.update((list) => [...list]);
+      return;
+    }
   }
 
   private onGlobalMouseUp(): void {
     if (this.dragging) {
       void this.saveCurrentAnim();
       this.dragging = null;
+    }
+    if (this.resizeDrag) {
+      void this.saveCurrentAnim();
+      this.resizeDrag = null;
+      this.isResizing.set(false);
     }
     this.scrubbing = false;
     this.scrubRulerEl = null;
