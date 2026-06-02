@@ -1879,5 +1879,16 @@
     "defaultColor": "#ffffff",
     "modelUrl": "/models/props/pCube45.gltf",
     "previewUrl": "/models/props/pCube45_preview.png"
+  },
+  {
+    "id": "obj-model-props-cybervoinmale",
+    "name": "CyberVoinMale",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/CyberVoinMale.gltf",
+    "previewUrl": "/models/props/CyberVoinMale_preview.png"
   }
 ]

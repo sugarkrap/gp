@@ -160,15 +160,19 @@ function findTexturesForMaterial(matName, textureDir, index) {
 // ── Blender scripts ───────────────────────────────────────────────────────────
 
 /**
- * Mode A: single FBX → single glTF, optional single PNG override.
-/**
- * Every FBX → one glTF per mesh object, with full PBR texture wiring.
- * tex_map is { MaterialName: { albedo, normal, metalness, ao } }.
+ * Build a Blender Python script that imports an FBX, wires PBR textures,
+ * and exports to glTF.
+ *
+ * @param {string} fbxPath
+ * @param {Object} texMap    { MaterialName: { albedo, normal, metalness, ao } }
+ * @param {string} outDir
+ * @param {Object} opts
+ * @param {boolean} opts.group  If true, export the whole scene as one glTF
+ *                               named after the FBX basename.
+ * @param {string}  opts.baseName Required when opts.group is true.
  */
-function buildPackBlenderScript(fbxPath, texMap, outDir) {
-  // Embed the map as a JSON string and parse it inside Python so null stays
-  // valid — embedding raw JSON.stringify output into Python source would leave
-  // `null` which Python doesn't recognise (it expects `None`).
+function buildPackBlenderScript(fbxPath, texMap, outDir, opts = {}) {
+  const { group = false, baseName = "" } = opts;
   const texMapJson = JSON.stringify(texMap);
   return `
 import bpy, os, json, addon_utils
@@ -246,13 +250,23 @@ for obj in bpy.data.objects:
         else:
             print(f"  ℹ No texture map for material '{mat.name}'")
 
-# Export each mesh as its own glTF.
 exported = []
+${group ? `
+# Grouped export: one glTF for the whole scene.
+out_path = os.path.join(out_dir, ${JSON.stringify(baseName)} + '.gltf')
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.export_scene.gltf(
+    filepath=out_path, check_existing=False,
+    use_selection=False,
+    export_format='GLTF_SEPARATE', export_image_format='AUTO', export_yup=True)
+exported.append(out_path)
+print(f"✓ Exported group: {out_path}")
+` : `
+# Per-mesh export: one glTF per mesh object.
 all_objects = [o for o in bpy.data.objects if o.type == 'MESH']
 for obj in all_objects:
     safe_name = obj.name.replace('/', '_').replace('\\\\', '_')
     out_path = os.path.join(out_dir, safe_name + '.gltf')
-    # Deselect all, then select only this object.
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
@@ -262,8 +276,8 @@ for obj in all_objects:
         export_format='GLTF_SEPARATE', export_image_format='AUTO', export_yup=True)
     exported.append(out_path)
     print(f"✓ Exported: {out_path}")
-
-print(f"Pack total: {len(exported)} mesh(es)")
+`}
+print(f"Pack total: {len(exported)} file(s)")
 `;
 }
 
@@ -275,7 +289,7 @@ function textureIndex() {
 }
 
 
-async function processFbxPack(fbxFile) {
+async function processFbxPack(fbxFile, group = false) {
   const baseName = path.basename(fbxFile, ".fbx");
   const category = getCategory(baseName);
   const outDir = path.join(ASSETS_MODELS_DIR, category);
@@ -310,29 +324,44 @@ async function processFbxPack(fbxFile) {
     console.log(`  ℹ No material names found; using ${path.basename(singlePng)} as fallback`);
   }
 
-  // 3. Run Blender: wire PBR per material, export one glTF per mesh.
-  const script = buildPackBlenderScript(fbxFile, texMap, outDir);
+  // 3. Run Blender: wire PBR per material, export glTF(s).
+  const script = buildPackBlenderScript(fbxFile, texMap, outDir, { group, baseName });
   const ok = runBlender(script, baseName);
   if (!ok) return [];
 
-  // 4. Collect exported glTF files (any new .gltf in outDir).
-  const exportedGltfs = fs.readdirSync(outDir)
-    .filter((f) => f.endsWith(".gltf"))
-    .map((f) => path.join(outDir, f));
-
+  // 4. Collect exported glTF files.
   const entries = [];
-  for (const gltfPath of exportedGltfs) {
-    await generateCollision(gltfPath);
-    const meshName = path.basename(gltfPath, ".gltf");
-    const relPath = path.relative(ASSETS_MODELS_DIR, gltfPath).split(path.sep).join("/");
-    entries.push({
-      id: toId(slugify(category + "-" + meshName)),
-      name: toTitle(meshName),
-      type: "model", kind: "mesh", category: "static", subcategory: category,
-      defaultColor: "#ffffff",
-      modelUrl: "/models/" + relPath,
-      previewUrl: "/models/" + relPath.replace(/\.gltf$/, "_preview.png"),
-    });
+  if (group) {
+    const gltfPath = path.join(outDir, `${baseName}.gltf`);
+    if (fs.existsSync(gltfPath)) {
+      await generateCollision(gltfPath);
+      const relPath = path.relative(ASSETS_MODELS_DIR, gltfPath).split(path.sep).join("/");
+      entries.push({
+        id: toId(slugify(category + "-" + baseName)),
+        name: toTitle(baseName),
+        type: "model", kind: "mesh", category: "static", subcategory: category,
+        defaultColor: "#ffffff",
+        modelUrl: "/models/" + relPath,
+        previewUrl: "/models/" + relPath.replace(/\.gltf$/, "_preview.png"),
+      });
+    }
+  } else {
+    const exportedGltfs = fs.readdirSync(outDir)
+      .filter((f) => f.endsWith(".gltf"))
+      .map((f) => path.join(outDir, f));
+    for (const gltfPath of exportedGltfs) {
+      await generateCollision(gltfPath);
+      const meshName = path.basename(gltfPath, ".gltf");
+      const relPath = path.relative(ASSETS_MODELS_DIR, gltfPath).split(path.sep).join("/");
+      entries.push({
+        id: toId(slugify(category + "-" + meshName)),
+        name: toTitle(meshName),
+        type: "model", kind: "mesh", category: "static", subcategory: category,
+        defaultColor: "#ffffff",
+        modelUrl: "/models/" + relPath,
+        previewUrl: "/models/" + relPath.replace(/\.gltf$/, "_preview.png"),
+      });
+    }
   }
   return entries;
 }
@@ -383,13 +412,18 @@ async function main() {
     return;
   }
 
+  const group = process.argv.includes("--group");
+  if (group) {
+    console.log("🗂  Group mode enabled: each FBX will become a single glTF\n");
+  }
+
   console.log(`📦 Found ${fbxFiles.length} FBX file(s) to convert\n`);
 
   const newEntries = [];
   for (const fbxFile of fbxFiles) {
     const baseName = path.basename(fbxFile, ".fbx");
     console.log(`\n▶ ${baseName}`);
-    const entries = await processFbxPack(fbxFile);
+    const entries = await processFbxPack(fbxFile, group);
     newEntries.push(...entries);
   }
 
