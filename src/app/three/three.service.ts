@@ -113,7 +113,7 @@ export class ThreeService {
 
     this.loadingProgress.set(0);
     try {
-      const map = await this.mapLoader.load("/maps/test.zip", (pct) =>
+      const map = await this.mapLoader.load("/maps/test2.zip", (pct) =>
         this.loadingProgress.set(pct),
       );
       this.sceneSvc.waterSvc.enabled.set(map.waterEnabled);
@@ -440,6 +440,37 @@ export class ThreeService {
   }
 
   /**
+   * Teleport the player to a named spawner's position and facing.
+   * Returns `false` if the spawner is not found.
+   */
+  teleportToSpawner(name: string): boolean {
+    const sp = this.entitiesSvc.findSpawner(name);
+    if (!sp || !this.fpsController) return false;
+    this.fpsController.mountOff();
+    this.isMounted.set(false);
+    this.entitiesSvc.removeEntityBySpawnerName(name);
+    // Move the follow model first so any bone-mounted camera reads the right
+    // world position when the mount activates in the same game.set() call.
+    if (this._followModel) {
+      this._followModel.position.set(sp.position.x, sp.position.y, sp.position.z);
+      this._followModel.rotation.y = sp.rotationY;
+      this._followModel.updateMatrixWorld(true);
+    }
+    const eyePos = sp.position.clone();
+    eyePos.y += this.fpsController.eyeHeight;
+    this.fpsController.teleportTo(eyePos, sp.rotationY, 0);
+    return true;
+  }
+
+  /** Set the scale of a spawned model's root group. Returns false if not found. */
+  setModelScale(name: string, x: number, y: number, z: number): boolean {
+    const group = this.entitiesSvc.findGroupByName(name);
+    if (!group) return false;
+    group.scale.set(x, y, z);
+    return true;
+  }
+
+  /**
    * Assign a follow-model by display name. While assigned (and not mounted),
    * the model's XZ position and Y rotation mirror the player every frame.
    * Pass `null` to detach.
@@ -595,6 +626,22 @@ export class ThreeService {
 
     if (this.debugSvc.enabled) {
       this.debugSvc.update(this.followModelId);
+    }
+
+    // ── Shadow camera follows player ─────────────────────────────────────────
+    // Snap to shadow-map texel grid to prevent shadow swimming as the player moves.
+    if (this.fpsController && this.sceneSvc.sunLight) {
+      const sl = this.sceneSvc.sunLight;
+      const pos = this.fpsController.position;
+      const frustumSize = 80; // matches camera.top/right = 40
+      const texel = frustumSize / sl.shadow.mapSize.width;
+      const tx = Math.round(pos.x / texel) * texel;
+      const tz = Math.round(pos.z / texel) * texel;
+      sl.target.position.set(tx, 0, tz);
+      sl.target.updateMatrixWorld();
+      sl.position.copy(
+        new THREE.Vector3(tx, 0, tz).add(this.sceneSvc.sun.clone().multiplyScalar(100)),
+      );
     }
 
     this.sceneSvc.render(now);

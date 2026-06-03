@@ -138,6 +138,8 @@ export class GameEntitiesService {
    * must not be registered as static obstacles.
    */
   private _scriptSpawnIds = new Set<string>();
+  /** All spawners keyed by name — used for player spawn-point lookup. */
+  private _spawnerRegistry = new Map<string, { position: THREE.Vector3; rotationY: number }>();
   private static readonly _tmpMountPos = new THREE.Vector3();
 
   get animationsReady(): Promise<void> {
@@ -486,6 +488,7 @@ export class GameEntitiesService {
 
   spawnEntities(spawners: ParsedMapSpawner[]): void {
     this.disposeEntities();
+    this._spawnerRegistry.clear();
 
     for (const sp of spawners) {
       const pos = new THREE.Vector3(
@@ -493,6 +496,8 @@ export class GameEntitiesService {
         sp.position.y,
         sp.position.z,
       );
+      this._spawnerRegistry.set(sp.name, { position: pos, rotationY: sp.rotationY });
+
       let entity: GameEntity | null = null;
       if (sp.entityType === "intelligent-cube")
         entity = new IntelligentCubeEntity(pos);
@@ -604,6 +609,11 @@ export class GameEntitiesService {
    */
   findSceneCamera(name: string): SceneCamera | null {
     return this._sceneCameras.find((c) => c.name === name) ?? null;
+  }
+
+  /** Find a spawner by name, returning its world position and Y rotation. */
+  findSpawner(name: string): { position: THREE.Vector3; rotationY: number } | null {
+    return this._spawnerRegistry.get(name) ?? null;
   }
 
   /**
@@ -1012,6 +1022,20 @@ export class GameEntitiesService {
       });
     }
     this._spawnEntries = [];
+  }
+
+  /** Remove the entity spawned at a named spawner, if any. Used by spawnAt. */
+  removeEntityBySpawnerName(name: string): void {
+    const idx = this._entityEntries.findIndex((e) => e.name === name);
+    if (idx < 0) return;
+    const entry = this._entityEntries[idx];
+    const entityIdx = this._entities.findIndex((e) => e.group === entry.group);
+    if (entityIdx >= 0) {
+      this.sceneSvc.scene.remove(this._entities[entityIdx].group);
+      this._entities[entityIdx].dispose();
+      this._entities.splice(entityIdx, 1);
+    }
+    this._entityEntries.splice(idx, 1);
   }
 
   disposeEntities(): void {

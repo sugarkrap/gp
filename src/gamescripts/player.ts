@@ -1,4 +1,3 @@
-import { visitAll } from "@angular/compiler";
 import {
   AnimationClipsFor,
   CONTROLLER_EVENT_TYPE,
@@ -40,7 +39,10 @@ export class PlayerScript implements GameScript {
     game.camera.attachBone("playerCamera", "Rose FBX/J_Bip_C_Head", {
       // Position and quaternion from Rose FBX.collision.json "head" camera, in bone-local space.
       position: [0.0054, 0.0251, -0.1157],
-      quaternion: [-0.0010991650307090326, -0.8616867118065731, 0.00047766275877838876, 0.5074392321948511],
+      quaternion: [
+        -0.0010991650307090326, -0.8616867118065731, 0.00047766275877838876,
+        0.5074392321948511,
+      ],
     });
     game.set({
       "fps.controller": {
@@ -49,8 +51,12 @@ export class PlayerScript implements GameScript {
         crouch: {
           speedMultiplier: 0.6,
         },
+        spawnAt: "playerSpawner",
       },
       model: {
+        "Rose FBX": {
+          scale: [0.3, 0.3, 0.3],
+        },
         "Rose FBX/J_Bip_C_Head": {
           visibility: {
             visible: false,

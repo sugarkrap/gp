@@ -399,6 +399,15 @@ export class GameApiService {
       case "fps.controller.model":
         this.three.setFollowModel(this._asStringOrNull(key, value));
         break;
+      case "fps.controller.spawnAt": {
+        const spawnerName = this._asStringOrNull(key, value);
+        if (spawnerName && !this.three.teleportToSpawner(spawnerName)) {
+          throw new Error(
+            `[set] Spawner '${spawnerName}' not found in the scene.`,
+          );
+        }
+        break;
+      }
       case "camera":
         this._applyCamera(this._asStringOrNull(key, value), tweenPos, tweenRot);
         break;
@@ -433,27 +442,39 @@ export class GameApiService {
       }
       default:
         throw new Error(
-          `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'fps.controller.speed', 'fps.controller.crouch.cooldown', 'fps.controller.crouch.speedMultiplier', 'camera', 'camera.fov', 'model'.`,
+          `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'fps.controller.spawnAt', 'fps.controller.speed', 'fps.controller.crouch.cooldown', 'fps.controller.crouch.speedMultiplier', 'camera', 'camera.fov', 'model'.`,
         );
     }
   }
 
   /**
-   * Apply a `model` settings map. Keys are `'<Model>/<Node>'`; each value is
-   * `{ visibility: { visible?, shadow? } | boolean }` (or a bare boolean as a
-   * shortcut for `visibility`).
+   * Apply a `model` settings map.
+   * - Model-level key `'<Model>'`: supports `{ scale: [x, y, z] }`.
+   * - Node-level key `'<Model>/<Node>'`: supports `{ visibility: ... }`.
    *
    * @example
-   * game.set({ model: { 'Rose FBX/J_Bip_C_Head': { visibility: { visible: false, shadow: true } } } });
+   * game.set({ model: { 'Rose FBX': { scale: [0.5, 0.5, 0.5] }, 'Rose FBX/J_Bip_C_Head': { visibility: false } } });
    */
   private _applyModelSettings(model: Record<string, unknown>): void {
     for (const [nodePath, cfg] of Object.entries(model)) {
       const slash = nodePath.indexOf("/");
+
+      // ── Model-level settings (no slash) ───────────────────────────────────
       if (slash < 0) {
-        throw new Error(
-          `[set] model key '${nodePath}' must be '<Model>/<Node>'.`,
-        );
+        const modelName = nodePath;
+        const settings = cfg as Record<string, unknown> | null;
+        if (settings?.["scale"] !== undefined) {
+          const s = settings["scale"];
+          if (!Array.isArray(s) || s.length !== 3 || s.some((v) => typeof v !== "number")) {
+            throw new Error(`[set] model '${modelName}' scale must be [x, y, z] numbers.`);
+          }
+          if (!this.three.setModelScale(modelName, s[0] as number, s[1] as number, s[2] as number)) {
+            throw new Error(`[set] Model '${modelName}' not found in the scene.`);
+          }
+        }
+        continue;
       }
+
       const modelName = nodePath.slice(0, slash);
       const nodeName = nodePath.slice(slash + 1);
 

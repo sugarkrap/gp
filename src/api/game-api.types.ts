@@ -154,7 +154,18 @@ export interface PlayerAPI {
 }
 
 /** A value assignable via `game.set(...)`. */
-export type SettingValue = string | number | boolean | null;
+export type SettingValue = string | number | boolean | null | number[];
+
+/**
+ * Model-root settings for the `model` block, keyed by `'<Model>'` (no slash).
+ *
+ * @example
+ * game.set({ model: { 'Rose FBX': { scale: [0.5, 0.5, 0.5] } } });
+ */
+export interface ModelRootSettings {
+  /** Per-axis scale applied to the model's root group. */
+  scale?: [number, number, number];
+}
 
 /**
  * Per-node settings for the `model` block of `game.set(...)`, keyed by

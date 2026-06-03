@@ -28,6 +28,8 @@ export class GameSceneService {
   water: WaterMesh | null = null;
   /** Sun direction vector, shared with world lights. */
   sun!: THREE.Vector3;
+  /** Main directional sun light — repositioned each frame to follow the player. */
+  sunLight!: THREE.DirectionalLight;
 
   /** Moon billboard (disc + glow halo); null until init. */
   private moon: MoonMesh | null = null;
@@ -60,6 +62,7 @@ export class GameSceneService {
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
 
@@ -82,9 +85,13 @@ export class GameSceneService {
     dirLight.shadow.camera.right = 40;
     dirLight.shadow.camera.bottom = -40;
     dirLight.shadow.camera.left = -40;
-    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.near = 0.5;
     dirLight.shadow.camera.far = 200;
+    dirLight.shadow.bias = 0.001;
+    dirLight.shadow.normalBias = 0.1;
     this.scene.add(dirLight);
+    this.scene.add(dirLight.target);
+    this.sunLight = dirLight;
 
     this.sun = createSky(this.scene, this.cloudSvc);
     dirLight.position.copy(this.sun.clone().multiplyScalar(100));

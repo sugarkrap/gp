@@ -482,28 +482,9 @@ export class TerrainSaveService {
       });
     }
 
-    // Bake scaled models into the ZIP and track which ones were baked
-    const bakedModelIds = new Set<string>();
-    for (const p of this.objectsService.placed) {
-      if (p.kind === "mesh" && p.type === "model" && p.modelGroup) {
-        const isIdentityScale =
-          Math.abs(p.root.scale.x - 1) < 0.001 &&
-          Math.abs(p.root.scale.y - 1) < 0.001 &&
-          Math.abs(p.root.scale.z - 1) < 0.001;
-        if (!isIdentityScale) {
-          const bakedGlb = await this.bakeModel(p);
-          if (bakedGlb) {
-            zip.file(`models/${p.id}.glb`, bakedGlb);
-            bakedModelIds.add(p.id);
-          }
-        }
-      }
-    }
-
     const objects = this.objectsService.placed.map((p) => {
       const info = this.objectsService.toInfo(p);
       const def = this.registry.objects().find((o) => o.id === p.defId);
-      const wasBaked = bakedModelIds.has(p.id);
       return {
         id: info.id,
         defId: info.defId,
@@ -521,13 +502,11 @@ export class TerrainSaveService {
           y: parseFloat(info.rotation.y.toFixed(4)),
           z: parseFloat(info.rotation.z.toFixed(4)),
         },
-        scale: wasBaked
-          ? { x: 1, y: 1, z: 1 }
-          : {
-              x: parseFloat((info.scale?.x ?? 1).toFixed(4)),
-              y: parseFloat((info.scale?.y ?? 1).toFixed(4)),
-              z: parseFloat((info.scale?.z ?? 1).toFixed(4)),
-            },
+        scale: {
+          x: parseFloat((info.scale?.x ?? 1).toFixed(4)),
+          y: parseFloat((info.scale?.y ?? 1).toFixed(4)),
+          z: parseFloat((info.scale?.z ?? 1).toFixed(4)),
+        },
         color: info.color,
         textureId: info.textureId,
         intensity: parseFloat(info.intensity.toFixed(3)),
@@ -558,11 +537,7 @@ export class TerrainSaveService {
         ...(info.fusedAnimationIds?.length
           ? { fusedAnimationIds: info.fusedAnimationIds }
           : {}),
-        ...(wasBaked
-          ? { modelUrl: `models/${p.id}.glb` }
-          : def?.modelUrl
-            ? { modelUrl: def.modelUrl }
-            : {}),
+        ...(def?.modelUrl ? { modelUrl: def.modelUrl } : {}),
       };
     });
 
@@ -769,65 +744,6 @@ export class TerrainSaveService {
     for (let i = 0; i < uint8.length; i++)
       binary += String.fromCharCode(uint8[i]);
     return btoa(binary);
-  }
-
-  private async bakeModel(p: PlacedObject): Promise<ArrayBuffer | null> {
-    if (!p.modelGroup) return null;
-
-    // Skip baking for skinned meshes or objects with active animations
-    let hasSkinnedMesh = false;
-    p.modelGroup.traverse((node) => {
-      if ((node as THREE.SkinnedMesh).isSkinnedMesh) {
-        hasSkinnedMesh = true;
-      }
-    });
-    if (hasSkinnedMesh || p.animationClip) {
-      return null;
-    }
-
-    // Clone the model
-    const baked = p.modelGroup.clone(true);
-
-    // Temporarily set root position to origin so we don't bake position
-    const originalPos = p.root.position.clone();
-    p.root.position.set(0, 0, 0);
-    p.root.updateMatrixWorld(true);
-
-    let bakedRoot: THREE.Group;
-    try {
-      // Bake world transforms (rotation + scale) into geometry
-      bakedRoot = new THREE.Group();
-      baked.traverse((node) => {
-        if ((node as THREE.Mesh).isMesh) {
-          const mesh = node as THREE.Mesh;
-          mesh.updateMatrixWorld(true);
-          const bakedMesh = mesh.clone();
-          bakedMesh.geometry = mesh.geometry.clone();
-          bakedMesh.geometry.applyMatrix4(mesh.matrixWorld);
-          bakedMesh.position.set(0, 0, 0);
-          bakedMesh.rotation.set(0, 0, 0);
-          bakedMesh.quaternion.set(0, 0, 0, 1);
-          bakedMesh.scale.set(1, 1, 1);
-          bakedMesh.updateMatrix();
-          bakedRoot.add(bakedMesh);
-        }
-      });
-    } finally {
-      // Restore root position
-      p.root.position.copy(originalPos);
-      p.root.updateMatrixWorld(true);
-    }
-
-    try {
-      const { GLTFExporter } =
-        await import("three/examples/jsm/exporters/GLTFExporter.js");
-      const exporter = new GLTFExporter();
-      const glb = await exporter.parseAsync(bakedRoot, { binary: true });
-      return glb as ArrayBuffer;
-    } catch (err) {
-      console.warn("[Bake] Failed to export baked model:", err);
-      return null;
-    }
   }
 
   private buildRimLight(
