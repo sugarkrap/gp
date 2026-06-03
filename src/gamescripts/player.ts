@@ -51,7 +51,6 @@ export class PlayerScript implements GameScript {
         crouch: {
           speedMultiplier: 0.6,
         },
-        spawnAt: "playerSpawner",
       },
       model: {
         "Rose FBX": {
