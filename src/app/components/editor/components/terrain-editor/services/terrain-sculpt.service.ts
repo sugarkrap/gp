@@ -77,6 +77,8 @@ export class TerrainSculptService {
     const mode = this.brushMode();
     const shape = this.brushShape();
 
+    const touchedKeys = new Set<string>();
+
     for (const tile of this.grid.allTiles()) {
       const localPoint = tile.mesh.worldToLocal(worldPoint.clone());
       const pos = tile.mesh.geometry.attributes["position"] as THREE.BufferAttribute;
@@ -103,8 +105,16 @@ export class TerrainSculptService {
         else if (mode === "smooth") pos.setY(i, y * (1 - falloff * str * 0.08));
         else if (mode === "flatten") pos.setY(i, y + (localPoint.y - y) * falloff * str * 0.4);
       }
-      if (touched) { pos.needsUpdate = true; tile.mesh.geometry.computeVertexNormals(); }
+      if (touched) {
+        pos.needsUpdate = true;
+        tile.mesh.geometry.computeVertexNormals();
+        touchedKeys.add(this.grid.tileKey(tile.col, tile.row));
+      }
     }
+
+    // Smooth normals across tile seams so lighting is continuous.
+    if (touchedKeys.size > 0) this.grid.syncBoundaryNormals(touchedKeys);
+
     this.decal.updateDecalMeshHeights();
   }
 

@@ -120,6 +120,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   viewTabChange = output<"scene" | "prop">();
   /** Ask the parent to set the active prop tool (e.g. 'animate' after an FBX-anim drop). */
   requestPropTool = output<string | null>();
+  /** Fired when the user requests deletion of selected placed objects (Del key).
+   *  The parent shows a confirmation dialog before calling deleteSelected(). */
+  sceneDeleteRequest = output<void>();
 
   fileMenuOpen = signal(false);
   sceneMenuOpen = signal(false);
@@ -1459,17 +1462,23 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       return;
     }
     if (tool === "spawn") {
-      if (this.objectsSvc.tryPickPlaced(e)) return;
-      const point = this.objectsSvc.raycastTerrain(e);
-      if (point) {
-        const objId = this.selectedObjectId();
-        if (objId) {
-          const def = this.objectsSvc.registry
-            .objects()
-            .find((o: GameObject) => o.id === objId);
-          if (def) {
-            this.objectsSvc.doSpawn(def, point);
-            this.historySvc.pushSnapshot();
+      const additive = e.ctrlKey || e.shiftKey;
+      if (additive) {
+        // Ctrl/Shift+click adds to / removes from selection; don't spawn.
+        if (this.objectsSvc.tryTogglePickPlaced(e)) return;
+      } else {
+        if (this.objectsSvc.tryPickPlaced(e)) return;
+        const point = this.objectsSvc.raycastTerrain(e);
+        if (point) {
+          const objId = this.selectedObjectId();
+          if (objId) {
+            const def = this.objectsSvc.registry
+              .objects()
+              .find((o: GameObject) => o.id === objId);
+            if (def) {
+              this.objectsSvc.doSpawn(def, point);
+              this.historySvc.pushSnapshot();
+            }
           }
         }
       }
@@ -1498,6 +1507,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         this.historySvc.pushSnapshot();
       }
     } else {
+      // In sculpt/paint, Ctrl+click adds to / removes from selection instead of painting.
+      if (e.ctrlKey || e.shiftKey) {
+        this.objectsSvc.tryTogglePickPlaced(e);
+        return;
+      }
       this.isPainting = true;
       if (tool === "sculpt") this.sculpt.sculpt(e);
       else if (tool === "paint") {

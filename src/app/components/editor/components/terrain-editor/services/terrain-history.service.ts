@@ -59,6 +59,7 @@ export class TerrainHistoryService {
     ) {
       this.grid.buildTileGrid(snap.minCol, snap.maxCol, snap.minRow, snap.maxRow);
     }
+    const touchedKeys = new Set<string>();
     for (const tile of this.grid.allTiles()) {
       const key = this.grid.tileKey(tile.col, tile.row);
       const heights = snap.heights.get(key);
@@ -67,6 +68,7 @@ export class TerrainHistoryService {
         (pos.array as Float32Array).set(heights);
         pos.needsUpdate = true;
         tile.mesh.geometry.computeVertexNormals();
+        touchedKeys.add(key);
       }
       const colors = snap.colors.get(key);
       if (colors) {
@@ -77,6 +79,7 @@ export class TerrainHistoryService {
         }
       }
     }
+    if (touchedKeys.size > 0) this.grid.syncBoundaryNormals(touchedKeys);
     this.applyExtras?.(snap.objects, snap.spawners);
   }
 

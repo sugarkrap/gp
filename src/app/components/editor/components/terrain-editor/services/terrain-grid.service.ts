@@ -467,6 +467,66 @@ export class TerrainGridService {
     delete tile.mesh.userData["textureId"];
   }
 
+  // ─── Normal sync ─────────────────────────────────────────────────────────────
+
+  /**
+   * After sculpting, the shared edge vertices of adjacent tiles have normals
+   * computed independently from only their own tile's faces. This averages the
+   * normals across each seam so lighting is continuous across tile boundaries.
+   *
+   * Call this once after all tiles have already had computeVertexNormals() run.
+   */
+  syncBoundaryNormals(touchedKeys: ReadonlySet<string>): void {
+    const n = this.currentSegments;
+    const stride = n + 1;
+
+    const syncEdge = (
+      normA: THREE.BufferAttribute,
+      normB: THREE.BufferAttribute,
+      idxA: number,
+      idxB: number,
+    ) => {
+      const ax = normA.getX(idxA), ay = normA.getY(idxA), az = normA.getZ(idxA);
+      const bx = normB.getX(idxB), by = normB.getY(idxB), bz = normB.getZ(idxB);
+      // Average and re-normalise.
+      let ex = ax + bx, ey = ay + by, ez = az + bz;
+      const len = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1;
+      ex /= len; ey /= len; ez /= len;
+      normA.setXYZ(idxA, ex, ey, ez);
+      normB.setXYZ(idxB, ex, ey, ez);
+    };
+
+    for (const key of touchedKeys) {
+      const [col, row] = key.split(",").map(Number);
+      const tileA = this.tiles.get(key);
+      if (!tileA) continue;
+      const normA = tileA.mesh.geometry.attributes["normal"] as THREE.BufferAttribute | undefined;
+      if (!normA) continue;
+
+      // Right seam: col n of tileA ↔ col 0 of right neighbour.
+      const tileR = this.tiles.get(this.tileKey(col + 1, row));
+      if (tileR) {
+        const normR = tileR.mesh.geometry.attributes["normal"] as THREE.BufferAttribute | undefined;
+        if (normR) {
+          for (let i = 0; i <= n; i++) syncEdge(normA, normR, i * stride + n, i * stride);
+          normR.needsUpdate = true;
+        }
+      }
+
+      // Bottom seam: row n of tileA ↔ row 0 of bottom neighbour.
+      const tileD = this.tiles.get(this.tileKey(col, row + 1));
+      if (tileD) {
+        const normD = tileD.mesh.geometry.attributes["normal"] as THREE.BufferAttribute | undefined;
+        if (normD) {
+          for (let j = 0; j <= n; j++) syncEdge(normA, normD, n * stride + j, j);
+          normD.needsUpdate = true;
+        }
+      }
+
+      normA.needsUpdate = true;
+    }
+  }
+
   // ─── Disposal ────────────────────────────────────────────────────────────────
 
   dispose(): void {

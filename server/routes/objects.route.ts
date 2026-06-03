@@ -49,6 +49,47 @@ async function tryUnlink(filePath: string): Promise<void> {
   try { await fs.unlink(filePath); } catch { /* already gone */ }
 }
 
+/** DELETE /api/objects/bulk — remove multiple catalog entries atomically. */
+objectsRouter.delete("/bulk", async (req: Request, res: Response) => {
+  const ids: unknown = req.body?.ids;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids must be a non-empty array" });
+    return;
+  }
+  const idSet = new Set(ids as string[]);
+  try {
+    const data = await fs.readFile(OBJECTS_FILE, "utf-8");
+    const objects = JSON.parse(data) as { id: string; modelUrl?: string }[];
+    const targets = objects.filter((o) => idSet.has(o.id));
+    if (!targets.length) { res.status(404).json({ error: "None found" }); return; }
+
+    // Single atomic write — no concurrent-write corruption.
+    const filtered = objects.filter((o) => !idSet.has(o.id));
+    await fs.writeFile(OBJECTS_FILE, JSON.stringify(filtered, null, 2) + "\n");
+
+    // Delete model files for each removed entry.
+    await Promise.all(
+      targets.flatMap((target) => {
+        if (!target.modelUrl) return [];
+        const rel = target.modelUrl.replace(/^\/models\//, "models/");
+        const gltfPath = path.resolve(ASSETS_DIR, rel);
+        if (!gltfPath.startsWith(MODELS_DIR + path.sep)) return [];
+        const base = gltfPath.replace(/\.gltf$/, "");
+        return [
+          tryUnlink(gltfPath),
+          tryUnlink(base + ".collision.json"),
+          tryUnlink(base + "_preview.png"),
+        ];
+      }),
+    );
+
+    await triggerRefresh?.();
+    res.json({ ok: true, deleted: targets.length });
+  } catch {
+    res.status(500).json({ error: "Could not delete objects" });
+  }
+});
+
 /** DELETE /api/objects/:id — remove catalog entry and delete model files from disk */
 objectsRouter.delete("/:id", async (req: Request, res: Response) => {
   const id = req.params["id"];

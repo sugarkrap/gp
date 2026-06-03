@@ -46,6 +46,7 @@
     (redoClick)="terrain.redo()"
     (fillAll)="terrain.fillAll()"
     (deleteObjectRequest)="onDeleteObjectRequest($event)"
+    (deleteMultipleRequest)="onDeleteMultiplePaletteRequest($event)"
   />
   @if (editorViewMode() === 'scene') {
     <app-scene-panel
@@ -85,6 +86,7 @@
       (propAnimationChange)="onPropAnimationChange($event)"
       (gizmoModeChange)="onGizmoModeChange($event)"
       (deleteObject)="onDeleteSelected()"
+      (sceneDeleteRequest)="onDeleteSelected()"
       (addSpawner)="onAddSpawner()"
       (selectSpawnerId)="onSelectSpawner($event)"
       (spawnerNameChange)="onSpawnerNameChange($event)"
@@ -114,6 +116,16 @@
       (cancel)="onFilePickerCancel()"
     />
   }
+  @if (deletePendingIds().length > 0) {
+    <app-confirm-dialog
+      title="Delete Objects"
+      [message]="deletePendingIdsMessage()"
+      confirmLabel="Delete {{ deletePendingIds().length }}"
+      [destructive]="true"
+      (confirmed)="confirmDeleteMultiplePalette()"
+      (cancelled)="deletePendingIds.set([])"
+    />
+  }
   @if (deletePendingId()) {
     <app-confirm-dialog
       title="Delete Object"
@@ -122,6 +134,16 @@
       [destructive]="true"
       (confirmed)="confirmDeleteObject()"
       (cancelled)="deletePendingId.set(null)"
+    />
+  }
+  @if (sceneDeletePending()) {
+    <app-confirm-dialog
+      title="Delete"
+      [message]="sceneDeleteMessage()"
+      confirmLabel="Delete"
+      [destructive]="true"
+      (confirmed)="confirmSceneDelete()"
+      (cancelled)="sceneDeletePending.set(false)"
     />
   }
 

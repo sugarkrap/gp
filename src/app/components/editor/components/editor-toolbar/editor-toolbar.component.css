@@ -314,7 +314,46 @@
 .model-thumb { cursor: grab; user-select: none; }
 .model-thumb:hover  { border-color: #000; }
 .model-thumb.active { border: 2px solid #660099; }
+.model-thumb.palette-selected { border: 2px solid #cc2200; background-color: rgba(204,34,0,0.12); }
 .model-thumb.dragging { opacity: 0.5; }
+
+.palette-bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  margin-bottom: 4px;
+  background: #c8bcbc;
+  border: 1px solid #808080;
+  font-size: 11px;
+}
+.palette-bulk-bar span { flex: 1; }
+.palette-bulk-delete {
+  padding: 1px 6px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  color: #880000;
+  font-size: 11px;
+  cursor: pointer;
+}
+.palette-bulk-delete:active {
+  border-top: 1px solid #404040; border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc; border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+.palette-bulk-clear {
+  width: 16px; height: 16px; padding: 0;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc; border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040; border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  font-size: 10px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
 
 .model-thumb-delete {
   position: absolute;

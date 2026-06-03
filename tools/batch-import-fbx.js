@@ -39,6 +39,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const IMPORT_MODELS_DIR = path.join(ROOT, "tools", "import", "models");
 const IMPORT_TEXTURES_DIR = path.join(ROOT, "tools", "import", "textures");
+const IMPORT_MAT_DIR = path.join(ROOT, "tools", "import", "mat");
 const ASSETS_MODELS_DIR = path.join(ROOT, "assets", "models");
 const OBJECTS_FILE = path.join(ROOT, "assets", "objects.json");
 
@@ -87,6 +88,24 @@ function extractMaterialNames(fbxPath) {
 }
 
 // ── Fuzzy texture matching ────────────────────────────────────────────────────
+
+/**
+ * Read Unity .mat files from tools/import/mat/ and return a map of
+ *   materialName → { bumpScale }
+ * The filename (without .mat) is the canonical material name used in the FBX.
+ */
+function loadMatFiles(matDir) {
+  const result = new Map();
+  if (!fs.existsSync(matDir)) return result;
+  for (const f of fs.readdirSync(matDir)) {
+    if (!f.endsWith(".mat")) continue;
+    const matName = f.slice(0, -4);
+    const content = fs.readFileSync(path.join(matDir, f), "utf8");
+    const bumpMatch = content.match(/_BumpScale:\s*([\d.]+)/);
+    result.set(matName, { bumpScale: bumpMatch ? parseFloat(bumpMatch[1]) : 1.0 });
+  }
+  return result;
+}
 
 /** All texture files in the flat textures/ directory, pre-scanned once. */
 function loadTextureIndex(dir) {
@@ -157,6 +176,26 @@ function findTexturesForMaterial(matName, textureDir, index) {
   };
 }
 
+/**
+ * Exact texture lookup using the material name as a prefix.
+ * Used for materials that have a corresponding .mat file — no fuzzy guessing.
+ */
+function findTexturesExact(matName, textureDir, index) {
+  const prefix = matName.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const files = index[prefix];
+  if (!files) return { albedo: null, normal: null, metalness: null, ao: null };
+  const find = (suffix) => {
+    const f = files.find((n) => n.toLowerCase().includes(suffix.toLowerCase()));
+    return f ? path.join(textureDir, f) : null;
+  };
+  return {
+    albedo: find("AlbedoGloss") ?? find("Albedo") ?? find("Color") ?? null,
+    normal: find("Normal") ?? null,
+    metalness: find("Metall") ?? find("Metal") ?? null,
+    ao: find("AO") ?? find("Ambient") ?? null,
+  };
+}
+
 // ── Blender scripts ───────────────────────────────────────────────────────────
 
 /**
@@ -189,15 +228,21 @@ bpy.ops.import_scene.fbx(filepath=fbx_path, use_image_search=False)
 
 def wire_pbr(mat, maps):
     if not (mat and mat.use_nodes): return
-    nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    bsdf = nodes.get('Principled BSDF')
-    if not bsdf: return
+    # Clear nodes the FBX importer created — prevents embedded textures
+    # (e.g. "Image") from leaking into the exported glTF.
+    mat.node_tree.nodes.clear()
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
 
-    def add_tex(img_path, label, location_offset=(0,0)):
+    out  = nodes.new('ShaderNodeOutputMaterial'); out.location  = (400, 0)
+    bsdf = nodes.new('ShaderNodeBsdfPrincipled'); bsdf.location = (0, 0)
+    links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
+    bsdf.inputs['Metallic'].default_value = 0.0
+    mat.blend_method = 'OPAQUE'
+
+    def add_tex(img_path, label, loc):
         n = nodes.new('ShaderNodeTexImage')
-        n.label = label
-        n.location = (bsdf.location.x - 400 + location_offset[0],
-                      bsdf.location.y + location_offset[1])
+        n.label = label; n.location = loc
         try:
             n.image = bpy.data.images.load(img_path, check_existing=True)
         except Exception as e:
@@ -205,38 +250,39 @@ def wire_pbr(mat, maps):
             return None
         return n
 
-    # Albedo / Base Color
+    # Albedo (AlbedoGloss): RGB → Base Color only.
+    # The Alpha channel stores Unity smoothness but connecting it via a Math node
+    # causes Blender's glTF exporter to bake the whole colour image into
+    # metallicRoughnessTexture, whose Green channel then reads near-zero on
+    # dark surfaces → roughness ≈ 0 → mirror-like → black with no env map.
+    # Roads are matte, so a constant high roughness is correct and clean.
     if maps.get('albedo'):
-        t = add_tex(maps['albedo'], 'Albedo', (0, 200))
+        t = add_tex(maps['albedo'], 'Albedo', (-700, 200))
         if t:
             links.new(t.outputs['Color'], bsdf.inputs['Base Color'])
-            links.new(t.outputs['Alpha'], bsdf.inputs['Alpha'])
-            mat.blend_method = 'CLIP'; mat.alpha_threshold = 0.5
+    bsdf.inputs['Roughness'].default_value = 0.85
 
     # Normal map
     if maps.get('normal'):
-        t = add_tex(maps['normal'], 'Normal', (-200, 0))
+        t = add_tex(maps['normal'], 'Normal', (-700, -100))
         if t:
             t.image.colorspace_settings.name = 'Non-Color'
             nm = nodes.new('ShaderNodeNormalMap')
-            nm.inputs['Strength'].default_value = 1.0
-            nm.location = (bsdf.location.x - 200, bsdf.location.y - 200)
+            nm.inputs['Strength'].default_value = maps.get('bumpScale', 1.0)
+            nm.location = (-300, -200)
             links.new(t.outputs['Color'], nm.inputs['Color'])
             links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
 
-    # Metalness
+    # Metalness (separate map, if present)
     if maps.get('metalness'):
-        t = add_tex(maps['metalness'], 'Metalness', (0, -200))
+        t = add_tex(maps['metalness'], 'Metalness', (-700, -300))
         if t:
             t.image.colorspace_settings.name = 'Non-Color'
             links.new(t.outputs['Color'], bsdf.inputs['Metallic'])
-            bsdf.inputs['Metallic'].default_value = 1.0
 
-    # AO — just link the colour, no mix node for now
+    # AO (not wired into the shader yet, but loaded so it survives in the glTF)
     if maps.get('ao'):
-        t = add_tex(maps['ao'], 'AO', (-400, -200))
-        if t:
-            t.image.colorspace_settings.name = 'Non-Color'
+        add_tex(maps['ao'], 'AO', (-700, -450))
 
 # Wire materials for every mesh object.
 for obj in bpy.data.objects:
@@ -263,10 +309,12 @@ exported.append(out_path)
 print(f"✓ Exported group: {out_path}")
 ` : `
 # Per-mesh export: one glTF per mesh object.
+# _mc objects are Unity mesh-collider duplicates — skip them entirely since
+# our pipeline uses .collision.json instead of in-mesh geometry.
 # Each mesh is moved to the world origin before export so the resulting glTF
 # has no root transform offset. Without this the pack-relative position bakes
 # into the glTF node and the editor gizmo appears far from the visible mesh.
-all_objects = [o for o in bpy.data.objects if o.type == 'MESH']
+all_objects = [o for o in bpy.data.objects if o.type == 'MESH' and not o.name.lower().endswith('_mc')]
 for obj in all_objects:
     safe_name = obj.name.replace('/', '_').replace('\\\\', '_')
     out_path = os.path.join(out_dir, safe_name + '.gltf')
@@ -304,32 +352,39 @@ async function processFbxPack(fbxFile, group = false) {
   const outDir = path.join(ASSETS_MODELS_DIR, category);
   fs.mkdirSync(outDir, { recursive: true });
 
-  // 1. Extract material names from the FBX binary.
-  const matNames = extractMaterialNames(fbxFile);
-  console.log(`  Materials found: ${matNames.join(", ") || "(none)"}`);
+  // 1. Read .mat files — these give exact material names and bump scale values.
+  const matData = loadMatFiles(IMPORT_MAT_DIR);
 
-  // 2. Fuzzy-match each material to its texture set.
-  // Fall back to <basename>.png if fuzzy search finds nothing (simple packs).
+  // 2. Extract material names from the FBX binary (catches names without .mat files).
+  const regexNames = extractMaterialNames(fbxFile);
+
+  // Merge: mat-file names take precedence; binary regex fills in the rest.
+  const allMatNames = [...new Set([...matData.keys(), ...regexNames])];
+  console.log(`  Materials found: ${allMatNames.join(", ") || "(none)"}`);
+
+  // 3. Build texture map: exact lookup for mat-backed materials, fuzzy for the rest.
   const idx = textureIndex();
   const singlePng = (() => {
     const p = path.join(IMPORT_TEXTURES_DIR, `${baseName}.png`);
     return fs.existsSync(p) ? p : null;
   })();
   const texMap = {};
-  for (const mat of matNames) {
-    const maps = findTexturesForMaterial(mat, IMPORT_TEXTURES_DIR, idx);
+  for (const mat of allMatNames) {
+    const hasMat = matData.has(mat);
+    const maps = hasMat
+      ? findTexturesExact(mat, IMPORT_TEXTURES_DIR, idx)
+      : findTexturesForMaterial(mat, IMPORT_TEXTURES_DIR, idx);
     if (!maps.albedo && singlePng) maps.albedo = singlePng;
+    // Carry bumpScale from the .mat file (defaults to 1.0 if no .mat).
+    maps.bumpScale = matData.get(mat)?.bumpScale ?? 1.0;
     texMap[mat] = maps;
     const found = Object.entries(maps)
-      .filter(([, v]) => v)
+      .filter(([k, v]) => v && k !== "bumpScale")
       .map(([k, v]) => `${k}:${path.basename(v)}`)
       .join(", ");
-    console.log(`    ${mat} → ${found || "no textures"}`);
+    console.log(`    ${mat} → ${found || "no textures"}${hasMat ? " [.mat]" : ""}`);
   }
-  // Edge case: FBX has no extractable material names — create a dummy entry so
-  // the Blender script still exports the geometry (materials wired via
-  // use_image_search from the single PNG fallback, if present).
-  if (matNames.length === 0 && singlePng) {
+  if (allMatNames.length === 0 && singlePng) {
     console.log(`  ℹ No material names found; using ${path.basename(singlePng)} as fallback`);
   }
 
@@ -339,6 +394,195 @@ async function processFbxPack(fbxFile, group = false) {
   if (!ok) return [];
 
   // 4. Collect exported glTF files.
+  const entries = [];
+  if (group) {
+    const gltfPath = path.join(outDir, `${baseName}.gltf`);
+    if (fs.existsSync(gltfPath)) {
+      await generateCollision(gltfPath);
+      const relPath = path.relative(ASSETS_MODELS_DIR, gltfPath).split(path.sep).join("/");
+      entries.push({
+        id: toId(slugify(category + "-" + baseName)),
+        name: toTitle(baseName),
+        type: "model", kind: "mesh", category: "static", subcategory: category,
+        defaultColor: "#ffffff",
+        modelUrl: "/models/" + relPath,
+        previewUrl: "/models/" + relPath.replace(/\.gltf$/, "_preview.png"),
+      });
+    }
+  } else {
+    const exportedGltfs = fs.readdirSync(outDir)
+      .filter((f) => f.endsWith(".gltf"))
+      .map((f) => path.join(outDir, f));
+    for (const gltfPath of exportedGltfs) {
+      await generateCollision(gltfPath);
+      const meshName = path.basename(gltfPath, ".gltf");
+      const relPath = path.relative(ASSETS_MODELS_DIR, gltfPath).split(path.sep).join("/");
+      entries.push({
+        id: toId(slugify(category + "-" + meshName)),
+        name: toTitle(meshName),
+        type: "model", kind: "mesh", category: "static", subcategory: category,
+        defaultColor: "#ffffff",
+        modelUrl: "/models/" + relPath,
+        previewUrl: "/models/" + relPath.replace(/\.gltf$/, "_preview.png"),
+      });
+    }
+  }
+  return entries;
+}
+
+// ── DAE support ──────────────────────────────────────────────────────────────
+
+/**
+ * Parse material names from a COLLADA .dae file.
+ * Returns names from <material name="..."> entries in the XML.
+ */
+function extractMaterialNamesFromDae(daePath) {
+  const content = fs.readFileSync(daePath, "utf8");
+  const matches = [...content.matchAll(/<material[^>]+name="([^"]+)"/g)];
+  return [...new Set(matches.map((m) => m[1]))];
+}
+
+/**
+ * Read the unit scale from a COLLADA file (<unit meter="..." />).
+ * Returns the scale factor to convert DAE units → metres (e.g. 0.0254 for inches).
+ */
+function readDaeUnitScale(daePath) {
+  const content = fs.readFileSync(daePath, "utf8");
+  const m = content.match(/<unit[^>]+meter="([\d.e+-]+)"/);
+  return m ? parseFloat(m[1]) : 1.0;
+}
+
+/**
+ * Convert a DAE file to a combined glTF using the assimp CLI.
+ * Returns the path of the temp glTF, or null on failure.
+ */
+function daeToGltfViaAssimp(daePath) {
+  const baseName = path.basename(daePath, ".dae");
+  // Place the temp glTF next to the DAE so relative texture paths (e.g.
+  // "Pack_Road_Extended/foo.jpg") resolve correctly when Blender imports it.
+  const tempGltf = path.join(path.dirname(daePath), `${baseName}_assimp_tmp.gltf`);
+
+  console.log(`  Converting DAE → glTF via assimp…`);
+  const result = spawnSync("assimp", ["export", daePath, tempGltf], { stdio: "pipe" });
+  if (result.status !== 0) {
+    console.error(`  ✗ assimp failed`);
+    if (result.stderr) console.error(result.stderr.toString().slice(-1000));
+    return null;
+  }
+  return fs.existsSync(tempGltf) ? tempGltf : null;
+}
+
+/**
+ * Build a Blender Python script that imports an intermediate glTF (produced by
+ * assimp from a DAE) and exports each mesh as a separate glTF.
+ * Textures are already wired by assimp — we just ensure good material defaults.
+ */
+function buildDaeBlenderScript(gltfPath, outDir, opts = {}) {
+  const { group = false, baseName = "", unitScale = 1.0 } = opts;
+  return `
+import bpy, os
+gltf_path  = ${JSON.stringify(gltfPath)}
+out_dir    = ${JSON.stringify(outDir)}
+unit_scale = ${unitScale}
+os.makedirs(out_dir, exist_ok=True)
+bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete()
+
+# Import the assimp-converted glTF (textures already wired, axis already correct).
+bpy.ops.import_scene.gltf(filepath=gltf_path)
+
+# Apply the DAE unit scale (assimp doesn't convert units when exporting to glTF).
+# e.g. unit_scale=0.0254 converts inch-space coordinates to metres.
+if abs(unit_scale - 1.0) > 1e-6:
+    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.transform.resize(value=(unit_scale, unit_scale, unit_scale))
+    bpy.ops.object.transform_apply(scale=True)
+
+# Ensure all materials are opaque + matte so nothing renders black.
+for mat in bpy.data.materials:
+    if not mat.use_nodes: continue
+    mat.blend_method = 'OPAQUE'
+    bsdf = mat.node_tree.nodes.get('Principled BSDF')
+    if not bsdf: continue
+    if bsdf.inputs['Roughness'].default_value < 0.1:
+        bsdf.inputs['Roughness'].default_value = 0.85
+    bsdf.inputs['Metallic'].default_value = 0.0
+
+# Fix materials: force opaque + matte roughness so nothing renders black.
+for mat in bpy.data.materials:
+    if not mat.use_nodes: continue
+    mat.blend_method = 'OPAQUE'
+    bsdf = mat.node_tree.nodes.get('Principled BSDF')
+    if not bsdf: continue
+    bsdf.inputs['Roughness'].default_value = 0.85
+    bsdf.inputs['Metallic'].default_value = 0.0
+
+exported = []
+${group ? `
+# Grouped export: one glTF for the whole scene.
+out_path = os.path.join(out_dir, ${JSON.stringify(baseName)} + '.gltf')
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.export_scene.gltf(
+    filepath=out_path, check_existing=False, use_selection=False,
+    export_format='GLTF_SEPARATE', export_image_format='AUTO', export_yup=True)
+exported.append(out_path)
+print(f"✓ Exported group: {out_path}")
+` : `
+# Per-mesh export — skip _mc variants (Unity convention, kept for consistency).
+all_objects = [o for o in bpy.data.objects if o.type == 'MESH' and not o.name.lower().endswith('_mc')]
+for obj in all_objects:
+    safe_name = obj.name.replace('/', '_').replace('\\\\', '_')
+    out_path = os.path.join(out_dir, safe_name + '.gltf')
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    saved_loc = obj.location.copy()
+    saved_rot = obj.rotation_euler.copy()
+    obj.location = (0, 0, 0)
+    obj.rotation_euler = (0, 0, 0)
+    bpy.ops.export_scene.gltf(
+        filepath=out_path, check_existing=False, use_selection=True,
+        export_format='GLTF_SEPARATE', export_image_format='AUTO', export_yup=True)
+    obj.location = saved_loc
+    obj.rotation_euler = saved_rot
+    exported.append(out_path)
+    print(f"✓ Exported: {out_path}")
+`}
+print(f"DAE total: {len(exported)} file(s)")
+`;
+}
+
+async function processDaePack(daeFile, group = false) {
+  const baseName = path.basename(daeFile, ".dae");
+  const category = getCategory(baseName);
+  const outDir = path.join(ASSETS_MODELS_DIR, category);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const matNames = extractMaterialNamesFromDae(daeFile);
+  console.log(`  Materials found: ${matNames.length} (${matNames.slice(0, 4).join(", ")}${matNames.length > 4 ? "…" : ""})`);
+
+  // Step 1: DAE → combined glTF via assimp (Blender 4+ dropped the COLLADA importer).
+  // The temp glTF is placed next to the DAE so its relative texture paths resolve.
+  const tempGltf = daeToGltfViaAssimp(daeFile);
+  if (!tempGltf) return [];
+
+  // Read the unit scale so Blender can correct the coordinates assimp left unconverted.
+  const unitScale = readDaeUnitScale(daeFile);
+  if (Math.abs(unitScale - 1.0) > 1e-6) {
+    console.log(`  Unit scale: ${unitScale} (${(1 / unitScale).toFixed(1)} units/metre)`);
+  }
+
+  // Step 2: Blender splits the combined glTF into per-mesh exports with material fixes.
+  const script = buildDaeBlenderScript(tempGltf, outDir, { group, baseName, unitScale });
+  const ok = runBlender(script, baseName);
+
+  // Clean up temp files
+  try {
+    fs.unlinkSync(tempGltf);
+    const tempBin = tempGltf.replace(".gltf", ".bin");
+    if (fs.existsSync(tempBin)) fs.unlinkSync(tempBin);
+  } catch {}
+  if (!ok) return [];
+
   const entries = [];
   if (group) {
     const gltfPath = path.join(outDir, `${baseName}.gltf`);
@@ -407,32 +651,37 @@ async function generateCollision(gltfPath) {
 
 async function main() {
   if (!isBlenderAvailable()) {
-    console.error("❌ Blender not found in PATH. Cannot convert FBX files.");
+    console.error("❌ Blender not found in PATH. Cannot convert models.");
     process.exit(1);
   }
 
-  const fbxFiles = fs.readdirSync(IMPORT_MODELS_DIR)
-    .filter((f) => f.toLowerCase().endsWith(".fbx"))
+  const allFiles = fs.readdirSync(IMPORT_MODELS_DIR)
+    .filter((f) => /\.(fbx|dae)$/i.test(f))
     .map((f) => path.join(IMPORT_MODELS_DIR, f))
     .sort();
 
-  if (fbxFiles.length === 0) {
-    console.log("✓ No FBX files found in tools/import/models/");
+  if (allFiles.length === 0) {
+    console.log("✓ No FBX/DAE files found in tools/import/models/");
     return;
   }
 
   const group = process.argv.includes("--group");
   if (group) {
-    console.log("🗂  Group mode enabled: each FBX will become a single glTF\n");
+    console.log("🗂  Group mode enabled: each pack will become a single glTF\n");
   }
 
-  console.log(`📦 Found ${fbxFiles.length} FBX file(s) to convert\n`);
+  const fbxCount = allFiles.filter((f) => /\.fbx$/i.test(f)).length;
+  const daeCount = allFiles.filter((f) => /\.dae$/i.test(f)).length;
+  console.log(`📦 Found ${fbxCount} FBX + ${daeCount} DAE file(s) to convert\n`);
 
   const newEntries = [];
-  for (const fbxFile of fbxFiles) {
-    const baseName = path.basename(fbxFile, ".fbx");
-    console.log(`\n▶ ${baseName}`);
-    const entries = await processFbxPack(fbxFile, group);
+  for (const file of allFiles) {
+    const ext = path.extname(file).toLowerCase();
+    const baseName = path.basename(file, ext);
+    console.log(`\n▶ ${baseName} (${ext})`);
+    const entries = ext === ".dae"
+      ? await processDaePack(file, group)
+      : await processFbxPack(file, group);
     newEntries.push(...entries);
   }
 
