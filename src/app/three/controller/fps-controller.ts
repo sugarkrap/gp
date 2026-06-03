@@ -278,7 +278,8 @@ export class FpsController {
     if (config.readonly) {
       // Bone/cinematic camera: keep the player's current look direction; the
       // camera will simply move to the bone's world position each frame.
-      this._mountLocalYaw = 0;
+      // Still honour the localQuaternion offset so the rotation option works.
+      this._mountLocalYaw = newMountLocalYaw;
     } else if (preserveLook) {
       // Compute the canonical forward of the previous and next mount and
       // rotate the player's current look by the difference.  If the two
@@ -517,7 +518,15 @@ export class FpsController {
 
     // Drive the model's Y rotation: front (−Z) aligns with camera forward.
     // yaw = modelRot.y + mountLocalYaw  →  modelRot.y = yaw − mountLocalYaw
-    m.modelRoot.rotation.y = this.yaw - this._mountLocalYaw;
+    // For bone attachments, add the bone's animated local yaw so the model
+    // compensates for the bone's current pose.
+    let effectiveMountLocalYaw = this._mountLocalYaw;
+    if (m.mountNode) {
+      const bq = m.mountNode.quaternion;
+      const boneYaw = 2 * Math.atan2(bq.y, bq.w);
+      effectiveMountLocalYaw += boneYaw;
+    }
+    m.modelRoot.rotation.y = this.yaw - effectiveMountLocalYaw;
 
     // ── WASD movement: move the modelRoot so the camera follows the bone ──
     let inputX = 0,
@@ -603,7 +612,14 @@ export class FpsController {
     }
     this.position.copy(mountWorld);
     this.camera.position.copy(mountWorld);
-    this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
+    const [lqx, lqy, lqz, lqw] = m.localQuaternion;
+    if (lqx === 0 && lqy === 0 && lqz === 0 && lqw === 1) {
+      this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
+    } else {
+      FpsController._tmpBaseQ.setFromEuler(FpsController._tmpEuler.set(this.pitch, this.yaw, 0, "YXZ"));
+      FpsController._tmpLocalQ.set(lqx, lqy, lqz, lqw);
+      this.camera.quaternion.copy(FpsController._tmpBaseQ.multiply(FpsController._tmpLocalQ));
+    }
 
     // ── MOUSE_MOVE event ──────────────────────────────────────────────────────
     if (this.mouseDelta.x !== 0 || this.mouseDelta.y !== 0) {
@@ -619,6 +635,9 @@ export class FpsController {
     this._checkActionChange();
   }
 
+  private static readonly _tmpBaseQ = new THREE.Quaternion();
+  private static readonly _tmpLocalQ = new THREE.Quaternion();
+  private static readonly _tmpEuler = new THREE.Euler();
   private static readonly _tmpLocal = new THREE.Vector3();
   private static readonly _tmpMountPos = new THREE.Vector3();
   private static readonly _tmpUp = new THREE.Vector3();

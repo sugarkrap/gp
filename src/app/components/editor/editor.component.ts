@@ -9,6 +9,7 @@ import {
   AxisVec,
   GizmoMode,
 } from "./components/scene-panel/scene-panel.component";
+import { PropPanelComponent } from "./components/prop-panel/prop-panel.component";
 import {
   FilePickerDialogComponent,
   FilePickerMode,
@@ -24,6 +25,7 @@ import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
     EditorToolbarComponent,
     TerrainEditorComponent,
     ScenePanelComponent,
+    PropPanelComponent,
     FilePickerDialogComponent,
     SettingsDialogComponent,
     ConfirmDialogComponent,

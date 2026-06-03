@@ -131,6 +131,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   // Temporary save status message
   readonly saveStatus = signal<string | null>(null);
   private saveStatusTimer: ReturnType<typeof setTimeout> | null = null;
+  private _decalPaintInterval: ReturnType<typeof setInterval> | null = null;
+  private _lastMousePos = { x: 0, y: 0 };
   readonly availableLods = computed(() => {
     const seg = this.tilesSvc.currentSegments;
     return [16, 32, 64, 128, 256].filter((n) => n <= seg && seg % n === 0);
@@ -1484,8 +1486,19 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         if (!texId) return;
         const isImage = !!this.tilesSvc.registry.textures().find(t => t.id === texId)?.url;
         this.tilesSvc.resetDecalStroke();
-        if (isImage || this.decalMode()) this.tilesSvc.paintDecal(e, texId);
-        else this.tilesSvc.paintColors(e, texId);
+        if (this.tilesSvc.decalMode()) {
+          // Stamp immediately on first click, then throttle to 10 FPS.
+          this.tilesSvc.paintDecal(e, texId);
+          this._lastMousePos.x = e.clientX;
+          this._lastMousePos.y = e.clientY;
+          this._decalPaintInterval = setInterval(() => {
+            this.tilesSvc.paintDecalAt(this._lastMousePos.x, this._lastMousePos.y, texId);
+          }, 100);
+        } else if (isImage) {
+          this.tilesSvc.paintTexture(e, texId);
+        } else {
+          this.tilesSvc.paintColors(e, texId);
+        }
       }
     }
   }
@@ -1499,6 +1512,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.updateBrushCursor(e);
     this.updateArrowTooltip(e);
     this.updateSelectHover(e);
+
+    // Track latest mouse position for throttled decal painting.
+    this._lastMousePos.x = e.clientX;
+    this._lastMousePos.y = e.clientY;
 
     // Drag-spawn ghost preview.
     const dragged = this.dragSpawnSvc.dragging();
@@ -1521,8 +1538,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       const texId = this.selectedTextureId();
       if (!texId) return;
       const isImage = !!this.tilesSvc.registry.textures().find(t => t.id === texId)?.url;
-      if (isImage || this.decalMode()) this.tilesSvc.paintDecal(e, texId);
-      else this.tilesSvc.paintColors(e, texId);
+      // Decal painting is handled by the interval; skip here.
+      if (!this.tilesSvc.decalMode()) {
+        if (isImage) this.tilesSvc.paintTexture(e, texId);
+        else this.tilesSvc.paintColors(e, texId);
+      }
     }
   }
 
@@ -1577,6 +1597,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         this.tilesSvc.pushSnapshot();
       }
       this.sceneSvc.hasChanges.set(true);
+    }
+    if (this._decalPaintInterval) {
+      clearInterval(this._decalPaintInterval);
+      this._decalPaintInterval = null;
     }
     this.isPainting = false;
   }

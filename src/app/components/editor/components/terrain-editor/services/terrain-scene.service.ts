@@ -271,10 +271,15 @@ export class TerrainSceneService {
 
   /** Normalize a mouse event to NDC and update the shared mouse/raycaster state. */
   setMouse(e: MouseEvent): void {
+    this.setMouseCoords(e.clientX, e.clientY);
+  }
+
+  /** Normalize raw client coordinates to NDC and update mouse/raycaster state. */
+  setMouseCoords(clientX: number, clientY: number): void {
     const rect = this.canvas.getBoundingClientRect();
     this.mouse.set(
-      ((e.clientX - rect.left) / rect.width) * 2 - 1,
-      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
     );
   }
 

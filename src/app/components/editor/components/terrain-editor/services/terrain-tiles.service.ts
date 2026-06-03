@@ -727,10 +727,10 @@ export class TerrainTilesService {
 
   // ─── Paint ───────────────────────────────────────────────────────────────────
 
-  /** Vertex-color painting for solid-color swatches only. Image textures use paintDecal. */
+  /** Vertex-color painting for solid-color swatches only. Image textures use paintTexture or paintDecal. */
   paintColors(e: MouseEvent, texId: string): void {
     const tex = this.registry.textures().find((t) => t.id === texId);
-    if (!tex || tex.url) return; // image textures are handled by paintDecal
+    if (!tex || tex.url) return; // image textures are handled by paintTexture / paintDecal
 
     this.scene.setMouse(e);
     this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
@@ -783,11 +783,36 @@ export class TerrainTilesService {
     }
   }
 
+  /** Paint-mode: set the hit tile's material texture directly (no decal canvas). */
+  paintTexture(e: MouseEvent, texId: string): void {
+    const tex = this.registry.textures().find((t) => t.id === texId);
+    if (!tex || !tex.url) return;
+
+    this.scene.setMouse(e);
+    this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
+    const hits = this.scene.raycaster.intersectObjects(
+      this.allTiles().map((t) => t.mesh),
+      false,
+    );
+    if (!hits.length) return;
+
+    const hitMesh = hits[0].object as THREE.Mesh;
+    const tile = this.allTiles().find((t) => t.mesh === hitMesh);
+    if (!tile) return;
+
+    this.applyTileTexture(tile, tex);
+    this.scene.hasChanges.set(true);
+  }
+
   paintDecal(e: MouseEvent, texId: string): void {
+    this.paintDecalAt(e.clientX, e.clientY, texId);
+  }
+
+  paintDecalAt(clientX: number, clientY: number, texId: string): void {
     const tex = this.registry.textures().find((t) => t.id === texId);
     if (!tex) return;
 
-    this.scene.setMouse(e);
+    this.scene.setMouseCoords(clientX, clientY);
     this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
     const hits = this.scene.raycaster.intersectObjects(
       this.allTiles().map((t) => t.mesh),

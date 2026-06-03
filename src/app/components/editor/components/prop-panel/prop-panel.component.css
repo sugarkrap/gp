@@ -1,0 +1,263 @@
+/* ── Mac OS 9 Platinum — Right prop panel ─────────────────────────────────── */
+
+:host {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 200px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+}
+
+.prop-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  color: #000;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 11px;
+  overflow: hidden;
+}
+
+/* ── Tree ────────────────────────────────────────────────────────────────── */
+
+.tree {
+  flex: 0 0 auto;
+  overflow-y: auto;
+}
+
+.tree-section {
+  border-bottom: 1px solid #808080;
+  box-shadow: 0 1px 0 #e8e4dc;
+}
+
+.tree-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  height: 20px;
+  background: repeating-linear-gradient(
+    to bottom,
+    #c4c0b8 0px, #c4c0b8 1px,
+    #a8a49c 1px, #a8a49c 2px
+  );
+  border-bottom: 1px solid #404040;
+  border: none;
+  color: #000;
+  font-size: 11px;
+  font-weight: bold;
+  cursor: default;
+  text-align: left;
+  user-select: none;
+}
+
+.section-title { flex: 1; }
+
+.tree-items {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
+  margin: 3px 4px 3px;
+  overflow: hidden;
+}
+
+.tree-empty {
+  display: block;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: #808080;
+  font-style: italic;
+}
+
+.tree-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background: transparent;
+  border: none;
+  color: #000;
+  font-size: 11px;
+  font-family: inherit;
+  cursor: default;
+  text-align: left;
+  width: 100%;
+}
+
+.item-icon { flex-shrink: 0; }
+
+.item-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-tag {
+  flex-shrink: 0;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #666;
+}
+
+/* ── Properties divider ──────────────────────────────────────────────────── */
+
+.props-divider {
+  height: 0;
+  border-top: 1px solid #808080;
+  border-bottom: 1px solid #e8e4dc;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+/* ── Properties panel ────────────────────────────────────────────────────── */
+
+.props {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 4px 5px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #d4d0c8;
+}
+
+.props::-webkit-scrollbar { width: 15px; }
+.props::-webkit-scrollbar-track { background: #d4d0c8; border-left: 1px solid #808080; }
+.props::-webkit-scrollbar-thumb {
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+}
+
+.props-title {
+  font-size: 11px;
+  font-weight: bold;
+  color: #000;
+  margin: 0 0 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.props-subtitle {
+  font-size: 10px;
+  color: #555;
+  text-transform: capitalize;
+  margin: 0 0 3px;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row-label, .sub-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #555;
+  font-weight: bold;
+}
+
+.sub-label { margin-top: 2px; }
+
+.meta-value {
+  font-size: 11px;
+  color: #000;
+  padding: 2px 4px;
+  background: #e8e4dc;
+  border-top: 1px solid #808080;
+  border-left: 1px solid #808080;
+  border-right: 1px solid #ffffff;
+  border-bottom: 1px solid #ffffff;
+  font-family: inherit;
+}
+
+.meta-value.mono {
+  font-family: "Monaco", "Courier New", monospace;
+  font-size: 10px;
+}
+
+/* ── Vec3 read-only ──────────────────────────────────────────────────────── */
+
+.vec3-readonly {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+}
+
+.vec3-readonly span {
+  padding: 2px 3px;
+  background: #e8e4dc;
+  border-top: 1px solid #808080;
+  border-left: 1px solid #808080;
+  border-right: 1px solid #ffffff;
+  border-bottom: 1px solid #ffffff;
+  color: #000;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-family: inherit;
+  text-align: center;
+}
+
+/* ── Color swatch ────────────────────────────────────────────────────────── */
+
+.color-swatch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.color-swatch span:first-child {
+  width: 22px;
+  height: 22px;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
+  flex-shrink: 0;
+}
+
+.color-swatch .meta-value {
+  flex: 1;
+}
+
+/* ── Tag list ────────────────────────────────────────────────────────────── */
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.tag {
+  font-size: 9px;
+  background: #e8e4dc;
+  border: 1px solid #808080;
+  padding: 1px 4px;
+  color: #000;
+  white-space: nowrap;
+}
