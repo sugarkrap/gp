@@ -195,6 +195,8 @@ export class GameEntitiesService {
       const root = new THREE.Group();
       root.position.set(obj.position.x, obj.position.y, obj.position.z);
       root.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
+      const sc = obj.scale ?? { x: 1, y: 1, z: 1 };
+      root.scale.set(sc.x, sc.y, sc.z);
 
       if (obj.kind === "mesh" && obj.type === "model") {
         const useBaked = !!obj.bakedModelUrl;
@@ -250,15 +252,6 @@ export class GameEntitiesService {
                   // only apply position. Scale defaults to 1,1,1.
                   root.rotation.set(0, 0, 0);
                   root.scale.set(1, 1, 1);
-                } else {
-                  // Apply saved transforms to original model
-                  root.rotation.set(
-                    obj.rotation.x,
-                    obj.rotation.y,
-                    obj.rotation.z,
-                  );
-                  const sc = obj.scale ?? { x: 1, y: 1, z: 1 };
-                  root.scale.set(sc.x, sc.y, sc.z);
                 }
 
                 // Fused clips (layered) take precedence, then a single prop clip,

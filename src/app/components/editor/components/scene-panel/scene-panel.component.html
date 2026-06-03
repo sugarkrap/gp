@@ -96,9 +96,9 @@
         <div class="row">
           <span class="row-label">Position</span>
           <div class="vec3">
-            <label>X<input type="number" step="0.1" [value]="obj.position.x.toFixed(2)" (change)="onObjPos('x', $event)"></label>
-            <label>Y<input type="number" step="0.1" [value]="obj.position.y.toFixed(2)" (change)="onObjPos('y', $event)"></label>
-            <label>Z<input type="number" step="0.1" [value]="obj.position.z.toFixed(2)" (change)="onObjPos('z', $event)"></label>
+            <label>X<input type="number" step="0.001" [value]="obj.position.x.toFixed(3)" (change)="onObjPos('x', $event)"></label>
+            <label>Y<input type="number" step="0.001" [value]="obj.position.y.toFixed(3)" (change)="onObjPos('y', $event)"></label>
+            <label>Z<input type="number" step="0.001" [value]="obj.position.z.toFixed(3)" (change)="onObjPos('z', $event)"></label>
           </div>
         </div>
 
@@ -337,7 +337,7 @@
         @for (axis of axes; track axis) {
           <div class="axis-row">
             <span class="axis" [class]="axis">{{ axis.toUpperCase() }}</span>
-            <input type="number" step="0.1" [value]="getSpawnerPos(axis)" (change)="onSpawnerPos(axis, $event)">
+            <input type="number" step="0.001" [value]="getSpawnerPos(axis)" (change)="onSpawnerPos(axis, $event)">
           </div>
         }
 
