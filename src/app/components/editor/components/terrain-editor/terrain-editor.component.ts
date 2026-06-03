@@ -29,6 +29,7 @@ import { StyleShaderService } from "../../../../three/style-shader.service";
 import { DragSpawnService } from "../../../../common/services/drag-spawn.service";
 import { AnimationTimelineComponent } from "../animation-timeline/animation-timeline.component";
 import { PropCamerasComponent } from "../prop-cameras/prop-cameras.component";
+import { PropCollisionsComponent } from "../prop-collisions/prop-collisions.component";
 import { PropAnimationService } from "./services/prop-animation.service";
 import { BoundsService } from "./services/bounds.service";
 import { PropCamerasService } from "./services/prop-cameras.service";
@@ -58,6 +59,7 @@ import { AssetRegistryService } from "../../../../common/services/asset-registry
     AnimationTimelineComponent,
     BoneMatchDialogComponent,
     PropCamerasComponent,
+    PropCollisionsComponent,
   ],
   templateUrl: "./terrain-editor.component.html",
   styleUrl: "./terrain-editor.component.css",

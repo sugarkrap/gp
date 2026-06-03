@@ -134,6 +134,8 @@
         <app-animation-timeline [placed]="selectedPlacedObject()" />
       } @else if (propActiveTool() === 'cameras') {
         <app-prop-cameras />
+      } @else if (propActiveTool() === 'bounding') {
+        <app-prop-collisions />
       } @else {
         <div class="prop-panel-hint">
           @if (!selectedHasRig()) {

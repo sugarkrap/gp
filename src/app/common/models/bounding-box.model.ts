@@ -16,12 +16,17 @@
 interface BoundingShapeBase {
   /** Stable id (uuid) — survives renames so the selection sticks across saves. */
   id: string;
-  /** Optional display name; the UI falls back to "Shape N" when empty. */
+  /** Display name used in the editor list and for gamescript targeting. */
   name?: string;
   /** Centre in model-local space. */
   center: [number, number, number];
   /** Orientation quaternion (x, y, z, w). Identity = world-axis-aligned. */
   quaternion: [number, number, number, number];
+  /**
+   * Default enabled state for the physics engine. Absent means `true`.
+   * Can be overridden at runtime with `game.setCollisionEnabled(...)`.
+   */
+  enabled?: boolean;
 }
 
 /** Oriented bounding box. Half-extents are along the shape's *local* axes. */

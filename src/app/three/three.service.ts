@@ -60,6 +60,9 @@ export class ThreeService {
    */
   private _followModel: THREE.Group | null = null;
 
+  /** Active FOV tween (null when inactive). */
+  private _fovTween: { from: number; to: number; elapsed: number; duration: number } | null = null;
+
   /** Active camera lerp tween (null when inactive). */
   private _cameraTween: {
     fromPos: THREE.Vector3;
@@ -240,6 +243,30 @@ export class ThreeService {
     return this.entitiesSvc.spawnEntries;
   }
 
+  findBone(modelName: string, boneName: string): THREE.Object3D | null {
+    return this.entitiesSvc.findBone(modelName, boneName);
+  }
+
+  isActiveMountConfig(config: MountConfig): boolean {
+    return this.fpsController?.activeMount === config;
+  }
+
+  setFov(fov: number, durationMs = 0): void {
+    const camera = this.sceneSvc.camera;
+    if (durationMs <= 0) {
+      this._fovTween = null;
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    } else {
+      this._fovTween = {
+        from: camera.fov,
+        to: fov,
+        elapsed: 0,
+        duration: durationMs / 1000,
+      };
+    }
+  }
+
   getEntityEntries(): readonly EntityEntry[] {
     return this.entitiesSvc.entityEntries;
   }
@@ -288,14 +315,21 @@ export class ThreeService {
    */
   mountCamera(modelName: string, cameraName: string, tweenPos = false, tweenRot = false): boolean {
     const mp = this.entitiesSvc.findMountByPath(modelName, cameraName);
-    if (!mp || !this.fpsController) return false;
-
+    if (!mp) return false;
     const config: MountConfig = {
       localPosition: mp.cam.position,
       localQuaternion: mp.cam.quaternion ?? [0, 0, 0, 1],
       modelRoot: mp.modelRoot,
     };
+    return this._applyMount(config, tweenPos, tweenRot);
+  }
 
+  mountCameraFromConfig(config: MountConfig, tweenPos = false, tweenRot = false): boolean {
+    return this._applyMount(config, tweenPos, tweenRot);
+  }
+
+  private _applyMount(config: MountConfig, tweenPos: boolean, tweenRot: boolean): boolean {
+    if (!this.fpsController) return false;
     // When already mounted, preserve the player's current look direction —
     // only the delta between the two mounts' canonical forwards is applied.
     const preserveLook = this.fpsController.isMounted;
@@ -428,6 +462,14 @@ export class ThreeService {
     this.modelVis.setNodeVisibility(modelName, nodeName, visible, shadow);
   }
 
+  /**
+   * Enable or disable a named collision shape on a scene object.
+   * Returns `true` when the shape was found.
+   */
+  setCollisionEnabled(modelName: string, shapeName: string, enabled: boolean): boolean {
+    return this.entitiesSvc.setShapeEnabled(modelName, shapeName, enabled);
+  }
+
   debugCollision(): void {
     this.debugSvc.logCollision(this.fpsController);
   }
@@ -537,6 +579,17 @@ export class ThreeService {
       }
 
       if (t >= 1) this._cameraTween = null;
+    }
+
+    // ── FOV tween ────────────────────────────────────────────────────────────
+    if (this._fovTween) {
+      const ft = this._fovTween;
+      ft.elapsed += delta;
+      const progress = Math.min(ft.elapsed / ft.duration, 1);
+      const e = progress * progress * (3 - 2 * progress); // smooth step
+      this.sceneSvc.camera.fov = ft.from + (ft.to - ft.from) * e;
+      this.sceneSvc.camera.updateProjectionMatrix();
+      if (progress >= 1) this._fovTween = null;
     }
 
     if (this.debugSvc.enabled) {

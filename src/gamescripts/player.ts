@@ -31,17 +31,20 @@ export class PlayerScript implements GameScript {
   preload(game: PreloadAPI): void {
     game.loadModel("Rose FBX");
     game.loadAnimation("Rose FBX", Object.values(this.ANIMATIONS));
+
+    game.camera.create("playerCamera");
   }
 
   onLoad(game: GameScriptAPI): void {
     game.disableCrouchCamera(); // yeah won't work with our Rose
+    game.camera.attachBone('playerCamera', "Rose FBX/J_Bip_C_Head")
     game.set({
       "fps.controller": {
         model: "Rose FBX",
         speed: 5,
         crouch: {
           cooldown: 300,
-          speedMultiplier: 0.7,
+          speedMultiplier: 0.6,
         },
       },
       model: {
@@ -52,7 +55,7 @@ export class PlayerScript implements GameScript {
           },
         },
       },
-      camera: "Rose FBX/head",
+      camera: "playerCamera",
     });
     game.animate("Rose FBX", "Android Rest");
   }

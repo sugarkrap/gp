@@ -227,23 +227,6 @@
             (modeChange)="boundsSvc.gizmoMode.set($event)"
           />
         </div>
-        <p class="section-label">Shapes</p>
-        <div class="section">
-          <button class="tool-btn" title="Add bounding box" (click)="boundsSvc.addBox()">+ Box</button>
-          <button class="tool-btn" title="Add capsule" (click)="boundsSvc.addCapsule()">+ Pill</button>
-          <button
-            class="tool-btn"
-            title="Delete selected shape"
-            [disabled]="!boundsSvc.selected()"
-            (click)="boundsSvc.deleteSelected()"
-          >🗑</button>
-        </div>
-        @if (boundsSvc.saveStatus(); as status) {
-          <p class="hint">{{ status }}</p>
-        }
-        @if (boundsSvc.shapes().length === 0) {
-          <p class="hint">No shapes yet — click + Box or + Pill to create one.</p>
-        }
       }
       @if (propActiveTool() === 'cameras') {
         <p class="section-label">Camera Gizmo</p>

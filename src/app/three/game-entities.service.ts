@@ -13,16 +13,34 @@ import type {
 } from "../common/models/map.model";
 import { IntelligentCubeEntity } from "./entities/intelligent-cube.entity";
 import { StaticEntity } from "./entities/static-entity";
-import { worldObbsFromCollision, type WorldShape } from "./static-bounds";
+import {
+  worldObbsFromCollision,
+  worldObbFromLocal,
+  worldCapsuleFromLocal,
+  worldRampFromLocal,
+  type WorldShape,
+} from "./static-bounds";
 import {
   isBox,
   isCapsule,
+  isTriangle,
 } from "../common/models/bounding-box.model";
 import type {
   BoundingShape,
   CollisionFile,
   PropCamera,
 } from "../common/models/bounding-box.model";
+
+/** A named, runtime-togglable collision shape entry. */
+interface StaticBoundEntry {
+  shape: WorldShape;
+  /** Runtime enabled flag — initialized from `BoundingShape.enabled`, togglable via API. */
+  enabled: boolean;
+  /** Display name of the scene object that owns this shape. */
+  modelName: string;
+  /** Collision shape name (from `BoundingShape.name`), or empty for auto-AABB fallback. */
+  shapeName: string;
+}
 
 /**
  * A camera mount point for a spawned model, usable by the FPS controller.
@@ -98,11 +116,12 @@ export class GameEntitiesService {
   private _entities: GameEntity[] = [];
   private _entityEntries: EntityEntry[] = [];
   /**
-   * World-space collision shapes for every spawned static obstacle.
-   * Built from each model's `.collision.json` — preferring user-edited
-   * `boxes[]` when present, otherwise the auto-generated AABB fallback.
+   * Named, runtime-togglable collision shapes for every spawned static obstacle.
+   * Use `setShapeEnabled()` to toggle individual shapes from a game script.
    */
-  private _staticBounds: WorldShape[] = [];
+  private _staticBoundEntries: StaticBoundEntry[] = [];
+  /** Cached flat array rebuilt whenever an entry's enabled flag changes. */
+  private _staticBoundsCache: WorldShape[] | null = null;
   /**
    * All camera mounts authored in the prop-camera tool, across all loaded
    * models. Used to find mount candidates near the player.
@@ -135,7 +154,30 @@ export class GameEntitiesService {
     return this._entities;
   }
   get staticBounds(): readonly WorldShape[] {
-    return this._staticBounds;
+    if (!this._staticBoundsCache) {
+      this._staticBoundsCache = this._staticBoundEntries
+        .filter((e) => e.enabled)
+        .map((e) => e.shape);
+    }
+    return this._staticBoundsCache;
+  }
+
+  /**
+   * Enable or disable a named collision shape at runtime.
+   * `modelName` is the scene-object's display name; `shapeName` is the
+   * name given to the shape in the bounds editor.
+   * Returns `true` when at least one matching shape was found.
+   */
+  setShapeEnabled(modelName: string, shapeName: string, enabled: boolean): boolean {
+    let found = false;
+    for (const e of this._staticBoundEntries) {
+      if (e.modelName === modelName && e.shapeName === shapeName) {
+        e.enabled = enabled;
+        found = true;
+      }
+    }
+    if (found) this._staticBoundsCache = null;
+    return found;
   }
   get mountPoints(): readonly MountPoint[] {
     return this._mountPoints;
@@ -292,12 +334,7 @@ export class GameEntitiesService {
                     // Only add static collision bounds for map objects, not
                     // script-spawned character models that follow the player.
                     if (!this._scriptSpawnIds.has(obj.id)) {
-                      for (const shape of worldObbsFromCollision(
-                        data,
-                        root.matrixWorld,
-                      )) {
-                        this._staticBounds.push(shape);
-                      }
+                      this._pushStaticBounds(data, root.matrixWorld, obj.name);
                     }
                     // Always register camera mounts (needed for game.set('camera', ...)).
                     if (data?.cameras?.length) {
@@ -584,6 +621,12 @@ export class GameEntitiesService {
     return this._spawnEntries.find((e) => e.name === name)?.group ?? null;
   }
 
+  /** Find a named bone (or any Object3D) within a spawned model's hierarchy. */
+  findBone(modelName: string, boneName: string): THREE.Object3D | null {
+    const group = this.findGroupByName(modelName);
+    return group?.getObjectByName(boneName) ?? null;
+  }
+
   /**
    * Play a named animation clip on a spawned model.
    * Stops all currently playing actions on that model first.
@@ -855,6 +898,46 @@ export class GameEntitiesService {
    * transform. This gives a tight, non-rotated box that can be intersected in
    * local space for accurate ray-object tests.
    */
+  /**
+   * Convert a collision file's shapes to world-space entries and push them
+   * into `_staticBoundEntries`. Handles per-shape `enabled` defaults and
+   * falls back to the auto-generated AABB when no user shapes exist.
+   */
+  private _pushStaticBounds(
+    data: CollisionFile | null,
+    modelMatrix: THREE.Matrix4,
+    modelName: string,
+  ): void {
+    if (!data) return;
+    const shapes = data.boxes;
+    if (Array.isArray(shapes) && shapes.length > 0) {
+      for (const s of shapes as BoundingShape[]) {
+        let worldShape: WorldShape | null = null;
+        if (isCapsule(s)) worldShape = worldCapsuleFromLocal(s, modelMatrix);
+        else if (isBox(s)) worldShape = worldObbFromLocal(s, modelMatrix);
+        else if (isTriangle(s)) worldShape = worldRampFromLocal(s, modelMatrix);
+        if (!worldShape) continue;
+        this._staticBoundEntries.push({
+          shape: worldShape,
+          enabled: s.enabled !== false,
+          modelName,
+          shapeName: s.name ?? "",
+        });
+      }
+    } else if (data.bounds) {
+      // Auto-AABB fallback — nameless, always enabled.
+      for (const shape of worldObbsFromCollision(data, modelMatrix)) {
+        this._staticBoundEntries.push({
+          shape,
+          enabled: true,
+          modelName,
+          shapeName: "",
+        });
+      }
+    }
+    this._staticBoundsCache = null;
+  }
+
   private _localBboxFromGroup(root: THREE.Group): THREE.Box3 {
     const pos = root.position.clone();
     const quat = root.quaternion.clone();
@@ -920,7 +1003,8 @@ export class GameEntitiesService {
   }
 
   disposeObjects(): void {
-    this._staticBounds = [];
+    this._staticBoundEntries = [];
+    this._staticBoundsCache = null;
     this._mountPoints = [];
     this._sceneCameras = [];
     for (const entry of this._spawnEntries) {

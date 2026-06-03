@@ -2,10 +2,12 @@ import * as THREE from "three";
 import {
   isBox,
   isCapsule,
+  isTriangle,
 } from "../common/models/bounding-box.model";
 import type {
   BoundingBoxData,
   BoundingCapsuleData,
+  BoundingTriangleData,
   BoundingShape,
   CollisionFile,
 } from "../common/models/bounding-box.model";
@@ -66,6 +68,39 @@ export class WorldOBB {
     }
     return out;
   }
+
+  /**
+   * Maximum world-space Y of the OBB (the highest any corner reaches).
+   * Equal to `center.y + Σ |halfExtent_i · localAxis_i.y|`.
+   * Used by the FPS controller to treat the top face as a walkable surface.
+   */
+  topWorldY(): number {
+    const e = this.basis.elements;
+    return (
+      this.center.y +
+      Math.abs(this.halfExtents.x * e[1]) +
+      Math.abs(this.halfExtents.y * e[4]) +
+      Math.abs(this.halfExtents.z * e[7])
+    );
+  }
+
+  /**
+   * True when the world XZ point is within the OBB's XZ footprint.
+   * Projects the XZ-only displacement onto the OBB's local X and Z axes;
+   * the Y axis is ignored (pure footprint test, no height check).
+   */
+  containsXZ(worldX: number, worldZ: number): boolean {
+    const dx = worldX - this.center.x;
+    const dz = worldZ - this.center.z;
+    const e = this.basisInv.elements;
+    // basisInv row 0 dotted with (dx, 0, dz) → local X; row 2 → local Z
+    const localX = e[0] * dx + e[6] * dz;
+    const localZ = e[2] * dx + e[8] * dz;
+    return (
+      Math.abs(localX) <= this.halfExtents.x &&
+      Math.abs(localZ) <= this.halfExtents.z
+    );
+  }
 }
 
 /**
@@ -88,7 +123,66 @@ export class WorldCapsule {
   }
 }
 
-export type WorldShape = WorldOBB | WorldCapsule;
+/**
+ * Triangular-prism (wedge / ramp) in world space.
+ *
+ * The slope convention in **local** space (before world transform):
+ *  - Front edge at z = +halfDepth → surface y = −halfHeight (bottom of ramp)
+ *  - Back  edge at z = −halfDepth → surface y = +halfHeight (top of ramp)
+ * Surface local Y at a given local Z: `surfLocalY = −halfHeight * localZ / halfDepth`
+ *
+ * Used by the FPS controller solely as a walkable surface (floor height provider).
+ * Side faces of the wedge are not wired into the horizontal push resolver.
+ */
+export class WorldRamp {
+  readonly kind = "ramp" as const;
+  readonly center: THREE.Vector3;
+  readonly halfExtents: THREE.Vector3; // [halfWidth, halfHeight, halfDepth]
+  readonly basis: THREE.Matrix3;
+  readonly basisInv: THREE.Matrix3;
+
+  constructor(
+    center: THREE.Vector3,
+    halfExtents: THREE.Vector3,
+    basis: THREE.Matrix3,
+  ) {
+    this.center = center.clone();
+    this.halfExtents = halfExtents.clone();
+    this.basis = basis.clone();
+    this.basisInv = basis.clone().transpose();
+  }
+
+  /**
+   * Returns the world-space surface Y at the given world (X, Z), or
+   * `−Infinity` when that XZ position is outside the ramp's footprint.
+   *
+   * We project the world XZ displacement onto the ramp's local X and Z axes
+   * (ignoring Y — an approximation that is exact when the ramp has no roll).
+   */
+  surfaceWorldYAt(worldX: number, worldZ: number): number {
+    const dx = worldX - this.center.x;
+    const dz = worldZ - this.center.z;
+    const ei = this.basisInv.elements;
+    // Local X and Z from the XZ-only displacement (Y component of displacement = 0).
+    const localX = ei[0] * dx + ei[6] * dz;
+    const localZ = ei[2] * dx + ei[8] * dz;
+
+    const hx = this.halfExtents.x;
+    const hh = this.halfExtents.y;
+    const hd = this.halfExtents.z;
+
+    if (Math.abs(localX) > hx || Math.abs(localZ) > hd) return -Infinity;
+
+    const surfLocalY = hd > 0 ? -hh * localZ / hd : hh;
+
+    // world Y of surface point = center.y + localX*col0.y + surfLocalY*col1.y + localZ*col2.y
+    // basis.elements[1]=col0.y, [4]=col1.y, [7]=col2.y
+    const eb = this.basis.elements;
+    return this.center.y + localX * eb[1] + surfLocalY * eb[4] + localZ * eb[7];
+  }
+}
+
+export type WorldShape = WorldOBB | WorldCapsule | WorldRamp;
 
 /** Build a WorldOBB from a model-local OBB and the placed object's world matrix. */
 export function worldObbFromLocal(
@@ -154,12 +248,43 @@ export function worldCapsuleFromLocal(
   return new WorldCapsule(p0, p1, radius);
 }
 
+/** Build a WorldRamp from a model-local triangle/wedge + the placed object's world matrix. */
+export function worldRampFromLocal(
+  tri: BoundingTriangleData,
+  modelMatrix: THREE.Matrix4,
+): WorldRamp {
+  const t = new THREE.Vector3();
+  const r = new THREE.Quaternion();
+  const s = new THREE.Vector3();
+  modelMatrix.decompose(t, r, s);
+
+  const center = new THREE.Vector3(tri.center[0], tri.center[1], tri.center[2])
+    .applyMatrix4(modelMatrix);
+
+  const localQuat = new THREE.Quaternion(
+    tri.quaternion[0], tri.quaternion[1], tri.quaternion[2], tri.quaternion[3],
+  );
+  const worldQuat = r.clone().multiply(localQuat);
+  const rotM4 = new THREE.Matrix4().makeRotationFromQuaternion(worldQuat);
+  const basis = new THREE.Matrix3().setFromMatrix4(rotM4);
+
+  const halfExtents = new THREE.Vector3(
+    tri.halfExtents[0] * Math.abs(s.x),
+    tri.halfExtents[1] * Math.abs(s.y),
+    tri.halfExtents[2] * Math.abs(s.z),
+  );
+
+  return new WorldRamp(center, halfExtents, basis);
+}
+
 /**
  * Build the WorldShape list for a placed object from its `.collision.json` data.
  *
  * Precedence: the user-edited `boxes[]` wins when present; otherwise we fall
  * back to the auto-generated `bounds` AABB (treated as a single axis-aligned
  * OBB in local space). An empty array is returned when neither exists.
+ *
+ * Shapes with `enabled === false` are omitted; the runtime default is enabled.
  */
 export function worldShapesFromCollision(
   data: CollisionFile | null,
@@ -171,8 +296,10 @@ export function worldShapesFromCollision(
   if (Array.isArray(shapes) && shapes.length > 0) {
     const out: WorldShape[] = [];
     for (const s of shapes as BoundingShape[]) {
+      if (s.enabled === false) continue;
       if (isCapsule(s)) out.push(worldCapsuleFromLocal(s, modelMatrix));
       else if (isBox(s)) out.push(worldObbFromLocal(s, modelMatrix));
+      else if (isTriangle(s)) out.push(worldRampFromLocal(s, modelMatrix));
     }
     return out;
   }

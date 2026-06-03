@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { WorldShape } from "../static-bounds";
+import type { WorldShape, WorldOBB, WorldRamp } from "../static-bounds";
 import {
   CONTROLLER_EVENT_TYPE,
   PLAYER_ACTION,
@@ -31,6 +31,12 @@ export interface MountConfig {
    * yaw so the model always faces the same direction the camera is looking.
    */
   modelRoot: THREE.Object3D;
+  /**
+   * When true the controller does NOT drive modelRoot's rotation/position or
+   * apply gravity. The camera only reads modelRoot.matrixWorld each frame.
+   * Use for bone cameras and cinematic prop cameras.
+   */
+  readonly?: boolean;
 }
 
 export interface FpsOptions {
@@ -82,6 +88,13 @@ export class FpsController {
   crouchCooldown: number;
 
   private velocity = new THREE.Vector3();
+  /**
+   * Feet Y of the obstacle top the player is currently standing on, or
+   * −Infinity when not on any obstacle.  Updated every frame after the
+   * horizontal resolver runs; persisted to the next frame so `onFloor` and
+   * jump detection work correctly when standing on a box or ramp.
+   */
+  private _obstacleFloorY = -Infinity;
   /** Timestamp (performance.now) of the last accepted crouch-state change. */
   private _lastCrouchChange = 0;
   private yaw = 0; // horizontal — applied to full camera
@@ -113,6 +126,10 @@ export class FpsController {
 
   get isMounted(): boolean {
     return this._mount !== null;
+  }
+
+  get activeMount(): MountConfig | null {
+    return this._mount;
   }
 
   /** Current horizontal look angle in radians. Equal to `camera.rotation.y` (YXZ order). */
@@ -250,7 +267,11 @@ export class FpsController {
     const [, qy, , qw] = config.localQuaternion;
     const newMountLocalYaw = 2 * Math.atan2(qy, qw);
 
-    if (preserveLook) {
+    if (config.readonly) {
+      // Bone/cinematic camera: keep the player's current look direction; the
+      // camera will simply move to the bone's world position each frame.
+      this._mountLocalYaw = 0;
+    } else if (preserveLook) {
       // Compute the canonical forward of the previous and next mount and
       // rotate the player's current look by the difference.  If the two
       // cameras face the same way the delta is zero and yaw is untouched.
@@ -263,14 +284,15 @@ export class FpsController {
       if (delta < -Math.PI) delta += 2 * Math.PI;
       this.yaw += delta;
       // pitch is intentionally preserved
+      this._mountLocalYaw = newMountLocalYaw;
     } else {
       // Initial mount from free FPS: snap camera to the mount's canonical forward.
       this.yaw = config.modelRoot.rotation.y + newMountLocalYaw;
       this.pitch = 0;
+      this._mountLocalYaw = newMountLocalYaw;
     }
 
     this._mount = config;
-    this._mountLocalYaw = newMountLocalYaw;
     // Kill any lingering movement velocity.
     this.velocity.set(0, 0, 0);
   }
@@ -357,9 +379,14 @@ export class FpsController {
     this._currentEyeHeight +=
       (targetEyeHeight - this._currentEyeHeight) * Math.min(1, delta * 10);
 
-    // ── Floor detection ──────────────────────────────────────────────────────
-    const floorY = getFloorHeight(this.position.x, this.position.z);
-    const groundLevel = floorY + this._currentEyeHeight;
+    // ── Floor detection (terrain + previously-detected obstacle top) ─────────
+    const terrainFloorY = getFloorHeight(this.position.x, this.position.z);
+    // Use the obstacle floor from the end of the previous frame so that jump
+    // detection works the frame after landing.
+    const combinedFloorY = this._obstacleFloorY > terrainFloorY
+      ? this._obstacleFloorY
+      : terrainFloorY;
+    const groundLevel = combinedFloorY + this._currentEyeHeight;
     this.onFloor = this.position.y <= groundLevel + 0.05;
 
     // ── Gravity & floor clamp ────────────────────────────────────────────────
@@ -374,6 +401,7 @@ export class FpsController {
     if (this.keys.has("Space") && this.onFloor && !this.frozen) {
       this.velocity.y = this.jumpVelocity;
       this.onFloor = false;
+      this._obstacleFloorY = -Infinity; // leaving the surface
     }
 
     // ── Horizontal movement ──────────────────────────────────────────────────
@@ -420,6 +448,10 @@ export class FpsController {
       const feetY = this.position.y - this._currentEyeHeight;
       const headY = this.position.y + 0.2;
       this.resolveObstacles(this.position, feetY, headY, obstacles);
+      // Post-resolve: snap player onto obstacle tops (box standing + ramp climbing).
+      this._updateObstacleFloor(this.position, this._currentEyeHeight, obstacles);
+    } else {
+      this._obstacleFloorY = -Infinity;
     }
 
     // ── Apply to camera (YXZ order: yaw first, then pitch) ──────────────────
@@ -475,71 +507,81 @@ export class FpsController {
     this._currentEyeHeight +=
       (targetEyeHeight - this._currentEyeHeight) * Math.min(1, delta * 10);
 
-    // Drive the model's Y rotation: front (−Z) aligns with camera forward.
-    // yaw = modelRot.y + mountLocalYaw  →  modelRot.y = yaw − mountLocalYaw
-    m.modelRoot.rotation.y = this.yaw - this._mountLocalYaw;
+    if (!m.readonly) {
+      // Drive the model's Y rotation: front (−Z) aligns with camera forward.
+      // yaw = modelRot.y + mountLocalYaw  →  modelRot.y = yaw − mountLocalYaw
+      m.modelRoot.rotation.y = this.yaw - this._mountLocalYaw;
 
-    // ── WASD movement: move the modelRoot so the camera follows the bone ──
-    let inputX = 0,
-      inputZ = 0;
-    if (this._locked && !this.frozen) {
-      if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) inputZ -= 1;
-      if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) inputZ += 1;
-      if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) inputX -= 1;
-      if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) inputX += 1;
-      const inputLen = Math.sqrt(inputX * inputX + inputZ * inputZ);
-      if (inputLen > 1) {
-        inputX /= inputLen;
-        inputZ /= inputLen;
+      // ── WASD movement: move the modelRoot so the camera follows the bone ──
+      let inputX = 0,
+        inputZ = 0;
+      if (this._locked && !this.frozen) {
+        if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) inputZ -= 1;
+        if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) inputZ += 1;
+        if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) inputX -= 1;
+        if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) inputX += 1;
+        const inputLen = Math.sqrt(inputX * inputX + inputZ * inputZ);
+        if (inputLen > 1) {
+          inputX /= inputLen;
+          inputZ /= inputLen;
+        }
       }
-    }
-    const sy = Math.sin(this.yaw);
-    const cy = Math.cos(this.yaw);
-    const effectiveMountSpeed =
-      this.speed * (this._isCrouching ? this.crouchSpeedFactor : 1);
-    // Write back to velocity so _computeAction() can detect WALKING.
-    this.velocity.x = (inputX * cy + inputZ * sy) * effectiveMountSpeed;
-    this.velocity.z = (-inputX * sy + inputZ * cy) * effectiveMountSpeed;
-    m.modelRoot.position.x += this.velocity.x * delta;
-    m.modelRoot.position.z += this.velocity.z * delta;
+      const sy = Math.sin(this.yaw);
+      const cy = Math.cos(this.yaw);
+      const effectiveMountSpeed =
+        this.speed * (this._isCrouching ? this.crouchSpeedFactor : 1);
+      // Write back to velocity so _computeAction() can detect WALKING.
+      this.velocity.x = (inputX * cy + inputZ * sy) * effectiveMountSpeed;
+      this.velocity.z = (-inputX * sy + inputZ * cy) * effectiveMountSpeed;
+      m.modelRoot.position.x += this.velocity.x * delta;
+      m.modelRoot.position.z += this.velocity.z * delta;
 
-    // ── Gravity, floor detection & jump ──────────────────────────────────────
-    const floorY = getFloorHeight(
-      m.modelRoot.position.x,
-      m.modelRoot.position.z,
-    );
-    this.onFloor = m.modelRoot.position.y <= floorY + 0.05;
-    if (this.onFloor) {
-      if (this.velocity.y < 0) this.velocity.y = 0;
-      m.modelRoot.position.y = floorY;
-    } else {
-      this.velocity.y -= this.gravity * delta;
-    }
-    if (this.keys.has("Space") && this.onFloor && !this.frozen) {
-      this.velocity.y = this.jumpVelocity;
-      this.onFloor = false;
-    }
-    m.modelRoot.position.y += this.velocity.y * delta;
-
-    // ── Obstacle collision against the model's capsule (feet = modelRoot.y) ─
-    if (obstacles.length > 0) {
-      const feetY = m.modelRoot.position.y;
-      const headY = m.modelRoot.position.y + this.eyeHeight;
-      this.resolveObstacles(m.modelRoot.position, feetY, headY, obstacles);
-      // Re-clamp to floor after XZ push in case we were nudged below it.
-      const floorAfter = getFloorHeight(
+      // ── Gravity, floor detection & jump ──────────────────────────────────────
+      const terrainFloorY = getFloorHeight(
         m.modelRoot.position.x,
         m.modelRoot.position.z,
       );
-      if (m.modelRoot.position.y < floorAfter) {
-        m.modelRoot.position.y = floorAfter;
+      const combinedFloorYM = this._obstacleFloorY > terrainFloorY
+        ? this._obstacleFloorY
+        : terrainFloorY;
+      this.onFloor = m.modelRoot.position.y <= combinedFloorYM + 0.05;
+      if (this.onFloor) {
         if (this.velocity.y < 0) this.velocity.y = 0;
+        m.modelRoot.position.y = combinedFloorYM;
+      } else {
+        this.velocity.y -= this.gravity * delta;
       }
-    }
+      if (this.keys.has("Space") && this.onFloor && !this.frozen) {
+        this.velocity.y = this.jumpVelocity;
+        this.onFloor = false;
+        this._obstacleFloorY = -Infinity;
+      }
+      m.modelRoot.position.y += this.velocity.y * delta;
 
-    // Recompute the model's world matrix so the mount world position is
-    // up-to-date after we changed rotation and position.
-    m.modelRoot.updateWorldMatrix(true, false);
+      // ── Obstacle collision against the model's capsule (feet = modelRoot.y) ─
+      if (obstacles.length > 0) {
+        const feetY = m.modelRoot.position.y;
+        const headY = m.modelRoot.position.y + this.eyeHeight;
+        this.resolveObstacles(m.modelRoot.position, feetY, headY, obstacles);
+        // Re-clamp to terrain floor after XZ push.
+        const floorAfter = getFloorHeight(
+          m.modelRoot.position.x,
+          m.modelRoot.position.z,
+        );
+        if (m.modelRoot.position.y < floorAfter) {
+          m.modelRoot.position.y = floorAfter;
+          if (this.velocity.y < 0) this.velocity.y = 0;
+        }
+        // Post-resolve: snap onto obstacle tops (feet = modelRoot.y in mounted path).
+        this._updateObstacleFloor(m.modelRoot.position, 0, obstacles);
+      } else {
+        this._obstacleFloorY = -Infinity;
+      }
+
+      // Recompute the model's world matrix so the mount world position is
+      // up-to-date after we changed rotation and position.
+      m.modelRoot.updateWorldMatrix(true, false);
+    }
 
     // Place the camera at the mount's world position, offset downward while
     // crouching so the camera mirrors the free-FPS eye-height behaviour.
@@ -583,8 +625,73 @@ export class FpsController {
   private static readonly _tmpAB = new THREE.Vector3();
 
   /**
+   * Sample the highest obstacle surface beneath the player, update
+   * `_obstacleFloorY`, and snap `pos.y` up if feet penetrated below it.
+   *
+   * @param pos        Position vector to potentially snap (eye pos or model feet pos).
+   * @param eyeOffset  Vertical distance from `pos.y` to feet (0 when pos IS feet).
+   * @param obstacles  Active world shapes.
+   */
+  private _updateObstacleFloor(
+    pos: THREE.Vector3,
+    eyeOffset: number,
+    obstacles: readonly WorldShape[],
+  ): void {
+    const feetY = pos.y - eyeOffset;
+    const surfY = this._getObstacleFloorAt(pos.x, pos.z, obstacles);
+
+    if (surfY === -Infinity) {
+      this._obstacleFloorY = -Infinity;
+      return;
+    }
+
+    // Snap if feet are within 0.35 m of (or below) the surface.
+    if (feetY <= surfY + 0.35) {
+      if (feetY < surfY) {
+        pos.y = surfY + eyeOffset;
+        if (this.velocity.y < 0) this.velocity.y = 0;
+        this.onFloor = true;
+      }
+      this._obstacleFloorY = surfY;
+    } else {
+      this._obstacleFloorY = -Infinity;
+    }
+  }
+
+  /**
+   * Return the highest obstacle surface Y at the given world XZ, or −Infinity
+   * if no obstacle's footprint covers that point.
+   *
+   * Checks OBB tops and ramp surfaces; capsules have no flat top.
+   */
+  private _getObstacleFloorAt(
+    worldX: number,
+    worldZ: number,
+    obstacles: readonly WorldShape[],
+  ): number {
+    let best = -Infinity;
+    for (const obs of obstacles) {
+      if (obs.kind === "obb") {
+        const obb = obs as WorldOBB;
+        if (obb.containsXZ(worldX, worldZ)) {
+          const top = obb.topWorldY();
+          if (top > best) best = top;
+        }
+      } else if (obs.kind === "ramp") {
+        const ramp = obs as WorldRamp;
+        const surf = ramp.surfaceWorldYAt(worldX, worldZ);
+        if (surf > best) best = surf;
+      }
+    }
+    return best;
+  }
+
+  /**
    * Resolve a position vector against each obstacle shape (OBB or capsule).
    * Mutates `pos` directly (and `this.velocity` for bounce-cancelling).
+   *
+   * Ramp shapes are intentionally skipped here — they act as walkable surfaces
+   * via `_updateObstacleFloor`, not as lateral push-out obstacles.
    *
    * @param pos    The reference position to push out (eye pos for free-FPS,
    *               model feet pos when mounted).
@@ -607,6 +714,7 @@ export class FpsController {
     const pushDir = FpsController._tmpPushDir;
 
     for (const obs of obstacles) {
+      if (obs.kind === "ramp") continue; // ramps are floor surfaces, not lateral obstacles
       if (obs.kind === "capsule") {
         this.resolveCapsule(pos, obs, r, feetY, headY);
         continue;

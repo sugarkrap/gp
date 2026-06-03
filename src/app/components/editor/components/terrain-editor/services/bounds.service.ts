@@ -66,7 +66,19 @@ export class BoundsService {
         return;
       }
       const data = (await r.json()) as CollisionFile;
-      this.shapes.set(Array.isArray(data.boxes) ? data.boxes : []);
+      const raw = Array.isArray(data.boxes) ? data.boxes : [];
+      // Migration: assign names to any shape that doesn't have one yet.
+      let boxN = 0, capsuleN = 0, rampN = 0;
+      let migrated = false;
+      const named = raw.map((s) => {
+        if (s.name) return s;
+        migrated = true;
+        if (s.type === "capsule") return { ...s, name: `Capsule ${++capsuleN}` };
+        if (s.type === "triangle") return { ...s, name: `Ramp ${++rampN}` };
+        return { ...s, name: `Box ${++boxN}` };
+      });
+      this.shapes.set(named);
+      if (migrated) this.scheduleSave();
       // Seed for Add: prefer the explicit auto bounding box, else derive from
       // the AABB min/max. Falls through to a unit box later if neither exists.
       if (data.boundingBox) {
@@ -113,9 +125,11 @@ export class BoundsService {
    */
   addBox(): BoundingBoxData {
     const seed = this.autoAabb();
+    const n = this.shapes().filter((s) => s.type === "box" || !s.type).length + 1;
     const box: BoundingBoxData = {
       type: "box",
       id: crypto.randomUUID(),
+      name: `Box ${n}`,
       center: seed ? [...seed.center] : [0, 0.5, 0],
       halfExtents: seed ? [...seed.halfExtents] : [0.5, 0.5, 0.5],
       quaternion: [0, 0, 0, 1],
@@ -135,9 +149,11 @@ export class BoundsService {
     const height = seed
       ? Math.max(0.01, seed.halfExtents[1] * 2 - radius * 2)
       : 1.0;
+    const n = this.shapes().filter((s) => s.type === "capsule").length + 1;
     const capsule: BoundingCapsuleData = {
       type: "capsule",
       id: crypto.randomUUID(),
+      name: `Capsule ${n}`,
       center: seed ? [...seed.center] : [0, 0.5, 0],
       radius,
       height,
@@ -152,9 +168,11 @@ export class BoundsService {
   /** Add a new triangle/ramp (wedge) shape for stairs/slopes. */
   addTriangle(): BoundingTriangleData {
     const seed = this.autoAabb();
+    const n = this.shapes().filter((s) => s.type === "triangle").length + 1;
     const tri: BoundingTriangleData = {
       type: "triangle",
       id: crypto.randomUUID(),
+      name: `Ramp ${n}`,
       center: seed ? [...seed.center] : [0, 0.5, 0],
       halfExtents: seed ? [...seed.halfExtents] : [0.5, 0.5, 0.5],
       quaternion: [0, 0, 0, 1],
@@ -163,6 +181,16 @@ export class BoundsService {
     this.selectedId.set(tri.id);
     this.scheduleSave();
     return tri;
+  }
+
+  /** Rename a shape by id. */
+  rename(id: string, name: string): void {
+    this.updateShape(id, { name } as Partial<Omit<BoundingShape, "id">>);
+  }
+
+  /** Toggle the default enabled state of a shape. */
+  setEnabled(id: string, enabled: boolean): void {
+    this.updateShape(id, { enabled } as Partial<Omit<BoundingShape, "id">>);
   }
 
   deleteSelected(): void {

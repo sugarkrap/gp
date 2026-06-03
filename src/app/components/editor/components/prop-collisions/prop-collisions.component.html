@@ -1,0 +1,70 @@
+<div class="collisions-root">
+
+  <div class="collisions-toolbar">
+    <span class="title">Collisions</span>
+    <div class="spacer"></div>
+    <button class="ctrl-btn" title="Add bounding box" (click)="svc.addBox()">+ Box</button>
+    <button class="ctrl-btn" title="Add capsule" (click)="svc.addCapsule()">+ Pill</button>
+    <button class="ctrl-btn" title="Add ramp/prism" (click)="svc.addTriangle()">+ Ramp</button>
+    <button
+      class="ctrl-btn danger"
+      title="Delete selected shape"
+      [disabled]="!svc.selectedId()"
+      (click)="svc.deleteSelected()"
+    >🗑</button>
+    @if (svc.saveStatus(); as status) {
+      <span class="save-status">{{ status }}</span>
+    }
+  </div>
+
+  @if (svc.shapes().length === 0) {
+    <div class="collisions-empty">
+      No collisions yet — click <strong>+ Box</strong> to create one.
+    </div>
+  } @else {
+    <div class="collisions-list">
+      @for (shape of svc.shapes(); track shape.id) {
+        <div
+          class="collision-row"
+          [class.selected]="svc.selectedId() === shape.id"
+          (click)="selectShape(shape.id)"
+          (contextmenu)="openContextMenu($event, shape.id)"
+          (dblclick)="startRename(shape.id, shape.name ?? '', $event)"
+        >
+          <span class="shape-icon">{{ iconFor(shape) }}</span>
+          @if (editingId() === shape.id) {
+            <input
+              #nameInput
+              class="shape-name-input"
+              [(ngModel)]="editingText"
+              (blur)="commitRename()"
+              (keydown)="onRenameKeyDown($event)"
+              (click)="$event.stopPropagation()"
+            />
+          } @else {
+            <span class="shape-name">{{ shape.name || '(unnamed)' }}</span>
+          }
+          <div class="spacer"></div>
+          <label class="enabled-toggle" title="Enabled by default" (click)="$event.stopPropagation()">
+            <input
+              type="checkbox"
+              [checked]="shape.enabled !== false"
+              (change)="toggleEnabled(shape.id, $event)"
+            />
+          </label>
+        </div>
+      }
+    </div>
+  }
+
+</div>
+
+@if (contextMenuVisible()) {
+  <app-context-menu
+    [x]="contextMenuX()"
+    [y]="contextMenuY()"
+    [items]="contextMenuItems"
+    (select)="onContextMenuSelect($event)"
+    (close)="contextMenuVisible.set(false)"
+  />
+}

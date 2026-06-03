@@ -134,6 +134,8 @@ export type PlayerProps = {
 export interface CameraTweenOptions {
   position?: boolean;
   rotation?: boolean;
+  /** Tween duration in milliseconds. Defaults to 500ms when omitted. */
+  duration?: number;
 }
 
 export interface PlayerAPI {
@@ -193,6 +195,56 @@ export interface LoadModelOptions {
   rotation?: { x: number; y: number; z: number };
 }
 
+/** Local-space offset for a procedural camera attachment. */
+export interface ProceduralCameraOptions {
+  /** Local position offset [x, y, z] in metres. Defaults to [0, 0, 0]. */
+  position?: [number, number, number];
+  /** Local Euler rotation [x, y, z] in degrees. Defaults to [0, 0, 0]. */
+  rotation?: [number, number, number];
+}
+
+/**
+ * Procedural camera API — create named cameras at runtime and attach them
+ * to models or bones. Use `game.set('camera', name)` to activate.
+ */
+export interface CameraAPI {
+  /**
+   * Declare a named camera. Safe to call in `preload()` — no-op there;
+   * the camera is fully wired when `attachModel` or `attachBone` is called.
+   */
+  create(name: string): void;
+  /**
+   * Attach a camera to a model's root. The camera follows the model;
+   * WASD and gravity drive the model each frame.
+   *
+   * @example
+   * game.camera.attachModel('cam', 'Rose FBX', { position: [0, 1.6, 0] });
+   */
+  attachModel(
+    name: string,
+    modelName: string,
+    options?: ProceduralCameraOptions,
+  ): void;
+  /**
+   * Attach a camera to a specific bone (read-only: the bone is driven by
+   * animation, not by the player controller). Player can still mouse-look.
+   *
+   * @example
+   * game.camera.attachBone('cam', 'Rose FBX/J_Bip_C_Head', { position: [0, 0.1, 0] });
+   */
+  attachBone(
+    name: string,
+    bonePath: string,
+    options?: ProceduralCameraOptions,
+  ): void;
+  /**
+   * Remove a procedural camera. If it is currently active, the player is
+   * dismounted first. The config holds no GPU resources so no disposal is
+   * needed beyond removing the reference.
+   */
+  destroy(name: string): void;
+}
+
 /**
  * Passed to `GameScript.preload()` — a declarative surface for registering
  * resources needed before `onLoad()` is called. Calls here are recorded, not
@@ -216,6 +268,8 @@ export interface PreloadAPI {
     modelName: M,
     clipName: _AnimationClipsFor<M> | _AnimationClipsFor<M>[],
   ): void;
+  /** Declare a named procedural camera. No-op in preload — wire it with attachModel/attachBone in onLoad. */
+  camera: Pick<CameraAPI, 'create'>;
 }
 
 /** API surface passed to each game script's update() callback. */
@@ -240,7 +294,12 @@ export interface GameScriptAPI {
   set(key: "fps.controller.model", value: _ModelName | null): void;
   set(
     key: "camera",
-    value: _CameraPath | null,
+    value: _CameraPath | string | null,
+    options?: { tween?: CameraTweenOptions | boolean } | boolean,
+  ): void;
+  set(
+    key: "camera.fov",
+    value: number,
     options?: { tween?: CameraTweenOptions | boolean } | boolean,
   ): void;
   set(key: "fps.controller.crouch.cooldown", value: number): void;
@@ -258,6 +317,8 @@ export interface GameScriptAPI {
   enableCrouchCamera(): void;
   /** Control the player avatar and camera mount. */
   player: PlayerAPI;
+  /** Create and attach procedural cameras at runtime. */
+  camera: CameraAPI;
   /**
    * Async delay. Use with `await` inside an `async` script method.
    *
@@ -329,6 +390,16 @@ export interface GameScriptAPI {
     options: TweenOptions,
     onUpdate: (value: number) => void,
   ): Promise<void>;
+  /**
+   * Enable or disable a named collision shape on a scene object at runtime.
+   * Overrides the default enabled state stored in the collision file.
+   * `modelName` is the scene object's display name; `shapeName` is the name
+   * given to the shape in the bounds editor.
+   *
+   * @example
+   * game.setCollisionEnabled('Gate', 'BarrierWall', false); // open the gate
+   */
+  setCollisionEnabled(modelName: string, shapeName: string, enabled: boolean): void;
 }
 
 /** Interface every game script must implement. */

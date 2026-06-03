@@ -1,7 +1,7 @@
 {
   "id": "d6ec5af7-0e2c-4e32-88bb-bbd0aa51e52a",
   "name": "Sneaky idle external",
-  "objectId": "obj-model-props-Rose FBX",
+  "objectId": "obj-model-props-rose-fbx",
   "duration": 2.1,
   "createdAt": "2026-06-01T15:55:46.969Z",
   "tracks": [
@@ -789,8 +789,8 @@
           ],
           "quaternion": [
             -0.7071067690849304,
-            -3.1610131401293984e-8,
-            -3.16101456121487e-8,
+            -3.1610131401293984e-08,
+            -3.16101456121487e-08,
             0.7071067690849304
           ],
           "scale": [

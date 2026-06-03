@@ -263,6 +263,9 @@ exported.append(out_path)
 print(f"✓ Exported group: {out_path}")
 ` : `
 # Per-mesh export: one glTF per mesh object.
+# Each mesh is moved to the world origin before export so the resulting glTF
+# has no root transform offset. Without this the pack-relative position bakes
+# into the glTF node and the editor gizmo appears far from the visible mesh.
 all_objects = [o for o in bpy.data.objects if o.type == 'MESH']
 for obj in all_objects:
     safe_name = obj.name.replace('/', '_').replace('\\\\', '_')
@@ -270,10 +273,16 @@ for obj in all_objects:
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
+    saved_loc = obj.location.copy()
+    saved_rot = obj.rotation_euler.copy()
+    obj.location = (0, 0, 0)
+    obj.rotation_euler = (0, 0, 0)
     bpy.ops.export_scene.gltf(
         filepath=out_path, check_existing=False,
         use_selection=True,
         export_format='GLTF_SEPARATE', export_image_format='AUTO', export_yup=True)
+    obj.location = saved_loc
+    obj.rotation_euler = saved_rot
     exported.append(out_path)
     print(f"✓ Exported: {out_path}")
 `}

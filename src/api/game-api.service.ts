@@ -7,6 +7,8 @@ import type {
   SceneObject,
   UI,
   PlayerAPI,
+  CameraAPI,
+  ProceduralCameraOptions,
   PlayerProps,
   CameraTweenOptions,
   LoadModelOptions,
@@ -16,6 +18,7 @@ import type {
   SettingsTree,
   SettingValue,
 } from "./game-api.types";
+import type { MountConfig } from "../app/three/controller/fps-controller";
 
 /**
  * Public game API — available to Angular components, game scripts,
@@ -44,6 +47,71 @@ export class GameApiService {
       }
     },
   } as PlayerAPI;
+
+  private readonly _proceduralCameras = new Map<string, MountConfig>();
+
+  readonly camera: CameraAPI = {
+    create: (_name: string): void => {
+      // No-op in preload and at runtime; cameras are wired by attachModel/attachBone.
+    },
+
+    attachModel: (
+      name: string,
+      modelName: string,
+      options?: ProceduralCameraOptions,
+    ): void => {
+      const group = this.three.findBone(modelName, modelName) ??
+        (() => {
+          const entries = this.three.getSpawnEntries();
+          return entries.find((e) => e.name === modelName)?.group ?? null;
+        })();
+      if (!group) {
+        throw new Error(
+          `[camera.attachModel] Model '${modelName}' not found in the scene.`,
+        );
+      }
+      this._proceduralCameras.set(name, this._buildMountConfig(group, options, false));
+    },
+
+    attachBone: (
+      name: string,
+      bonePath: string,
+      options?: ProceduralCameraOptions,
+    ): void => {
+      const slash = bonePath.indexOf("/");
+      if (slash < 0) {
+        throw new Error(
+          `[camera.attachBone] bonePath must be 'ModelName/BoneName', got: '${bonePath}'`,
+        );
+      }
+      const modelName = bonePath.slice(0, slash);
+      const boneName = bonePath.slice(slash + 1);
+      const bone = this.three.findBone(modelName, boneName);
+      if (!bone) {
+        const entries = this.three.getSpawnEntries();
+        const modelExists = entries.some((e) => e.name === modelName);
+        if (!modelExists) {
+          throw new Error(
+            `[camera.attachBone] Model '${modelName}' not found in the scene.`,
+          );
+        }
+        throw new Error(
+          `[camera.attachBone] Bone '${boneName}' not found in '${modelName}'.`,
+        );
+      }
+      this._proceduralCameras.set(name, this._buildMountConfig(bone, options, true));
+    },
+
+    destroy: (name: string): void => {
+      const config = this._proceduralCameras.get(name);
+      if (!config) return;
+      // Dismount only if this specific config is currently active.
+      if (this.three.isActiveMountConfig(config)) {
+        this.three.dismountCamera();
+      }
+      this._proceduralCameras.delete(name);
+    },
+  };
 
   /** Look up a spawned object or entity by its unique ID (case-sensitive). */
   getObjectByID(id: string): SceneObject | null {
@@ -194,8 +262,8 @@ export class GameApiService {
     rawOptions?: { tween?: CameraTweenOptions | boolean } | boolean,
   ): void {
     if (typeof keyOrSettings === "string") {
-      const { tweenPos, tweenRot } = this._resolveTween(rawOptions);
-      this._applySetting(keyOrSettings, (value ?? null) as SettingValue, tweenPos, tweenRot);
+      const { tweenPos, tweenRot, duration } = this._resolveTween(rawOptions);
+      this._applySetting(keyOrSettings, (value ?? null) as SettingValue, tweenPos, tweenRot, duration);
       return;
     }
     for (const [key, val] of flattenSettings(keyOrSettings)) {
@@ -209,6 +277,22 @@ export class GameApiService {
 
   enableCrouchCamera(): void {
     this.three.enableCrouchCamera();
+  }
+
+  /**
+   * Enable or disable a named collision shape on a scene object at runtime.
+   * Overrides the default `enabled` value stored in the collision file.
+   *
+   * @example
+   * game.setCollisionEnabled('DoorModel', 'DoorFrame', false); // walk through
+   * game.setCollisionEnabled('DoorModel', 'DoorFrame', true);  // restore
+   */
+  setCollisionEnabled(modelName: string, shapeName: string, enabled: boolean): void {
+    if (!this.three.setCollisionEnabled(modelName, shapeName, enabled)) {
+      console.warn(
+        `[setCollisionEnabled] No shape '${shapeName}' found on model '${modelName}'.`,
+      );
+    }
   }
 
   /** Async delay — use with `await` in an async script method. */
@@ -282,6 +366,11 @@ export class GameApiService {
         onUpdate: (v: number) => void,
       ) => this.tween(from, to, options, onUpdate),
       debugCollision: () => this.three.debugCollision(),
+      setCollisionEnabled: (
+        modelName: string,
+        shapeName: string,
+        enabled: boolean,
+      ) => this.setCollisionEnabled(modelName, shapeName, enabled),
     };
   }
 
@@ -293,6 +382,7 @@ export class GameApiService {
     value: SettingValue,
     tweenPos = false,
     tweenRot = false,
+    duration = 500,
   ): void {
     switch (key) {
       case "fps.controller.model":
@@ -315,6 +405,14 @@ export class GameApiService {
       case "fps.controller.crouch.speedMultiplier":
         this.three.setCrouchSpeedFactor(this._asNonNegNumber(key, value));
         break;
+      case "camera.fov": {
+        const fov = this._asNonNegNumber(key, value);
+        if (fov < 1 || fov > 179) {
+          throw new Error(`[set] 'camera.fov' must be between 1 and 179, got: ${fov}`);
+        }
+        this.three.setFov(fov, (tweenPos || tweenRot) ? duration : 0);
+        break;
+      }
       case "model": {
         if (!value || typeof value !== "object" || Array.isArray(value)) {
           throw new Error(`[set] 'model' expects an object keyed by node path.`);
@@ -324,7 +422,7 @@ export class GameApiService {
       }
       default:
         throw new Error(
-          `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'fps.controller.speed', 'fps.controller.crouch.cooldown', 'fps.controller.crouch.speedMultiplier', 'camera', 'model'.`,
+          `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'fps.controller.speed', 'fps.controller.crouch.cooldown', 'fps.controller.crouch.speedMultiplier', 'camera', 'camera.fov', 'model'.`,
         );
     }
   }
@@ -386,12 +484,20 @@ export class GameApiService {
       this.three.dismountCamera();
       return;
     }
+
+    // Procedural camera (no slash, registered via game.camera.attachModel/attachBone).
+    const procConfig = this._proceduralCameras.get(value);
+    if (procConfig) {
+      this.three.mountCameraFromConfig(procConfig, tweenPos, tweenRot);
+      return;
+    }
+
     const slash = value.indexOf("/");
     if (slash < 0) {
       // No slash → standalone scene camera (placed via Spawn→Camera tool)
       if (!this.three.teleportToSceneCamera(value, tweenPos, tweenRot)) {
         throw new Error(
-          `[set] Scene camera '${value}' not found. Place a Camera object with this name in the editor (Spawn → Camera).`,
+          `[set] Camera '${value}' not found as a procedural camera or scene camera.`,
         );
       }
       return;
@@ -411,19 +517,45 @@ export class GameApiService {
     }
   }
 
-  /** Normalise the optional tween argument into position/rotation booleans. */
+  private _buildMountConfig(
+    root: THREE.Object3D,
+    options: ProceduralCameraOptions | undefined,
+    readonly: boolean,
+  ): MountConfig {
+    const pos = options?.position ?? [0, 0, 0];
+    const rot = options?.rotation ?? [0, 0, 0];
+    const euler = new THREE.Euler(
+      THREE.MathUtils.degToRad(rot[0]),
+      THREE.MathUtils.degToRad(rot[1]),
+      THREE.MathUtils.degToRad(rot[2]),
+      "XYZ",
+    );
+    const q = new THREE.Quaternion().setFromEuler(euler);
+    return {
+      localPosition: pos,
+      localQuaternion: [q.x, q.y, q.z, q.w],
+      modelRoot: root,
+      readonly,
+    };
+  }
+
+  /** Normalise the optional tween argument into position/rotation booleans and an optional duration. */
   private _resolveTween(
     rawOptions?: { tween?: CameraTweenOptions | boolean } | boolean,
-  ): { tweenPos: boolean; tweenRot: boolean } {
-    if (rawOptions === true) return { tweenPos: true, tweenRot: true };
+  ): { tweenPos: boolean; tweenRot: boolean; duration: number } {
+    if (rawOptions === true) return { tweenPos: true, tweenRot: true, duration: 500 };
     if (rawOptions && typeof rawOptions === "object") {
       const t = rawOptions.tween;
-      if (t === true) return { tweenPos: true, tweenRot: true };
+      if (t === true) return { tweenPos: true, tweenRot: true, duration: 500 };
       if (t && typeof t === "object") {
-        return { tweenPos: t.position ?? false, tweenRot: t.rotation ?? false };
+        return {
+          tweenPos: t.position ?? false,
+          tweenRot: t.rotation ?? false,
+          duration: t.duration ?? 500,
+        };
       }
     }
-    return { tweenPos: false, tweenRot: false };
+    return { tweenPos: false, tweenRot: false, duration: 500 };
   }
 
   private _asStringOrNull(key: string, value: SettingValue): string | null {
