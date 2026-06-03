@@ -351,6 +351,7 @@ export class GameApiService {
         options?: { tween?: CameraTweenOptions | boolean } | boolean,
       ) => this.set(keyOrSettings, value, options),
       player: this.player,
+      camera: this.camera,
       wait: (ms: number) => this.wait(ms),
       loadModel: (name: string, options?: LoadModelOptions) =>
         this.loadModel(name, options),

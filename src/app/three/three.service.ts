@@ -186,6 +186,7 @@ export class ThreeService {
               }
             }
           },
+          camera: { create: (_name: string) => {} },
         };
         for (const s of this.scripts) s.preload?.(preloadAPI);
 
