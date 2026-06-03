@@ -99,7 +99,17 @@ export class GameApiService {
           `[camera.attachBone] Bone '${boneName}' not found in '${modelName}'.`,
         );
       }
-      this._proceduralCameras.set(name, this._buildMountConfig(bone, options, true));
+      const modelRoot = this.three.findBone(modelName, modelName) ??
+        (() => {
+          const entries = this.three.getSpawnEntries();
+          return entries.find((e) => e.name === modelName)?.group ?? null;
+        })();
+      if (!modelRoot) {
+        throw new Error(
+          `[camera.attachBone] Model root '${modelName}' not found in the scene.`,
+        );
+      }
+      this._proceduralCameras.set(name, this._buildMountConfig(modelRoot, options, true, bone));
     },
 
     destroy: (name: string): void => {
@@ -522,6 +532,7 @@ export class GameApiService {
     root: THREE.Object3D,
     options: ProceduralCameraOptions | undefined,
     readonly: boolean,
+    mountNode?: THREE.Object3D,
   ): MountConfig {
     const pos = options?.position ?? [0, 0, 0];
     const rot = options?.rotation ?? [0, 0, 0];
@@ -536,6 +547,7 @@ export class GameApiService {
       localPosition: pos,
       localQuaternion: [q.x, q.y, q.z, q.w],
       modelRoot: root,
+      mountNode,
       readonly,
     };
   }
