@@ -81,7 +81,7 @@ export class EditorComponent implements HasUnsavedChanges {
       const hadInstances = (this.terrain?.objectsSvc.countPlacedByDef(id) ?? 0) > 0;
       this.terrain?.objectsSvc.removePlacedByDef(id);
       this.registry.removeObject(id);
-      if (hadInstances) this.terrain?.tilesSvc.pushSnapshot();
+      if (hadInstances) this.terrain?.historySvc.pushSnapshot();
     }
     this.deletePendingId.set(null);
   }
@@ -257,7 +257,7 @@ export class EditorComponent implements HasUnsavedChanges {
 
   onTextureSelect(texId: string): void {
     this.selectedTextureId.set(texId);
-    this.terrain?.tilesSvc.preloadTextureImages(texId);
+    this.terrain?.paintSvc.preloadTextureImages(texId);
   }
 
   onToolChange(tool: EditorTool): void {

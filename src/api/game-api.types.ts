@@ -199,8 +199,13 @@ export interface LoadModelOptions {
 export interface ProceduralCameraOptions {
   /** Local position offset [x, y, z] in metres. Defaults to [0, 0, 0]. */
   position?: [number, number, number];
-  /** Local Euler rotation [x, y, z] in degrees. Defaults to [0, 0, 0]. */
+  /** Local Euler rotation [x, y, z] in degrees. Defaults to [0, 0, 0]. Ignored when `quaternion` is provided. */
   rotation?: [number, number, number];
+  /**
+   * Local orientation quaternion [x, y, z, w]. When provided, takes precedence over `rotation`.
+   * Use this to pass a quaternion directly from a `.collision.json` camera entry.
+   */
+  quaternion?: [number, number, number, number];
 }
 
 /**

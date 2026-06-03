@@ -535,17 +535,23 @@ export class GameApiService {
     mountNode?: THREE.Object3D,
   ): MountConfig {
     const pos = options?.position ?? [0, 0, 0];
-    const rot = options?.rotation ?? [0, 0, 0];
-    const euler = new THREE.Euler(
-      THREE.MathUtils.degToRad(rot[0]),
-      THREE.MathUtils.degToRad(rot[1]),
-      THREE.MathUtils.degToRad(rot[2]),
-      "XYZ",
-    );
-    const q = new THREE.Quaternion().setFromEuler(euler);
+    let localQ: [number, number, number, number];
+    if (options?.quaternion) {
+      localQ = options.quaternion;
+    } else {
+      const rot = options?.rotation ?? [0, 0, 0];
+      const euler = new THREE.Euler(
+        THREE.MathUtils.degToRad(rot[0]),
+        THREE.MathUtils.degToRad(rot[1]),
+        THREE.MathUtils.degToRad(rot[2]),
+        "XYZ",
+      );
+      const q = new THREE.Quaternion().setFromEuler(euler);
+      localQ = [q.x, q.y, q.z, q.w];
+    }
     return {
       localPosition: pos,
-      localQuaternion: [q.x, q.y, q.z, q.w],
+      localQuaternion: localQ,
       modelRoot: root,
       mountNode,
       readonly,

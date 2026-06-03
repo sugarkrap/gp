@@ -276,9 +276,13 @@ export class FpsController {
     const newMountLocalYaw = 2 * Math.atan2(qy, qw);
 
     if (config.readonly) {
-      // Bone/cinematic camera: keep the player's current look direction; the
-      // camera will simply move to the bone's world position each frame.
-      // Still honour the localQuaternion offset so the rotation option works.
+      // Bone camera: drive _mountLocalYaw from the quaternion so the model
+      // stays aligned. On first mount snap yaw/pitch like a regular mount;
+      // on camera switches keep the player's current look direction.
+      if (!preserveLook) {
+        this.yaw = config.modelRoot.rotation.y + newMountLocalYaw;
+        this.pitch = 0;
+      }
       this._mountLocalYaw = newMountLocalYaw;
     } else if (preserveLook) {
       // Compute the canonical forward of the previous and next mount and
@@ -612,14 +616,7 @@ export class FpsController {
     }
     this.position.copy(mountWorld);
     this.camera.position.copy(mountWorld);
-    const [lqx, lqy, lqz, lqw] = m.localQuaternion;
-    if (lqx === 0 && lqy === 0 && lqz === 0 && lqw === 1) {
-      this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
-    } else {
-      FpsController._tmpBaseQ.setFromEuler(FpsController._tmpEuler.set(this.pitch, this.yaw, 0, "YXZ"));
-      FpsController._tmpLocalQ.set(lqx, lqy, lqz, lqw);
-      this.camera.quaternion.copy(FpsController._tmpBaseQ.multiply(FpsController._tmpLocalQ));
-    }
+    this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
 
     // ── MOUSE_MOVE event ──────────────────────────────────────────────────────
     if (this.mouseDelta.x !== 0 || this.mouseDelta.y !== 0) {
@@ -635,9 +632,6 @@ export class FpsController {
     this._checkActionChange();
   }
 
-  private static readonly _tmpBaseQ = new THREE.Quaternion();
-  private static readonly _tmpLocalQ = new THREE.Quaternion();
-  private static readonly _tmpEuler = new THREE.Euler();
   private static readonly _tmpLocal = new THREE.Vector3();
   private static readonly _tmpMountPos = new THREE.Vector3();
   private static readonly _tmpUp = new THREE.Vector3();

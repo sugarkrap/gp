@@ -21,7 +21,11 @@ import { EditorTool } from "../../editor.types";
 import type { BrushMode, BrushShape, GizmoMode } from "./terrain.types";
 import type { GameObject } from "../../../../common/models/game-object.model";
 import { TerrainSceneService } from "./services/terrain-scene.service";
-import { TerrainTilesService } from "./services/terrain-tiles.service";
+import { TerrainGridService } from "./services/terrain-grid.service";
+import { TerrainHistoryService } from "./services/terrain-history.service";
+import { TerrainSculptService } from "./services/terrain-sculpt.service";
+import { TerrainPaintService } from "./services/terrain-paint.service";
+import { TerrainDecalService } from "./services/terrain-decal.service";
 import { TerrainObjectsService } from "./services/terrain-objects.service";
 import { TerrainSpawnersService } from "./services/terrain-spawners.service";
 import { TerrainSaveService } from "./services/terrain-save.service";
@@ -65,7 +69,11 @@ import { AssetRegistryService } from "../../../../common/services/asset-registry
   styleUrl: "./terrain-editor.component.css",
   providers: [
     TerrainSceneService,
-    TerrainTilesService,
+    TerrainGridService,
+    TerrainHistoryService,
+    TerrainDecalService,
+    TerrainSculptService,
+    TerrainPaintService,
     TerrainObjectsService,
     TerrainSpawnersService,
     TerrainSaveService,
@@ -76,7 +84,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   @ViewChild("canvas") canvasRef!: ElementRef<HTMLCanvasElement>;
 
   readonly sceneSvc = inject(TerrainSceneService);
-  readonly tilesSvc = inject(TerrainTilesService);
+  readonly gridSvc = inject(TerrainGridService);
+  readonly historySvc = inject(TerrainHistoryService);
+  readonly sculpt = inject(TerrainSculptService);
+  readonly paintSvc = inject(TerrainPaintService);
+  readonly decalSvc = inject(TerrainDecalService);
   readonly objectsSvc = inject(TerrainObjectsService);
   readonly spawnersSvc = inject(TerrainSpawnersService);
   readonly saveSvc = inject(TerrainSaveService);
@@ -134,7 +146,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private _decalPaintInterval: ReturnType<typeof setInterval> | null = null;
   private _lastMousePos = { x: 0, y: 0 };
   readonly availableLods = computed(() => {
-    const seg = this.tilesSvc.currentSegments;
+    const seg = this.gridSvc.currentSegments;
     return [16, 32, 64, 128, 256].filter((n) => n <= seg && seg % n === 0);
   });
 
@@ -154,20 +166,20 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   );
   readonly gizmoMode = this.objectsSvc.gizmoMode;
   readonly gizmoDragging = this.objectsSvc.gizmoDragging;
-  readonly brushSize = this.tilesSvc.brushSize;
-  readonly brushStrength = this.tilesSvc.brushStrength;
-  readonly brushMode = this.tilesSvc.brushMode;
-  readonly brushShape = this.tilesSvc.brushShape;
-  readonly wireframe = this.tilesSvc.wireframe;
-  readonly gridVisible = this.tilesSvc.gridVisible;
-  readonly canUndo = this.tilesSvc.canUndo;
-  readonly canRedo = this.tilesSvc.canRedo;
-  readonly gridMinCol = this.tilesSvc.gridMinCol;
-  readonly gridMaxCol = this.tilesSvc.gridMaxCol;
-  readonly gridMinRow = this.tilesSvc.gridMinRow;
-  readonly gridMaxRow = this.tilesSvc.gridMaxRow;
-  readonly gridCols = this.tilesSvc.gridCols;
-  readonly gridRows = this.tilesSvc.gridRows;
+  readonly brushSize = this.sculpt.brushSize;
+  readonly brushStrength = this.sculpt.brushStrength;
+  readonly brushMode = this.sculpt.brushMode;
+  readonly brushShape = this.sculpt.brushShape;
+  readonly wireframe = this.gridSvc.wireframe;
+  readonly gridVisible = this.gridSvc.gridVisible;
+  readonly canUndo = this.historySvc.canUndo;
+  readonly canRedo = this.historySvc.canRedo;
+  readonly gridMinCol = this.gridSvc.gridMinCol;
+  readonly gridMaxCol = this.gridSvc.gridMaxCol;
+  readonly gridMinRow = this.gridSvc.gridMinRow;
+  readonly gridMaxRow = this.gridSvc.gridMaxRow;
+  readonly gridCols = this.gridSvc.gridCols;
+  readonly gridRows = this.gridSvc.gridRows;
 
   readonly navMode = signal(false);
 
@@ -854,14 +866,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     setTimeout(() => {
       void this.sceneSvc.init(this.canvasRef.nativeElement).then(() => {
-        this.tilesSvc.buildTileGrid(0, 0, 0, 0);
+        this.gridSvc.buildTileGrid(0, 0, 0, 0);
 
         // Wire history extras so snapshots include object/spawner state.
-        this.tilesSvc.snapshotExtras = () => ({
+        this.historySvc.snapshotExtras = () => ({
           objects: this.objectsSvc.captureSnapshot(),
           spawners: this.spawnersSvc.captureSnapshot(),
         });
-        this.tilesSvc.applyExtras = (objects, spawners) => {
+        this.historySvc.applyExtras = (objects, spawners) => {
           this.objectsSvc.applyHistorySnapshot(objects);
           this.spawnersSvc.applyHistorySnapshot(spawners);
           // Re-attach gizmo to selection if it still exists after restore.
@@ -885,7 +897,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
           }
         };
 
-        this.tilesSvc.pushSnapshot();
+        this.historySvc.pushSnapshot();
 
         // Wire the objects service: re-enable nav-mode after gizmo drag ends
         this.sceneSvc.transformControls.addEventListener(
@@ -900,7 +912,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
               this.objectsSvc.refreshPlacedList();
               this.spawnersSvc.refreshSpawnerList();
               this.sceneSvc.hasChanges.set(true);
-              this.tilesSvc.pushSnapshot(); // gizmo move/rotate/scale
+              this.historySvc.pushSnapshot(); // gizmo move/rotate/scale
             }
           },
         );
@@ -938,15 +950,15 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   toggleGrid(): void {
-    this.tilesSvc.toggleGrid();
+    this.gridSvc.toggleGrid();
   }
 
   toggleWireframe(): void {
-    this.tilesSvc.toggleWireframe();
+    this.gridSvc.toggleWireframe();
   }
 
   setBrushMode(mode: BrushMode): void {
-    this.tilesSvc.brushMode.set(mode);
+    this.sculpt.brushMode.set(mode);
     if (this.navMode()) {
       this.navMode.set(false);
       this.sceneSvc.controls.enabled = false;
@@ -954,45 +966,46 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   setBrushSize(size: number): void {
-    this.tilesSvc.brushSize.set(size);
+    this.sculpt.brushSize.set(size);
   }
 
   setBrushStrength(strength: number): void {
-    this.tilesSvc.brushStrength.set(strength);
+    this.sculpt.brushStrength.set(strength);
   }
 
   setBrushShape(shape: BrushShape): void {
-    this.tilesSvc.brushShape.set(shape);
+    this.sculpt.brushShape.set(shape);
   }
 
   setDecalMode(mode: boolean): void {
-    this.tilesSvc.decalMode.set(mode);
+    this.paintSvc.decalMode.set(mode);
   }
 
   clearTerrain(): void {
     this.objectsSvc.disposeAllPlaced();
-    this.tilesSvc.clearTerrain();
+    this.paintSvc.clearTerrain();
   }
 
   fillAll(): void {
     const texId = this.selectedTextureId();
     if (texId) {
-      this.tilesSvc.fillAll(texId);
-      this.tilesSvc.pushSnapshot();
+      this.paintSvc.fillAll(texId);
+      this.historySvc.pushSnapshot();
       this.sceneSvc.hasChanges.set(true);
     }
   }
 
   undo(): void {
-    this.tilesSvc.undo();
+    this.historySvc.undo();
   }
 
   redo(): void {
-    this.tilesSvc.redo();
+    this.historySvc.redo();
   }
 
   expandGrid(dir: "left" | "right" | "top" | "bottom"): void {
-    this.tilesSvc.expandGrid(dir);
+    this.gridSvc.expandGrid(dir);
+    this.historySvc.pushSnapshot();
   }
 
   newTerrain(): boolean {
@@ -1004,9 +1017,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     }
     this.objectsSvc.disposeAllPlaced();
     this.spawnersSvc.disposeAllSpawners();
-    this.tilesSvc.buildTileGrid(0, 0, 0, 0);
-    this.tilesSvc.resetHistory();
-    this.tilesSvc.pushSnapshot();
+    this.gridSvc.buildTileGrid(0, 0, 0, 0);
+    this.historySvc.resetHistory();
+    this.historySvc.pushSnapshot();
     this.objectsSvc.spawnDefaultLight();
     this.sceneSvc.hasChanges.set(false);
     return true;
@@ -1014,21 +1027,21 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   resizeTerrain(segments: number): void {
     this.objectsSvc.disposeAllPlaced();
-    this.tilesSvc.resetHistory();
-    this.tilesSvc.currentSegments = segments;
-    this.tilesSvc.buildTileGrid(
-      this.tilesSvc.gridMinCol(),
-      this.tilesSvc.gridMaxCol(),
-      this.tilesSvc.gridMinRow(),
-      this.tilesSvc.gridMaxRow(),
+    this.historySvc.resetHistory();
+    this.gridSvc.currentSegments = segments;
+    this.gridSvc.buildTileGrid(
+      this.gridSvc.gridMinCol(),
+      this.gridSvc.gridMaxCol(),
+      this.gridSvc.gridMinRow(),
+      this.gridSvc.gridMaxRow(),
     );
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
     this.sceneSvc.hasChanges.set(false);
   }
 
   setPreviewLod(seg: number | null): void {
     this.activeLod.set(seg);
-    this.tilesSvc.setPreviewLod(seg);
+    this.gridSvc.setPreviewLod(seg);
   }
 
   private updateSelectHover(e: MouseEvent): void {
@@ -1056,7 +1069,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   private updateArrowTooltip(e: MouseEvent): void {
-    const worldPos = this.tilesSvc.updateArrowHover(e);
+    const worldPos = this.gridSvc.updateArrowHover(e);
     if (!worldPos) {
       this.arrowTipVisible.set(false);
       return;
@@ -1073,15 +1086,15 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private updateBrushCursor(e: MouseEvent): void {
     const tool = this.activeTool();
     if (tool !== "sculpt" && tool !== "paint") {
-      this.tilesSvc.hideBrushRing();
+      this.sculpt.hideBrushRing();
       return;
     }
     const hit = this.objectsSvc.raycastTerrain(e);
     if (!hit) {
-      this.tilesSvc.hideBrushRing();
+      this.sculpt.hideBrushRing();
       return;
     }
-    this.tilesSvc.showBrushRing(hit);
+    this.sculpt.showBrushRing(hit);
   }
 
   // ─── Gizmo ───────────────────────────────────────────────────────────────────
@@ -1108,7 +1121,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   deleteSelected(): void {
     this.objectsSvc.deleteSelected();
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   toggleSelectObject(id: string): void {
@@ -1144,14 +1157,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     const id = this.contextMenuTargetId();
     if (id) {
       this.objectsSvc.deleteObject(id);
-      this.tilesSvc.pushSnapshot();
+      this.historySvc.pushSnapshot();
     }
   }
 
   /** Duplicate an object (offset + "(n)" name) and snapshot for undo. */
   duplicateObject(id: string): void {
     const newId = this.objectsSvc.duplicateObject(id);
-    if (newId) this.tilesSvc.pushSnapshot();
+    if (newId) this.historySvc.pushSnapshot();
   }
 
   /** Open the object context menu at a screen position (used by the sidebar). */
@@ -1164,127 +1177,127 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   updateSelectedPosition(axis: "x" | "y" | "z", value: number): void {
     this.objectsSvc.updateSelectedPosition(axis, value);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedRotationDeg(axis: "x" | "y" | "z", degrees: number): void {
     this.objectsSvc.updateSelectedRotationDeg(axis, degrees);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedScale(axis: "x" | "y" | "z", value: number): void {
     this.objectsSvc.updateSelectedScale(axis, value);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedColor(hex: string): void {
     this.objectsSvc.updateSelectedColor(hex);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedName(name: string): void {
     this.objectsSvc.updateSelectedName(name);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedTexture(textureId: string | null): void {
     this.objectsSvc.updateSelectedTexture(textureId);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedIntensity(value: number): void {
     this.objectsSvc.updateSelectedIntensity(value);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedLightRange(value: number): void {
     this.objectsSvc.updateSelectedLightRange(value);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedLightType(type: "light-point" | "light-directional"): void {
     this.objectsSvc.updateSelectedLightType(type);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedRimLight(enabled: boolean): void {
     this.objectsSvc.updateSelectedRimLight(enabled);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedRimColor(hex: string): void {
     this.objectsSvc.updateSelectedRimColor(hex);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedRimIntensity(value: number): void {
     this.objectsSvc.updateSelectedRimIntensity(value);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedShadow(enabled: boolean): void {
     this.objectsSvc.updateSelectedShadow(enabled);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedShadowType(type: "simple" | "teardrop"): void {
     this.objectsSvc.updateSelectedShadowType(type);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedShadowColor(hex: string): void {
     this.objectsSvc.updateSelectedShadowColor(hex);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedShadowDirection(deg: number): void {
     this.objectsSvc.updateSelectedShadowDirection(deg);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedShadowOpacity(value: number): void {
     this.objectsSvc.updateSelectedShadowOpacity(value);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedShadowDistance(value: number): void {
     this.objectsSvc.updateSelectedShadowDistance(value);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedShadowBaked(baked: boolean): void {
     this.objectsSvc.updateSelectedShadowBaked(baked);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedShadowBlur(value: number): void {
     this.objectsSvc.updateSelectedShadowBlur(value);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedShadowAutoDirection(enabled: boolean): void {
     this.objectsSvc.updateSelectedShadowAutoDirection(enabled);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedShadowLightId(id: string | null): void {
     this.objectsSvc.updateSelectedShadowLightId(id);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedAnimationId(animationId: string | null): void {
     this.objectsSvc.updateSelectedAnimationId(animationId);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedAnimationClip(clipName: string | null): void {
     this.objectsSvc.updateSelectedAnimationClip(clipName);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSelectedPropAnimation(id: string | null): void {
     void this.objectsSvc.updateSelectedPropAnimation(id);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   // ─── Spawners ────────────────────────────────────────────────────────────────
@@ -1309,7 +1322,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.sceneSvc.transformControls.attach(spawner.marker);
       this.sceneSvc.transformControls.getHelper().visible = true;
     }
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   deleteSelectedSpawner(): void {
@@ -1317,42 +1330,42 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.sceneSvc.transformControls.detach();
       this.sceneSvc.transformControls.getHelper().visible = false;
     });
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSpawnerName(name: string): void {
     this.spawnersSvc.updateSpawnerName(name);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSpawnerEntityType(type: string): void {
     this.spawnersSvc.updateSpawnerEntityType(type);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSpawnerPosition(axis: "x" | "y" | "z", value: number): void {
     this.spawnersSvc.updateSpawnerPosition(axis, value);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSpawnerRotationY(rad: number): void {
     this.spawnersSvc.updateSpawnerRotationY(rad);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSpawnerRimLight(enabled: boolean): void {
     this.spawnersSvc.updateSpawnerRimLight(enabled);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSpawnerRimColor(hex: string): void {
     this.spawnersSvc.updateSpawnerRimColor(hex);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   updateSpawnerRimIntensity(value: number): void {
     this.spawnersSvc.updateSpawnerRimIntensity(value);
-    this.tilesSvc.pushSnapshot();
+    this.historySvc.pushSnapshot();
   }
 
   // ─── Save / Load ─────────────────────────────────────────────────────────────
@@ -1410,8 +1423,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     }
     if (this.navMode() || e.button !== 0) return;
     if (this.objectsSvc.gizmoDragging()) return;
-    if (this.activeTool() !== "preview" && this.tilesSvc.tryPickArrow(e))
-      return;
+    if (this.activeTool() !== "preview") {
+      const pickedDir = this.gridSvc.tryPickArrow(e);
+      if (pickedDir) {
+        this.gridSvc.expandGrid(pickedDir);
+        this.historySvc.pushSnapshot();
+        return;
+      }
+    }
 
     const tool = this.activeTool();
     if (tool === "select") {
@@ -1450,7 +1469,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
             .find((o: GameObject) => o.id === objId);
           if (def) {
             this.objectsSvc.doSpawn(def, point);
-            this.tilesSvc.pushSnapshot();
+            this.historySvc.pushSnapshot();
           }
         }
       }
@@ -1476,28 +1495,28 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
           this.sceneSvc.transformControls.attach(spawner.marker);
           this.sceneSvc.transformControls.getHelper().visible = true;
         }
-        this.tilesSvc.pushSnapshot();
+        this.historySvc.pushSnapshot();
       }
     } else {
       this.isPainting = true;
-      if (tool === "sculpt") this.tilesSvc.sculpt(e);
+      if (tool === "sculpt") this.sculpt.sculpt(e);
       else if (tool === "paint") {
         const texId = this.selectedTextureId();
         if (!texId) return;
-        const isImage = !!this.tilesSvc.registry.textures().find(t => t.id === texId)?.url;
-        this.tilesSvc.resetDecalStroke();
-        if (this.tilesSvc.decalMode()) {
+        const isImage = !!this.gridSvc.registry.textures().find(t => t.id === texId)?.url;
+        this.paintSvc.resetDecalStroke();
+        if (this.paintSvc.decalMode()) {
           // Stamp immediately on first click, then throttle to 10 FPS.
-          this.tilesSvc.paintDecal(e, texId);
+          this.paintSvc.paintDecal(e, texId);
           this._lastMousePos.x = e.clientX;
           this._lastMousePos.y = e.clientY;
           this._decalPaintInterval = setInterval(() => {
-            this.tilesSvc.paintDecalAt(this._lastMousePos.x, this._lastMousePos.y, texId);
+            this.paintSvc.paintDecalAt(this._lastMousePos.x, this._lastMousePos.y, texId);
           }, 100);
         } else if (isImage) {
-          this.tilesSvc.paintTexture(e, texId);
+          this.paintSvc.paintTexture(e, texId);
         } else {
-          this.tilesSvc.paintColors(e, texId);
+          this.paintSvc.paintColors(e, texId);
         }
       }
     }
@@ -1533,22 +1552,22 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
     if (!this.isPainting) return;
     const tool = this.activeTool();
-    if (tool === "sculpt") this.tilesSvc.sculpt(e);
+    if (tool === "sculpt") this.sculpt.sculpt(e);
     else if (tool === "paint") {
       const texId = this.selectedTextureId();
       if (!texId) return;
-      const isImage = !!this.tilesSvc.registry.textures().find(t => t.id === texId)?.url;
+      const isImage = !!this.gridSvc.registry.textures().find(t => t.id === texId)?.url;
       // Decal painting is handled by the interval; skip here.
-      if (!this.tilesSvc.decalMode()) {
-        if (isImage) this.tilesSvc.paintTexture(e, texId);
-        else this.tilesSvc.paintColors(e, texId);
+      if (!this.paintSvc.decalMode()) {
+        if (isImage) this.paintSvc.paintTexture(e, texId);
+        else this.paintSvc.paintColors(e, texId);
       }
     }
   }
 
   onCanvasLeave(): void {
-    this.tilesSvc.hideBrushRing();
-    this.tilesSvc.clearArrowHover();
+    this.sculpt.hideBrushRing();
+    this.gridSvc.clearArrowHover();
     this.arrowTipVisible.set(false);
     this.hoverLabel.set(null);
     // Hide ghost when leaving canvas but keep drag alive — onDocumentMouseUp handles cancel.
@@ -1586,7 +1605,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.dragSpawnSvc.endDrag();
       if (point) {
         this.objectsSvc.doSpawn(dragged, point);
-        this.tilesSvc.pushSnapshot();
+        this.historySvc.pushSnapshot();
       }
       return;
     }
@@ -1594,7 +1613,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (this.isPainting) {
       const tool = this.activeTool();
       if (tool === "sculpt" || tool === "paint") {
-        this.tilesSvc.pushSnapshot();
+        this.historySvc.pushSnapshot();
       }
       this.sceneSvc.hasChanges.set(true);
     }
@@ -1667,11 +1686,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   onKeyDown(e: KeyboardEvent): void {
     if (e.ctrlKey && e.key === "z" && !e.shiftKey) {
       e.preventDefault();
-      this.tilesSvc.undo();
+      this.historySvc.undo();
     }
     if (e.ctrlKey && (e.key === "y" || (e.key === "z" && e.shiftKey))) {
       e.preventDefault();
-      this.tilesSvc.redo();
+      this.historySvc.redo();
     }
     // Ctrl+S in the Prop tab force-saves the active clip.
     if (e.ctrlKey && e.key === "s") {
@@ -1746,7 +1765,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         !this.spawnersSvc.selectedSpawnerId()
       ) {
         const modes: BrushMode[] = ["raise", "lower", "smooth"];
-        const current = this.tilesSvc.brushMode();
+        const current = this.sculpt.brushMode();
         const next = modes[(modes.indexOf(current) + 1) % modes.length];
         this.setBrushMode(next);
       } else if (
@@ -1896,6 +1915,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       .addScaledVector(dir, 10);
   }
 
+  private _disposeAllTerrain(): void {
+    this.sculpt.dispose();
+    this.decalSvc.dispose();
+    this.gridSvc.dispose();
+  }
+
   ngOnDestroy(): void {
     document.body.style.cursor = "";
     cancelAnimationFrame(this.animId);
@@ -1904,7 +1929,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.dragSpawnSvc.endDrag();
     this.objectsSvc.disposeAllPlaced();
     this.spawnersSvc.disposeAllSpawners();
-    this.tilesSvc.disposeAll();
+    this._disposeAllTerrain();
     this.sceneSvc.dispose();
   }
 }

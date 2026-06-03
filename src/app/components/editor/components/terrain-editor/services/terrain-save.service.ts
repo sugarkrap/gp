@@ -8,7 +8,9 @@ import type {
   GameObjectKind,
 } from "../../../../../common/models/game-object.model";
 import { TerrainSceneService } from "./terrain-scene.service";
-import { TerrainTilesService } from "./terrain-tiles.service";
+import { TerrainGridService } from "./terrain-grid.service";
+import { TerrainHistoryService } from "./terrain-history.service";
+import { TerrainDecalService } from "./terrain-decal.service";
 import { TerrainObjectsService } from "./terrain-objects.service";
 import { TerrainSpawnersService } from "./terrain-spawners.service";
 import { WaterService } from "../../../../../three/world/water.service";
@@ -30,7 +32,9 @@ function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
 @Injectable()
 export class TerrainSaveService {
   private readonly sceneService = inject(TerrainSceneService);
-  private readonly tilesService = inject(TerrainTilesService);
+  private readonly tilesService = inject(TerrainGridService);
+  private readonly historySvc = inject(TerrainHistoryService);
+  private readonly decalSvc = inject(TerrainDecalService);
   private readonly objectsService = inject(TerrainObjectsService);
   private readonly spawnersService = inject(TerrainSpawnersService);
   private readonly registry = inject(AssetRegistryService);
@@ -390,10 +394,10 @@ export class TerrainSaveService {
     }
 
     if (map.decalLayer) {
-      this.tilesService.loadCanvasDecal(map.decalLayer);
+      this.decalSvc.loadCanvasDecal(map.decalLayer);
     }
-    this.tilesService.resetHistory();
-    this.tilesService.pushSnapshot();
+    this.historySvc.resetHistory();
+    this.historySvc.pushSnapshot();
     this.objectsService.refreshPlacedList();
 
     for (const sp of map.spawners) {
@@ -616,7 +620,7 @@ export class TerrainSaveService {
     // Decal channels are saved as binary PNGs (stored, not deflated — they're
     // already compressed) and referenced by bounds only. Embedding them as
     // base64 in scene.json and DEFLATEing that was the bulk of the save cost.
-    const decal = this.tilesService.canvasDecal;
+    const decal = this.decalSvc.canvasDecal;
     let decalLayer: { minX: number; maxX: number; minZ: number; maxZ: number } | null =
       null;
     if (decal) {
@@ -726,7 +730,7 @@ export class TerrainSaveService {
       rimColor: s.rimColor,
       rimIntensity: parseFloat(s.rimIntensity.toFixed(3)),
     }));
-    const decalLayer = this.tilesService.getCanvasDecalRecord() ?? null;
+    const decalLayer = this.decalSvc.getCanvasDecalRecord() ?? null;
     this.downloadJson({ objects, spawners, decals: [], decalLayer }, "scene.json");
   }
 
