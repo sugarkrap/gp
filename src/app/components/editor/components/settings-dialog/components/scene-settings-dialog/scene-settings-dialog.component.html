@@ -1,0 +1,18 @@
+<app-dialog title="Scene Settings" width="340px" (close)="cancel.emit()">
+  <div class="tab-strip">
+    <button class="tab" [class.active]="activeTab() === 'terrain'" (click)="activeTab.set('terrain')">Terrain</button>
+    <button class="tab" [class.active]="activeTab() === 'moon'"    (click)="activeTab.set('moon')">Moon</button>
+    <button class="tab" [class.active]="activeTab() === 'colors'"  (click)="activeTab.set('colors')">Paint Colors</button>
+  </div>
+
+  <div class="tab-content">
+    @if (activeTab() === 'terrain') {
+      <app-terrain-tab
+        [currentSegments]="currentSegments()"
+        (segmentsChange)="segmentsChange.emit($event)"
+      />
+    }
+    @if (activeTab() === 'moon')   { <app-moon-tab /> }
+    @if (activeTab() === 'colors') { <app-colors-tab /> }
+  </div>
+</app-dialog>

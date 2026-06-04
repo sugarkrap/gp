@@ -1,0 +1,12 @@
+@use "../../../../../../../styles/platinum" as pt;
+
+.dialog-body {
+  padding: 20px 16px;
+}
+
+.placeholder {
+  font-size: 12px;
+  color: pt.$shadow;
+  font-style: italic;
+  margin: 0;
+}

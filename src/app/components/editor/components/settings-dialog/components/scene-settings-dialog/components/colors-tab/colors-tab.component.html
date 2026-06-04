@@ -1,0 +1,33 @@
+<p class="setting-desc">Custom paint colors appear under "Color Decals" in the Paint tool.</p>
+
+<div class="color-add-row">
+  <input
+    class="color-swatch-input"
+    type="color"
+    [value]="newColorHex()"
+    (input)="newColorHex.set($any($event.target).value)"
+  />
+  <input
+    class="color-name-input"
+    type="text"
+    placeholder="Color name"
+    [value]="newColorName()"
+    (input)="newColorName.set($any($event.target).value)"
+    (keydown.enter)="addCustomColor()"
+  />
+  <button class="btn" (click)="addCustomColor()">Add</button>
+</div>
+
+@if (customColors().length) {
+  <div class="color-list">
+    @for (c of customColors(); track c.id) {
+      <div class="color-item">
+        <span class="color-chip" [style.background]="c.color"></span>
+        <span class="color-name">{{ c.name }}</span>
+        <button class="color-del" title="Remove" (click)="removeCustomColor(c.id)">×</button>
+      </div>
+    }
+  </div>
+} @else {
+  <p class="setting-desc dim">No custom colors yet.</p>
+}

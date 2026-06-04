@@ -1,23 +1,19 @@
 import { Component, input, output } from "@angular/core";
+import { DialogComponent } from "../../../shared/dialog/dialog.component";
 
 @Component({
   selector: "app-confirm-dialog",
   standalone: true,
+  imports: [DialogComponent],
   templateUrl: "./confirm-dialog.component.html",
-  styleUrl: "./confirm-dialog.component.css",
+  styleUrl: "./confirm-dialog.component.scss",
 })
 export class ConfirmDialogComponent {
-  title = input<string>("Confirm");
-  message = input<string>("");
+  title        = input<string>("Confirm");
+  message      = input<string>("");
   confirmLabel = input<string>("OK");
-  destructive = input<boolean>(false);
+  destructive  = input<boolean>(false);
 
   confirmed = output<void>();
   cancelled = output<void>();
-
-  onBackdropClick(e: MouseEvent): void {
-    if ((e.target as HTMLElement).classList.contains("backdrop")) {
-      this.cancelled.emit();
-    }
-  }
 }

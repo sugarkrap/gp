@@ -102,7 +102,7 @@
     <app-prop-panel [prop]="terrain?.selectedInfo() ?? null" />
   }
   @if (showSettings()) {
-    <app-settings-dialog
+    <app-scene-settings-dialog
       [currentSegments]="terrainSegments()"
       (segmentsChange)="onSegmentsChange($event)"
       (cancel)="showSettings.set(false)"

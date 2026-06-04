@@ -1,24 +1,13 @@
-<div class="backdrop" (click)="onBackdropClick($event)">
-  <div class="dialog" role="alertdialog" [attr.aria-label]="title()">
-
-    <div class="dialog-titlebar">
-      <button class="close-box" title="Close" (click)="cancelled.emit()"></button>
-      <span class="dialog-title">{{ title() }}</span>
-      <span class="close-box-placeholder"></span>
+<app-dialog [title]="title()" role="alertdialog" [zIndex]="2000" (close)="cancelled.emit()">
+  <div class="dialog-body">
+    <p class="dialog-message">{{ message() }}</p>
+    <div class="dialog-buttons">
+      <button class="btn" (click)="cancelled.emit()">Cancel</button>
+      <button
+        class="btn btn-confirm"
+        [class.destructive]="destructive()"
+        (click)="confirmed.emit()"
+      >{{ confirmLabel() }}</button>
     </div>
-
-    <div class="dialog-body">
-      <p class="dialog-message">{{ message() }}</p>
-
-      <div class="dialog-buttons">
-        <button class="btn btn-cancel" (click)="cancelled.emit()">Cancel</button>
-        <button
-          class="btn btn-confirm"
-          [class.destructive]="destructive()"
-          (click)="confirmed.emit()"
-        >{{ confirmLabel() }}</button>
-      </div>
-    </div>
-
   </div>
-</div>
+</app-dialog>

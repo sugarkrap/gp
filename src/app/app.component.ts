@@ -4,12 +4,12 @@ import { toSignal } from "@angular/core/rxjs-interop";
 import { filter, map, startWith } from "rxjs";
 import { AppHeaderComponent } from "./components/app-header/app-header.component";
 import { IconPreloadService } from "./components/shared/icon/icon-preload.service";
-import { SettingsDialogComponent } from "./components/editor/components/settings-dialog/settings-dialog.component";
+import { GameSettingsDialogComponent } from "./components/editor/components/settings-dialog/components/game-settings-dialog/game-settings-dialog.component";
 
 @Component({
   selector: "app-root",
   standalone: true,
-  imports: [RouterOutlet, AppHeaderComponent, SettingsDialogComponent],
+  imports: [RouterOutlet, AppHeaderComponent, GameSettingsDialogComponent],
   templateUrl: "./app.component.html",
 })
 export class AppComponent {

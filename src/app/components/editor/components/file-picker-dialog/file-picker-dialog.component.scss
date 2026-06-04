@@ -1,0 +1,230 @@
+@use "../../../../../styles/platinum" as pt;
+
+// ── Path bar ──────────────────────────────────────────────────────────────────
+
+.path-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 4px;
+  background: pt.$bg;
+  border-bottom: 1px solid pt.$shadow;
+  flex-shrink: 0;
+}
+
+.path-label { font-size: 11px; color: pt.$text; white-space: nowrap; }
+
+.path-popup {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px 2px 4px;
+  @include pt.raised;
+  cursor: default;
+  min-width: 160px;
+}
+
+.path-icon  { font-size: 13px; }
+.path-text  { flex: 1; font-size: 11px; color: pt.$text; }
+.path-arrow { font-size: 9px; color: pt.$text; margin-left: 4px; }
+
+// ── File grid ─────────────────────────────────────────────────────────────────
+
+.file-grid-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: #fff;
+  @include pt.text-input;
+  margin: 6px 8px;
+  padding: 4px;
+
+  &::-webkit-scrollbar       { width: 15px; }
+  &::-webkit-scrollbar-track { background: pt.$bg; border-left: 1px solid pt.$shadow; }
+  &::-webkit-scrollbar-thumb { @include pt.raised; background: pt.$bg; }
+}
+
+.grid-empty {
+  padding: 24px;
+  text-align: center;
+  font-size: 11px;
+  color: #666;
+  font-style: italic;
+}
+
+.grid-error { color: #880000; font-style: normal; }
+
+.file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 2px;
+}
+
+.file-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 4px 2px 3px;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 11px;
+  font-family: pt.$font;
+  color: pt.$text;
+  user-select: none;
+  border-radius: 0;
+  min-width: 0;
+
+  .file-icon { font-size: 28px; line-height: 1; display: block; }
+
+  &:hover:not(.selected) { background: pt.$light; border-color: pt.$shadow; }
+
+  &.selected {
+    background: #660099;
+    border-color: #660099;
+    color: #fff;
+
+    .file-name { color: #fff; }
+  }
+}
+
+.file-name {
+  font-size: 11px;
+  color: pt.$text;
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+}
+
+// ── Prop thumbnail grid ───────────────────────────────────────────────────────
+
+.model-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 3px;
+  padding: 2px;
+}
+
+.model-thumb {
+  aspect-ratio: 1;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  background-color: pt.$light;
+  background-image: var(--preview-url, none);
+  background-size: cover;
+  background-position: center;
+  border: 1px solid pt.$shadow;
+  display: flex;
+  align-items: flex-end;
+  user-select: none;
+
+  &:hover:not(.selected)  { border-color: pt.$text; }
+  &.selected              { border: 2px solid #660099; box-shadow: inset 0 0 0 1px #660099; }
+}
+
+.model-thumb-name {
+  width: 100%;
+  padding: 1px 2px;
+  font-size: 8px;
+  font-family: pt.$font;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+// ── Footer ────────────────────────────────────────────────────────────────────
+
+.dialog-footer {
+  flex-shrink: 0;
+  padding: 5px 8px 7px;
+  background: pt.$bg;
+  border-top: 1px solid pt.$shadow;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.filename-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filename-label {
+  font-size: 11px;
+  color: pt.$text;
+  white-space: nowrap;
+  min-width: 52px;
+  text-align: right;
+}
+
+.filename-input {
+  flex: 1;
+  padding: 2px 4px;
+  height: 20px;
+  background: #fff;
+  @include pt.text-input;
+  border-radius: 0;
+  color: pt.$text;
+  font-size: 11px;
+  font-family: inherit;
+  outline: none;
+
+  &[readonly] { background: pt.$light; color: pt.$shadow; }
+}
+
+.filetype-select {
+  height: 20px;
+  padding: 1px 4px;
+  @include pt.raised;
+  background-color: pt.$bg;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23000'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 4px center;
+  border-radius: 0;
+  color: pt.$text;
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  appearance: none;
+  padding-right: 16px;
+}
+
+.filetype-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #555;
+  font-size: 11px;
+  cursor: default;
+}
+
+.button-row { display: flex; justify-content: flex-end; gap: 6px; }
+
+.btn { @include pt.btn($min-width: 68px); padding: 0 16px; }
+
+.btn-confirm {
+  font-weight: bold;
+  outline: 2px solid pt.$text;
+  outline-offset: 2px;
+
+  &:disabled {
+    color: pt.$shadow;
+    cursor: default;
+
+    &:active {
+      @include pt.raised;
+    }
+  }
+}

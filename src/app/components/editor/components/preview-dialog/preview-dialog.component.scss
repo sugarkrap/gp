@@ -1,0 +1,37 @@
+@use "../../../../../styles/platinum" as pt;
+
+.dialog-body {
+  padding: 12px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hint { font-size: 11px; color: #555; margin: 0; }
+
+.lod-list { display: flex; flex-direction: column; gap: 3px; }
+
+.lod-btn {
+  @include pt.btn($min-width: 0);
+  padding: 0 8px;
+  text-align: left;
+
+  &.active {
+    background: #660099;
+    color: #fff;
+    border-color: #330055;
+    box-shadow: inset 1px 1px 0 #9900cc, inset -1px -1px 0 #440066;
+  }
+}
+
+.exit-btn {
+  @include pt.btn($min-width: 0);
+  padding: 0 8px;
+  color: #880000;
+  font-weight: bold;
+  text-align: left;
+}
+
+.button-row { display: flex; justify-content: flex-end; }
+
+.btn { @include pt.btn; }
