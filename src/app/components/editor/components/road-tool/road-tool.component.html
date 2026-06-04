@@ -1,4 +1,15 @@
-<p class="section-label">Road</p>
+<p class="section-label">Style</p>
+<div class="style-grid">
+  @for (style of styleDefs; track style.id) {
+    <button
+      class="style-btn"
+      [class.active]="activeStyleId() === style.id"
+      (click)="styleChange.emit(style.id)"
+    >{{ style.label }}</button>
+  }
+</div>
+
+<p class="section-label">Piece</p>
 <div class="piece-grid">
   @for (def of pieceDefs; track def.id) {
     <button

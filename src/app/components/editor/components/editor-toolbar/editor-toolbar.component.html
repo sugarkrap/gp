@@ -172,7 +172,9 @@
         @case ('road') {
           <app-road-tool
             [activePieceId]="roadActivePieceId()"
+            [activeStyleId]="roadActiveStyleId()"
             (pieceChange)="roadPieceChange.emit($event)"
+            (styleChange)="roadStyleChange.emit($event)"
           />
         }
 

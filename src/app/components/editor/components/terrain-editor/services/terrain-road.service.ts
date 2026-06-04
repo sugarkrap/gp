@@ -5,6 +5,7 @@ import { TerrainGridService } from "./terrain-grid.service";
 import {
   ROAD_PIECE_DEFS,
   ROAD_PIECE_SIZE,
+  ROAD_STYLE_DEFS,
   type RoadPieceDef,
   type RoadSegment,
 } from "../../../../../common/models/road.model";
@@ -26,6 +27,7 @@ export class TerrainRoadService {
   private readonly grid = inject(TerrainGridService);
 
   readonly activePieceId = signal<string>("straight");
+  readonly activeStyleId = signal<string>("generated");
   readonly hasSnap = signal(false);
 
   private _segments: RoadSegment[] = [];
@@ -36,6 +38,7 @@ export class TerrainRoadService {
   private _ghostRotY = 0;
 
   private _pavementMat: THREE.MeshStandardMaterial | null = null;
+  /** Keyed as "styleId/pieceId". */
   private readonly _roadMats = new Map<string, THREE.MeshStandardMaterial>();
 
   private readonly _raycaster = new THREE.Raycaster();
@@ -60,26 +63,28 @@ export class TerrainRoadService {
       metalness: 0,
     });
 
-    for (const def of ROAD_PIECE_DEFS) {
-      const tex = loader.load(def.roadTextureUrl, (t) => {
-        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-      });
-      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-      const mat = new THREE.MeshStandardMaterial({
-        map: tex,
-        transparent: true,
-        alphaTest: 0.05,
-        roughness: 0.8,
-        metalness: 0,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-      });
-      if (def.roadNormalUrl) {
-        mat.normalMap = loader.load(def.roadNormalUrl, (t) => {
-          t.colorSpace = THREE.NoColorSpace;
+    for (const style of ROAD_STYLE_DEFS) {
+      for (const [pieceId, texDef] of Object.entries(style.textures)) {
+        const tex = loader.load(texDef.roadTextureUrl, (t) => {
+          t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
         });
+        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+        const mat = new THREE.MeshStandardMaterial({
+          map: tex,
+          transparent: true,
+          alphaTest: 0.05,
+          roughness: 0.8,
+          metalness: 0,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+        });
+        if (texDef.roadNormalUrl) {
+          mat.normalMap = loader.load(texDef.roadNormalUrl, (t) => {
+            t.colorSpace = THREE.NoColorSpace;
+          });
+        }
+        this._roadMats.set(`${style.id}/${pieceId}`, mat);
       }
-      this._roadMats.set(def.id, mat);
     }
   }
 
@@ -168,6 +173,7 @@ export class TerrainRoadService {
     const seg: RoadSegment = {
       id: crypto.randomUUID(),
       pieceId: def.id,
+      styleId: this.activeStyleId(),
       position: {
         x: parseFloat(this._ghostPos.x.toFixed(3)),
         y: parseFloat(this._ghostPos.y.toFixed(3)),
@@ -223,7 +229,7 @@ export class TerrainRoadService {
     group.add(baseMesh);
 
     // Road overlay (transparent texture on top of pavement)
-    const roadMat = this._roadMats.get(def.id);
+    const roadMat = this._roadMats.get(`${seg.styleId}/${seg.pieceId}`);
     if (roadMat) {
       const roadGeo = buildRoadPlane(
         def.size, ROAD_SUBDIV,

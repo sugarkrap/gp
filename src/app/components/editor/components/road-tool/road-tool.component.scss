@@ -9,6 +9,25 @@
   margin: 0 0 6px;
 }
 
+.style-grid {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.style-btn {
+  @include pt.btn(auto);
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+
+  &.active {
+    @include pt.pressed;
+    font-weight: bold;
+  }
+}
+
 .piece-grid {
   display: flex;
   flex-direction: column;

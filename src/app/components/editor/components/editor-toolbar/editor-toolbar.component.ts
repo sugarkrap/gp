@@ -70,8 +70,10 @@ export class EditorToolbarComponent {
   canUndo = input<boolean>(false);
   canRedo = input<boolean>(false);
   roadActivePieceId = input<string>("straight");
+  roadActiveStyleId = input<string>("generated");
   toolChange = output<EditorTool>();
   roadPieceChange = output<string>();
+  roadStyleChange = output<string>();
   propToolChange = output<string | null>();
   textureSelect = output<string>();
   objectSelect = output<string>();
