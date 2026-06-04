@@ -214,8 +214,8 @@ export class TerrainRoadService {
     const getH = (x: number, z: number): number => this.grid.getTerrainHeight(x, z);
 
     const group = new THREE.Group();
-    // Geometry vertices are already in world space (buildRoadPlane embeds cx/cz/rotationY),
-    // so the group stays at the origin with no additional transform.
+    group.position.set(seg.position.x, 0, seg.position.z);
+    group.rotation.y = seg.rotationY;
 
     // Pavement base
     const baseGeo = buildRoadPlane(
@@ -294,7 +294,7 @@ export class TerrainRoadService {
   }
 
   private _showGhost(def: RoadPieceDef, pos: THREE.Vector3, rotY: number): void {
-    this._hideGhost();
+    this._disposeGhostGroup();
     if (!this.scene.scene) return;
 
     const getH = (x: number, z: number): number => this.grid.getTerrainHeight(x, z);
@@ -318,13 +318,20 @@ export class TerrainRoadService {
     this._ghostGroup = group;
   }
 
-  private _hideGhost(): void {
+  /** Remove and dispose the ghost mesh without touching _ghostPos. */
+  private _disposeGhostGroup(): void {
     if (!this._ghostGroup) return;
     if (this.scene.scene) this.scene.scene.remove(this._ghostGroup);
     this._ghostGroup.traverse((o) => {
       (o as THREE.Mesh).geometry?.dispose();
+      (o as THREE.Mesh).material instanceof THREE.Material &&
+        ((o as THREE.Mesh).material as THREE.Material).dispose();
     });
     this._ghostGroup = null;
+  }
+
+  private _hideGhost(): void {
+    this._disposeGhostGroup();
     this._ghostPos = null;
   }
 
