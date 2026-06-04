@@ -37,7 +37,7 @@ export class PlayerScript implements GameScript {
 
   onLoad(game: GameScriptAPI): void {
     game.disableCrouchCamera(); // yeah won't work with our Rose
-    game.camera.attachBone('playerCamera', "Rose FBX/J_Bip_C_Head")
+    game.camera.attachBone("playerCamera", "Rose FBX/J_Bip_C_Head");
     game.set({
       "fps.controller": {
         model: "Rose FBX",
@@ -70,23 +70,6 @@ export class PlayerScript implements GameScript {
   ): void | Promise<void> {
     if (event.type !== CONTROLLER_EVENT_TYPE.ACTION_CHANGE) return;
 
-    let tweenDuration = 400;
-
-    // Camera follows stance, independent of locomotion action.
-    if (event.isCrouching !== this.wasCrouching) {
-      if (event.isCrouching) {
-        game.set("camera", "Rose FBX/head_crouch", {
-          tween: { position: true, rotation: false },
-        });
-      } else {
-        tweenDuration = 500;
-        game.set("camera", "Rose FBX/head", {
-          tween: { position: true, rotation: false },
-        });
-      }
-      this.wasCrouching = event.isCrouching;
-    }
-
     let actionKey: PLAYER_ACTION | PlayerSpecialAction = event.action;
     if (event.isCrouching && event.action === PLAYER_ACTION.WALKING) {
       actionKey = PlayerSpecialAction.WALK_CROUCH;
@@ -95,7 +78,7 @@ export class PlayerScript implements GameScript {
     const targetAnimation = this.ANIMATIONS[actionKey];
     if (targetAnimation) {
       game.animate("Rose FBX", targetAnimation, {
-        duration: tweenDuration,
+        duration: 400,
         easing: "bezier",
       });
     }
