@@ -30,5 +30,29 @@
     "url": "/textures/Ground053_1K-JPG/Ground053_1K-JPG_Color.jpg",
     "normalUrl": "/textures/Ground053_1K-JPG/Ground053_1K-JPG_NormalGL.jpg",
     "roughnessUrl": "/textures/Ground053_1K-JPG/Ground053_1K-JPG_Roughness.jpg"
+  },
+  {
+    "id": "tex-concrete042c-1k-jpg",
+    "name": "Concrete042C 1K",
+    "color": "#888888",
+    "url": "/textures/Concrete042C_1K-JPG/Concrete042C_1K-JPG_Color.jpg",
+    "normalUrl": "/textures/Concrete042C_1K-JPG/Concrete042C_1K-JPG_NormalGL.jpg",
+    "roughnessUrl": "/textures/Concrete042C_1K-JPG/Concrete042C_1K-JPG_Roughness.jpg"
+  },
+  {
+    "id": "tex-concrete043a-1k-jpg",
+    "name": "Concrete043A 1K",
+    "color": "#888888",
+    "url": "/textures/Concrete043A_1K-JPG/Concrete043A_1K-JPG_Color.jpg",
+    "normalUrl": "/textures/Concrete043A_1K-JPG/Concrete043A_1K-JPG_NormalGL.jpg",
+    "roughnessUrl": "/textures/Concrete043A_1K-JPG/Concrete043A_1K-JPG_Roughness.jpg"
+  },
+  {
+    "id": "tex-concrete043b-1k-jpg",
+    "name": "Concrete043B 1K",
+    "color": "#888888",
+    "url": "/textures/Concrete043B_1K-JPG/Concrete043B_1K-JPG_Color.jpg",
+    "normalUrl": "/textures/Concrete043B_1K-JPG/Concrete043B_1K-JPG_NormalGL.jpg",
+    "roughnessUrl": "/textures/Concrete043B_1K-JPG/Concrete043B_1K-JPG_Roughness.jpg"
   }
 ]

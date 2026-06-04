@@ -104,6 +104,15 @@
 
         @case ('spawn') {
           <p class="section-label">Spawn</p>
+          @if (paletteSelectionCount() > 0) {
+            <div class="palette-bulk-bar">
+              <span>{{ paletteSelectionCount() }} selected</span>
+              <button class="palette-bulk-delete" (click)="requestDeleteSelected()">
+                Delete {{ paletteSelectionCount() }}
+              </button>
+              <button class="palette-bulk-clear" (click)="clearPaletteSelection()">✕</button>
+            </div>
+          }
           @for (sub of flatSubgroups(); track sub.key) {
             @if (sub.firstInCategory) {
               <p class="cat-header">{{ sub.categoryLabel }}</p>
@@ -115,10 +124,11 @@
                   class="model-thumb"
                   draggable="false"
                   [class.active]="selectedObjectId() === obj.id"
+                  [class.palette-selected]="paletteSelection().has(obj.id)"
                   [class.dragging]="dragSpawn.dragging()?.id === obj.id"
-                  [title]="obj.name"
+                  [title]="obj.name + (paletteSelection().has(obj.id) ? ' (marked)' : '')"
                   [style.--preview-url]="'url(' + getPreviewUrl(obj) + ')'"
-                  (click)="objectSelect.emit(obj.id)"
+                  (click)="onThumbClick($event, obj.id)"
                   (mousedown)="onThumbMouseDown($event, obj)"
                 >
                   <span class="model-thumb-name">{{ obj.name }}</span>
@@ -134,9 +144,9 @@
             </div>
           }
           @if (!selectedObjectId()) {
-            <p class="hint">Select an object to spawn,<br>or click an existing one to edit.</p>
+            <p class="hint">Select an object to spawn,<br>or Ctrl+click to mark for deletion.</p>
           } @else {
-            <p class="hint">Click terrain to spawn.<br>Click an object to select it.</p>
+            <p class="hint">Click terrain to spawn.<br>Ctrl+click to mark for deletion.</p>
           }
         }
 

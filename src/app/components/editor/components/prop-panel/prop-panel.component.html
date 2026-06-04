@@ -1,0 +1,167 @@
+<div class="prop-panel">
+
+  <!-- Header -->
+  <div class="tree">
+    <div class="tree-section">
+      <div class="tree-header">
+        <span class="section-title">Prop</span>
+      </div>
+      <div class="tree-items">
+        @if (prop(); as p) {
+          <div class="tree-item">
+            <span class="item-icon">{{ categoryIcon(p.category) }}</span>
+            <span class="item-name">{{ p.name }}</span>
+            <span class="item-tag">{{ p.category }}</span>
+          </div>
+        } @else {
+          <span class="tree-empty">No prop selected</span>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Metadata -->
+  @if (prop(); as p) {
+    <div class="props-divider"></div>
+    <div class="props">
+
+      <p class="props-title">{{ p.name }}</p>
+      <p class="props-subtitle">{{ p.category }} · {{ p.kind }} · {{ p.type }}</p>
+
+      <div class="row">
+        <span class="row-label">Definition</span>
+        <span class="meta-value">{{ defName() }}</span>
+      </div>
+
+      <div class="row">
+        <span class="row-label">ID</span>
+        <span class="meta-value mono">{{ p.id }}</span>
+      </div>
+
+      <div class="row">
+        <span class="row-label">Def ID</span>
+        <span class="meta-value mono">{{ p.defId }}</span>
+      </div>
+
+      <div class="row">
+        <span class="row-label">Position</span>
+        <div class="vec3-readonly">
+          <span>X {{ p.position.x.toFixed(2) }}</span>
+          <span>Y {{ p.position.y.toFixed(2) }}</span>
+          <span>Z {{ p.position.z.toFixed(2) }}</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="row-label">Rotation°</span>
+        <div class="vec3-readonly">
+          <span>X {{ rotationDeg().x.toFixed(1) }}°</span>
+          <span>Y {{ rotationDeg().y.toFixed(1) }}°</span>
+          <span>Z {{ rotationDeg().z.toFixed(1) }}°</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="row-label">Scale</span>
+        <div class="vec3-readonly">
+          <span>X {{ p.scale?.x?.toFixed(2) ?? '1.00' }}</span>
+          <span>Y {{ p.scale?.y?.toFixed(2) ?? '1.00' }}</span>
+          <span>Z {{ p.scale?.z?.toFixed(2) ?? '1.00' }}</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="row-label">Color</span>
+        <div class="color-swatch">
+          <span [style.background]="p.color"></span>
+          <span class="meta-value">{{ p.color }}</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="row-label">Texture</span>
+        <span class="meta-value">{{ textureName() }}</span>
+      </div>
+
+      <div class="row">
+        <span class="row-label">Rig</span>
+        <span class="meta-value">{{ p.hasRig ? 'Yes' : 'No' }}</span>
+      </div>
+
+      @if (p.modelAnimations && p.modelAnimations.length > 0) {
+        <div class="sub-label">Model Clips</div>
+        <div class="tag-list">
+          @for (clip of p.modelAnimations; track clip) {
+            <span class="tag">{{ clip }}</span>
+          }
+        </div>
+      }
+
+      @if (animationName()) {
+        <div class="row">
+          <span class="row-label">Active Set</span>
+          <span class="meta-value">{{ animationName() }}</span>
+        </div>
+      }
+
+      @if (p.animationClip) {
+        <div class="row">
+          <span class="row-label">Active Clip</span>
+          <span class="meta-value">{{ p.animationClip }}</span>
+        </div>
+      }
+
+      <div class="sub-label">Rim Light</div>
+      <div class="row">
+        <span class="row-label">Enabled</span>
+        <span class="meta-value">{{ p.rimLight ? 'Yes' : 'No' }}</span>
+      </div>
+      @if (p.rimLight) {
+        <div class="row">
+          <span class="row-label">Color</span>
+          <div class="color-swatch">
+            <span [style.background]="p.rimColor"></span>
+            <span class="meta-value">{{ p.rimColor }}</span>
+          </div>
+        </div>
+        <div class="row">
+          <span class="row-label">Intensity</span>
+          <span class="meta-value">{{ p.rimIntensity.toFixed(2) }}</span>
+        </div>
+      }
+
+      <div class="sub-label">Shadow</div>
+      <div class="row">
+        <span class="row-label">Enabled</span>
+        <span class="meta-value">{{ p.shadow ? 'Yes' : 'No' }}</span>
+      </div>
+      @if (p.shadow) {
+        <div class="row">
+          <span class="row-label">Type</span>
+          <span class="meta-value">{{ p.shadowType ?? 'simple' }}</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Color</span>
+          <div class="color-swatch">
+            <span [style.background]="p.shadowColor"></span>
+            <span class="meta-value">{{ p.shadowColor }}</span>
+          </div>
+        </div>
+        <div class="row">
+          <span class="row-label">Opacity</span>
+          <span class="meta-value">{{ p.shadowOpacity.toFixed(2) }}</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Distance</span>
+          <span class="meta-value">{{ p.shadowDistance.toFixed(1) }}</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Blur</span>
+          <span class="meta-value">{{ p.shadowBlur.toFixed(2) }}</span>
+        </div>
+      }
+
+    </div>
+  }
+
+</div>

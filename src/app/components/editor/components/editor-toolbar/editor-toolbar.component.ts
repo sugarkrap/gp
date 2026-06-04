@@ -199,9 +199,35 @@ export class EditorToolbarComponent {
   }
 
   deleteObjectRequest = output<string>();
+  deleteMultipleRequest = output<string[]>();
+
+  /** IDs marked for bulk deletion via Ctrl+Click. */
+  readonly paletteSelection = signal<Set<string>>(new Set());
+  readonly paletteSelectionCount = computed(() => this.paletteSelection().size);
 
   requestDeleteObject(id: string): void {
     this.deleteObjectRequest.emit(id);
+  }
+
+  onThumbClick(e: MouseEvent, id: string): void {
+    if (e.ctrlKey || e.shiftKey) {
+      const next = new Set(this.paletteSelection());
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      this.paletteSelection.set(next);
+    } else {
+      this.objectSelect.emit(id);
+    }
+  }
+
+  requestDeleteSelected(): void {
+    const ids = [...this.paletteSelection()];
+    if (!ids.length) return;
+    this.deleteMultipleRequest.emit(ids);
+  }
+
+  clearPaletteSelection(): void {
+    this.paletteSelection.set(new Set());
   }
 
   collisionStatus = signal<"idle" | "running" | "done" | "error">("idle");

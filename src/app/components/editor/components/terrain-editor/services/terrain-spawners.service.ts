@@ -4,7 +4,7 @@ import type { SpawnerInfo } from "../../../../../common/models/spawner.model";
 import { ENTITY_TYPES } from "../../../../../common/models/spawner.model";
 import type { PlacedSpawner } from "../terrain.types";
 import { TerrainSceneService } from "./terrain-scene.service";
-import type { PlacedSpawnerRecord } from "./terrain-tiles.service";
+import type { PlacedSpawnerRecord } from "./terrain-grid.service";
 
 @Injectable()
 export class TerrainSpawnersService {

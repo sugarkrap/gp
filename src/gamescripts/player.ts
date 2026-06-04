@@ -1,4 +1,3 @@
-import { visitAll } from "@angular/compiler";
 import {
   AnimationClipsFor,
   CONTROLLER_EVENT_TYPE,
@@ -38,16 +37,26 @@ export class PlayerScript implements GameScript {
   onLoad(game: GameScriptAPI): void {
     game.disableCrouchCamera(); // yeah won't work with our Rose
     game.camera.attachBone("playerCamera", "Rose FBX/J_Bip_C_Head");
+    game.camera.attachBone("playerCamera", "Rose FBX/J_Bip_C_Head", {
+      // Position and quaternion from Rose FBX.collision.json "head" camera, in bone-local space.
+      position: [0.0054, 0.0251, -0.1157],
+      quaternion: [
+        -0.0010991650307090326, -0.8616867118065731, 0.00047766275877838876,
+        0.5074392321948511,
+      ],
+    });
     game.set({
       "fps.controller": {
         model: "Rose FBX",
         speed: 5,
         crouch: {
-          cooldown: 300,
           speedMultiplier: 0.6,
         },
       },
       model: {
+        "Rose FBX": {
+          scale: [0.3, 0.3, 0.3],
+        },
         "Rose FBX/J_Bip_C_Head": {
           visibility: {
             visible: false,
@@ -68,6 +77,11 @@ export class PlayerScript implements GameScript {
     event: ControllerEvent,
     game: GameScriptAPI,
   ): void | Promise<void> {
+    if (event.type === CONTROLLER_EVENT_TYPE.ACTION_CHANGE) {
+      let actionKey: PLAYER_ACTION | PlayerSpecialAction = event.action;
+      if (event.isCrouching && event.action === PLAYER_ACTION.WALKING) {
+        actionKey = PlayerSpecialAction.WALK_CROUCH;
+      }
     if (event.type !== CONTROLLER_EVENT_TYPE.ACTION_CHANGE) return;
 
     let actionKey: PLAYER_ACTION | PlayerSpecialAction = event.action;
@@ -75,6 +89,13 @@ export class PlayerScript implements GameScript {
       actionKey = PlayerSpecialAction.WALK_CROUCH;
     }
 
+      const targetAnimation = this.ANIMATIONS[actionKey];
+      if (targetAnimation) {
+        game.animate("Rose FBX", targetAnimation, {
+          duration: 400,
+          easing: "bezier",
+        });
+      }
     const targetAnimation = this.ANIMATIONS[actionKey];
     if (targetAnimation) {
       game.animate("Rose FBX", targetAnimation, {

@@ -61,7 +61,12 @@ export class ThreeService {
   private _followModel: THREE.Group | null = null;
 
   /** Active FOV tween (null when inactive). */
-  private _fovTween: { from: number; to: number; elapsed: number; duration: number } | null = null;
+  private _fovTween: {
+    from: number;
+    to: number;
+    elapsed: number;
+    duration: number;
+  } | null = null;
 
   /** Active camera lerp tween (null when inactive). */
   private _cameraTween: {
@@ -307,14 +312,20 @@ export class ThreeService {
 
   /** Crouch speed as a fraction of walk speed (FpsOptions.crouchSpeedFactor). */
   setCrouchSpeedFactor(factor: number): void {
-    if (this.fpsController) this.fpsController.crouchSpeedFactor = Math.max(0, factor);
+    if (this.fpsController)
+      this.fpsController.crouchSpeedFactor = Math.max(0, factor);
   }
 
   /**
    * Mount the player camera into the named prop-camera on the named model.
    * Returns true on success, false when the mount path is not found.
    */
-  mountCamera(modelName: string, cameraName: string, tweenPos = false, tweenRot = false): boolean {
+  mountCamera(
+    modelName: string,
+    cameraName: string,
+    tweenPos = false,
+    tweenRot = false,
+  ): boolean {
     const mp = this.entitiesSvc.findMountByPath(modelName, cameraName);
     if (!mp) return false;
     const config: MountConfig = {
@@ -325,11 +336,19 @@ export class ThreeService {
     return this._applyMount(config, tweenPos, tweenRot);
   }
 
-  mountCameraFromConfig(config: MountConfig, tweenPos = false, tweenRot = false): boolean {
+  mountCameraFromConfig(
+    config: MountConfig,
+    tweenPos = false,
+    tweenRot = false,
+  ): boolean {
     return this._applyMount(config, tweenPos, tweenRot);
   }
 
-  private _applyMount(config: MountConfig, tweenPos: boolean, tweenRot: boolean): boolean {
+  private _applyMount(
+    config: MountConfig,
+    tweenPos: boolean,
+    tweenRot: boolean,
+  ): boolean {
     if (!this.fpsController) return false;
     // When already mounted, preserve the player's current look direction —
     // only the delta between the two mounts' canonical forwards is applied.
@@ -338,11 +357,13 @@ export class ThreeService {
     if (tweenPos || tweenRot) {
       const fromPos = this.fpsController.position.clone();
       const fromYaw = this.fpsController.heading;
-      const fromPitch = (this.fpsController as unknown as { pitch: number }).pitch;
+      const fromPitch = (this.fpsController as unknown as { pitch: number })
+        .pitch;
       this.fpsController.mountOn(config, true); // always preserve look during tween
       this.isMounted.set(true);
       const toYaw = this.fpsController.heading; // = fromYaw + delta (may be 0)
-      const toPitch = (this.fpsController as unknown as { pitch: number }).pitch;
+      const toPitch = (this.fpsController as unknown as { pitch: number })
+        .pitch;
       // For mounted tweens, toPos = null: each frame we lerp toward wherever
       // _updateMounted places the camera, so a moving model is tracked live.
       this._cameraTween = {
@@ -383,7 +404,12 @@ export class ThreeService {
     clipName: string,
     options?:
       | boolean
-      | { duration?: number; easing?: string; blend?: boolean; immediate?: boolean },
+      | {
+          duration?: number;
+          easing?: string;
+          blend?: boolean;
+          immediate?: boolean;
+        },
   ): void {
     this.entitiesSvc.playAnimation(modelName, clipName, options as never);
   }
@@ -399,13 +425,18 @@ export class ThreeService {
    * Sets the player's position and look direction to the camera's world transform.
    * Returns `false` if the camera is not found.
    */
-  teleportToSceneCamera(name: string, tweenPos = false, tweenRot = false): boolean {
+  teleportToSceneCamera(
+    name: string,
+    tweenPos = false,
+    tweenRot = false,
+  ): boolean {
     const sc = this.entitiesSvc.findSceneCamera(name);
     if (!sc || !this.fpsController) return false;
     if (tweenPos || tweenRot) {
       const fromPos = this.fpsController.position.clone();
       const fromYaw = this.fpsController.heading;
-      const fromPitch = (this.fpsController as unknown as { pitch: number }).pitch;
+      const fromPitch = (this.fpsController as unknown as { pitch: number })
+        .pitch;
       this.fpsController.mountOff();
       this.isMounted.set(false);
       const euler = new THREE.Euler().setFromQuaternion(sc.quaternion, "YXZ");
@@ -440,6 +471,41 @@ export class ThreeService {
   }
 
   /**
+   * Teleport the player to a named spawner's position and facing.
+   * Returns `false` if the spawner is not found.
+   */
+  teleportToSpawner(name: string): boolean {
+    const sp = this.entitiesSvc.findSpawner(name);
+    if (!sp || !this.fpsController) return false;
+    this.fpsController.mountOff();
+    this.isMounted.set(false);
+    this.entitiesSvc.removeEntityBySpawnerName(name);
+    // Move the follow model first so any bone-mounted camera reads the right
+    // world position when the mount activates in the same game.set() call.
+    if (this._followModel) {
+      this._followModel.position.set(
+        sp.position.x,
+        sp.position.y,
+        sp.position.z,
+      );
+      this._followModel.rotation.y = sp.rotationY;
+      this._followModel.updateMatrixWorld(true);
+    }
+    const eyePos = sp.position.clone();
+    eyePos.y += this.fpsController.eyeHeight;
+    this.fpsController.teleportTo(eyePos, sp.rotationY, 0);
+    return true;
+  }
+
+  /** Set the scale of a spawned model's root group. Returns false if not found. */
+  setModelScale(name: string, x: number, y: number, z: number): boolean {
+    const group = this.entitiesSvc.findGroupByName(name);
+    if (!group) return false;
+    group.scale.set(x, y, z);
+    return true;
+  }
+
+  /**
    * Assign a follow-model by display name. While assigned (and not mounted),
    * the model's XZ position and Y rotation mirror the player every frame.
    * Pass `null` to detach.
@@ -467,7 +533,11 @@ export class ThreeService {
    * Enable or disable a named collision shape on a scene object.
    * Returns `true` when the shape was found.
    */
-  setCollisionEnabled(modelName: string, shapeName: string, enabled: boolean): boolean {
+  setCollisionEnabled(
+    modelName: string,
+    shapeName: string,
+    enabled: boolean,
+  ): boolean {
     return this.entitiesSvc.setShapeEnabled(modelName, shapeName, enabled);
   }
 
@@ -565,7 +635,11 @@ export class ThreeService {
             .sub(tw.modelStartPos);
           fromPos.add(drift);
         }
-        const lerpedPos = new THREE.Vector3().lerpVectors(fromPos, targetPos, e);
+        const lerpedPos = new THREE.Vector3().lerpVectors(
+          fromPos,
+          targetPos,
+          e,
+        );
         this.sceneSvc.camera.position.copy(lerpedPos);
         this.fpsController.position.copy(lerpedPos);
       }
@@ -575,7 +649,8 @@ export class ThreeService {
         const lerpedYaw = tw.fromYaw + (tw.toYaw - tw.fromYaw) * e;
         const lerpedPitch = tw.fromPitch + (tw.toPitch - tw.fromPitch) * e;
         (this.fpsController as unknown as { yaw: number }).yaw = lerpedYaw;
-        (this.fpsController as unknown as { pitch: number }).pitch = lerpedPitch;
+        (this.fpsController as unknown as { pitch: number }).pitch =
+          lerpedPitch;
         this.sceneSvc.camera.rotation.set(lerpedPitch, lerpedYaw, 0, "YXZ");
       }
 
@@ -595,6 +670,24 @@ export class ThreeService {
 
     if (this.debugSvc.enabled) {
       this.debugSvc.update(this.followModelId);
+    }
+
+    // ── Shadow camera follows player ─────────────────────────────────────────
+    // Snap to shadow-map texel grid to prevent shadow swimming as the player moves.
+    if (this.fpsController && this.sceneSvc.sunLight) {
+      const sl = this.sceneSvc.sunLight;
+      const pos = this.fpsController.position;
+      const frustumSize = 80; // matches camera.top/right = 40
+      const texel = frustumSize / sl.shadow.mapSize.width;
+      const tx = Math.round(pos.x / texel) * texel;
+      const tz = Math.round(pos.z / texel) * texel;
+      sl.target.position.set(tx, 0, tz);
+      sl.target.updateMatrixWorld();
+      sl.position.copy(
+        new THREE.Vector3(tx, 0, tz).add(
+          this.sceneSvc.sun.clone().multiplyScalar(100),
+        ),
+      );
     }
 
     this.sceneSvc.render(now);

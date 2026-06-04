@@ -3,8 +3,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { retargetClip } from "../../../../../three/animation-retarget";
 import { TerrainSceneService } from "./terrain-scene.service";
-import { TerrainTilesService } from "./terrain-tiles.service";
-import type { PlacedObjectRecord } from "./terrain-tiles.service";
+import { TerrainGridService } from "./terrain-grid.service";
+import type { PlacedObjectRecord } from "./terrain-grid.service";
 import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
 import { PropAnimationService } from "./prop-animation.service";
 import {
@@ -26,7 +26,7 @@ import { isCapsule } from "../../../../../common/models/bounding-box.model";
 @Injectable()
 export class TerrainObjectsService {
   private readonly sceneService = inject(TerrainSceneService);
-  private readonly tilesService = inject(TerrainTilesService);
+  private readonly tilesService = inject(TerrainGridService);
   readonly registry = inject(AssetRegistryService);
   private readonly propSvc = inject(PropAnimationService);
 

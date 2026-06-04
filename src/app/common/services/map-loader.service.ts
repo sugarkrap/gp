@@ -264,7 +264,8 @@ export class MapLoaderService {
 
     report(100);
 
-    // Extract baked model blobs from ZIP and create object URLs
+    // For maps saved with the old bake-on-scale system: extract baked GLBs and
+    // replace modelUrl with a blob URL so the correct pre-scaled mesh loads.
     const bakedModelUrls: Record<string, string> = {};
     for (const obj of objects) {
       if (obj.kind === "mesh" && obj.type === "model") {
@@ -272,8 +273,9 @@ export class MapLoaderService {
         if (bakedFile) {
           try {
             const blob = await bakedFile.async("blob");
-            bakedModelUrls[obj.id] = URL.createObjectURL(blob);
-            obj.bakedModelUrl = bakedModelUrls[obj.id];
+            const blobUrl = URL.createObjectURL(blob);
+            bakedModelUrls[obj.id] = blobUrl;
+            obj.modelUrl = blobUrl;
           } catch {
             // ignore
           }

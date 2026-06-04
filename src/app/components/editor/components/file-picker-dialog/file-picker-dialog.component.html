@@ -78,8 +78,9 @@
           class="filename-input"
           type="text"
           [ngModel]="selectedName()"
-          [readonly]="true"
-          placeholder="Select a file above"
+          (ngModelChange)="selectedName.set($event)"
+          [readonly]="mode() !== 'save'"
+          [placeholder]="mode() === 'save' ? 'Enter filename…' : 'Select a file above'"
           (keydown.enter)="onConfirm()"
         />
         @if (mode() !== 'load-prop') {

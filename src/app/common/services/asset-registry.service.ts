@@ -210,4 +210,18 @@ export class AssetRegistryService {
       console.warn("[AssetRegistry] Could not delete object:", err),
     );
   }
+
+  /** Remove multiple objects atomically — single server request prevents concurrent-write corruption. */
+  removeObjects(ids: string[]): void {
+    if (!ids.length) return;
+    const idSet = new Set(ids);
+    this.objects.update((list) => list.filter((o) => !idSet.has(o.id)));
+    fetch("/api/objects/bulk", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    }).catch((err) =>
+      console.warn("[AssetRegistry] Could not bulk-delete objects:", err),
+    );
+  }
 }

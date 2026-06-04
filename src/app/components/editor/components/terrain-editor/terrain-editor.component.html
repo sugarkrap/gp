@@ -112,7 +112,7 @@
       <app-preview-dialog
         [availableLods]="availableLods()"
         [currentLod]="activeLod()"
-        [currentSegments]="tilesSvc.currentSegments"
+        [currentSegments]="gridSvc.currentSegments"
         (lodChange)="setPreviewLod($event)"
         (cancelled)="showPreviewDialog.set(false)"
       />

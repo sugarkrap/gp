@@ -1628,105 +1628,6 @@
     "previewUrl": "/models/props/pasted__pCube41_preview.png"
   },
   {
-    "id": "obj-model-props-road-1x-halfcircle",
-    "name": "Road 1X HalfCircle",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Road_1X_HalfCircle.gltf",
-    "previewUrl": "/models/props/Road_1X_HalfCircle_preview.png"
-  },
-  {
-    "id": "obj-model-props-road-1x-straight",
-    "name": "Road 1X Straight",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Road_1X_Straight.gltf",
-    "previewUrl": "/models/props/Road_1X_Straight_preview.png"
-  },
-  {
-    "id": "obj-model-props-road-2x-halfcircle",
-    "name": "Road 2X HalfCircle",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Road_2X_HalfCircle.gltf",
-    "previewUrl": "/models/props/Road_2X_HalfCircle_preview.png"
-  },
-  {
-    "id": "obj-model-props-road-2x-straight",
-    "name": "Road 2X Straight",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Road_2X_Straight.gltf",
-    "previewUrl": "/models/props/Road_2X_Straight_preview.png"
-  },
-  {
-    "id": "obj-model-props-road-4x-halfcircle",
-    "name": "Road 4X HalfCircle",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Road_4X_HalfCircle.gltf",
-    "previewUrl": "/models/props/Road_4X_HalfCircle_preview.png"
-  },
-  {
-    "id": "obj-model-props-road-4x-straight",
-    "name": "Road 4X Straight",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Road_4X_Straight.gltf",
-    "previewUrl": "/models/props/Road_4X_Straight_preview.png"
-  },
-  {
-    "id": "obj-model-props-road-l-intersection",
-    "name": "Road L Intersection",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Road_L_Intersection.gltf",
-    "previewUrl": "/models/props/Road_L_Intersection_preview.png"
-  },
-  {
-    "id": "obj-model-props-road-t-intersection",
-    "name": "Road T Intersection",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Road_T_Intersection.gltf",
-    "previewUrl": "/models/props/Road_T_Intersection_preview.png"
-  },
-  {
-    "id": "obj-model-props-road-x-intersection",
-    "name": "Road X Intersection",
-    "type": "model",
-    "kind": "mesh",
-    "category": "static",
-    "subcategory": "props",
-    "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/Road_X_Intersection.gltf",
-    "previewUrl": "/models/props/Road_X_Intersection_preview.png"
-  },
-  {
     "id": "obj-model-props-pasted-pcube22-001",
     "name": "Pasted  PCube22.001",
     "type": "model",
@@ -1881,14 +1782,36 @@
     "previewUrl": "/models/props/pCube45_preview.png"
   },
   {
-    "id": "obj-model-props-cybervoinmale",
-    "name": "CyberVoinMale",
+    "id": "obj-model-props-id748",
+    "name": "ID748",
     "type": "model",
     "kind": "mesh",
     "category": "static",
     "subcategory": "props",
     "defaultColor": "#ffffff",
-    "modelUrl": "/models/props/CyberVoinMale.gltf",
-    "previewUrl": "/models/props/CyberVoinMale_preview.png"
+    "modelUrl": "/models/props/ID748.gltf",
+    "previewUrl": "/models/props/ID748_preview.png"
+  },
+  {
+    "id": "obj-model-props-id864",
+    "name": "ID864",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/ID864.gltf",
+    "previewUrl": "/models/props/ID864_preview.png"
+  },
+  {
+    "id": "obj-model-props-id913",
+    "name": "ID913",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/ID913.gltf",
+    "previewUrl": "/models/props/ID913_preview.png"
   }
 ]

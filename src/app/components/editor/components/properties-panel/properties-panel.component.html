@@ -55,9 +55,9 @@
     <div class="row">
       <span class="row-label">Position</span>
       <div class="vec3">
-        <label>X<input type="number" step="0.1" [value]="sel.position.x.toFixed(2)" (change)="onPos('x', $event)"></label>
-        <label>Y<input type="number" step="0.1" [value]="sel.position.y.toFixed(2)" (change)="onPos('y', $event)"></label>
-        <label>Z<input type="number" step="0.1" [value]="sel.position.z.toFixed(2)" (change)="onPos('z', $event)"></label>
+        <label>X<input type="number" step="0.001" [value]="sel.position.x.toFixed(3)" (change)="onPos('x', $event)"></label>
+        <label>Y<input type="number" step="0.001" [value]="sel.position.y.toFixed(3)" (change)="onPos('y', $event)"></label>
+        <label>Z<input type="number" step="0.001" [value]="sel.position.z.toFixed(3)" (change)="onPos('z', $event)"></label>
       </div>
     </div>
 

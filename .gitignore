@@ -7,6 +7,7 @@ tools/import/output
 tools/import/textures
 tools/import/models
 tools/import/animations
+tools/import/mat
 
 uploads
 

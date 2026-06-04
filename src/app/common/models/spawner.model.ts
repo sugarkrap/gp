@@ -1,4 +1,4 @@
-export const ENTITY_TYPES = ["intelligent-cube", "static"] as const;
+export const ENTITY_TYPES = ["intelligent-cube", "static", "player-spawn"] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
 /** Public projection of a placed spawner (for panels / signals). */

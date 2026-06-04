@@ -9,6 +9,7 @@ import {
   AxisVec,
   GizmoMode,
 } from "./components/scene-panel/scene-panel.component";
+import { PropPanelComponent } from "./components/prop-panel/prop-panel.component";
 import {
   FilePickerDialogComponent,
   FilePickerMode,
@@ -24,6 +25,7 @@ import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
     EditorToolbarComponent,
     TerrainEditorComponent,
     ScenePanelComponent,
+    PropPanelComponent,
     FilePickerDialogComponent,
     SettingsDialogComponent,
     ConfirmDialogComponent,
@@ -34,6 +36,7 @@ import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
 })
 export class EditorComponent implements HasUnsavedChanges {
   @ViewChild(TerrainEditorComponent) terrain!: TerrainEditorComponent;
+  @ViewChild(EditorToolbarComponent) toolbar?: EditorToolbarComponent;
 
   activeTool = signal<EditorTool>("select");
   selectedTextureId = signal<string | null>("tex-ground034");
@@ -54,6 +57,68 @@ export class EditorComponent implements HasUnsavedChanges {
   importCanSimplify = signal(false);
 
   private readonly registry = inject(AssetRegistryService);
+
+  // ── Scene placed-object deletion ────────────────────────────────────────────
+  sceneDeletePending = signal(false);
+  sceneDeleteMessage = computed(() => {
+    if (!this.sceneDeletePending()) return "";
+    const count = this.terrain?.objectsSvc.selectedIds().size ?? 0;
+    if (count === 1) {
+      const name = this.terrain?.objectsSvc.selectedInfo()?.name ?? "this object";
+      return `Remove "${name}" from the scene?`;
+    }
+    return `Remove ${count} objects from the scene?`;
+  });
+
+  onDeleteSelected(): void {
+    if ((this.terrain?.objectsSvc.selectedIds().size ?? 0) === 0) return;
+    this.sceneDeletePending.set(true);
+  }
+
+  confirmSceneDelete(): void {
+    this.terrain?.deleteSelected();
+    this.sceneDeletePending.set(false);
+  }
+
+  // ── Palette bulk deletion ──────────────────────────────────────────────────
+  deletePendingIds = signal<string[]>([]);
+  deletePendingIdsMessage = computed(() => {
+    const ids = this.deletePendingIds();
+    if (!ids.length) return "";
+    const totalInstances = ids.reduce(
+      (sum, id) => sum + (this.terrain?.objectsSvc.countPlacedByDef(id) ?? 0),
+      0,
+    );
+    const names = ids
+      .map((id) => this.registry.objects().find((o) => o.id === id)?.name ?? id)
+      .slice(0, 3)
+      .join('", "');
+    const ellipsis = ids.length > 3 ? ` and ${ids.length - 3} more` : "";
+    let msg = `Delete ${ids.length} objects ("${names}"${ellipsis}) from the palette and remove their files from disk?`;
+    if (totalInstances > 0) {
+      msg += `\n\n⚠ ${totalInstances} placed instance${totalInstances > 1 ? "s" : ""} will also be removed from the scene.`;
+    }
+    return msg;
+  });
+
+  onDeleteMultiplePaletteRequest(ids: string[]): void {
+    if (!ids.length) return;
+    this.deletePendingIds.set(ids);
+  }
+
+  confirmDeleteMultiplePalette(): void {
+    const ids = this.deletePendingIds();
+    let hadInstances = false;
+    for (const id of ids) {
+      if ((this.terrain?.objectsSvc.countPlacedByDef(id) ?? 0) > 0) hadInstances = true;
+      this.terrain?.objectsSvc.removePlacedByDef(id);
+    }
+    // Single bulk request — avoids concurrent-write corruption of objects.json.
+    this.registry.removeObjects(ids);
+    if (hadInstances) this.terrain?.historySvc.pushSnapshot();
+    this.toolbar?.clearPaletteSelection();
+    this.deletePendingIds.set([]);
+  }
 
   // ── Palette object deletion ─────────────────────────────────────────────────
   deletePendingId = signal<string | null>(null);
@@ -79,7 +144,7 @@ export class EditorComponent implements HasUnsavedChanges {
       const hadInstances = (this.terrain?.objectsSvc.countPlacedByDef(id) ?? 0) > 0;
       this.terrain?.objectsSvc.removePlacedByDef(id);
       this.registry.removeObject(id);
-      if (hadInstances) this.terrain?.tilesSvc.pushSnapshot();
+      if (hadInstances) this.terrain?.historySvc.pushSnapshot();
     }
     this.deletePendingId.set(null);
   }
@@ -238,9 +303,7 @@ export class EditorComponent implements HasUnsavedChanges {
   onPropAnimationChange(id: string | null): void {
     this.terrain?.updateSelectedPropAnimation(id);
   }
-  onDeleteSelected(): void {
-    this.terrain?.deleteSelected();
-  }
+
   onGizmoModeChange(mode: GizmoMode): void {
     this.terrain?.setGizmoMode(mode);
   }
@@ -255,7 +318,7 @@ export class EditorComponent implements HasUnsavedChanges {
 
   onTextureSelect(texId: string): void {
     this.selectedTextureId.set(texId);
-    this.terrain?.tilesSvc.preloadTextureImages(texId);
+    this.terrain?.paintSvc.preloadTextureImages(texId);
   }
 
   onToolChange(tool: EditorTool): void {

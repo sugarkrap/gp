@@ -32,9 +32,17 @@ export interface MountConfig {
    */
   modelRoot: THREE.Object3D;
   /**
-   * When true the controller does NOT drive modelRoot's rotation/position or
-   * apply gravity. The camera only reads modelRoot.matrixWorld each frame.
-   * Use for bone cameras and cinematic prop cameras.
+   * Optional node that provides the camera mount position. When set, the camera
+   * is positioned using this node's world matrix instead of modelRoot. Used for
+   * bone attachments where modelRoot is the actual model root (for rotation/movement)
+   * but the camera follows a specific bone.
+   */
+  mountNode?: THREE.Object3D;
+  /**
+   * When true the mount node (e.g. a bone) is driven by animation, not by the
+   * player controller. The controller still drives modelRoot rotation/position
+   * and applies gravity. Use for bone cameras where the bone transform is
+   * animated but the player should still control the model.
    */
   readonly?: boolean;
 }
@@ -268,9 +276,14 @@ export class FpsController {
     const newMountLocalYaw = 2 * Math.atan2(qy, qw);
 
     if (config.readonly) {
-      // Bone/cinematic camera: keep the player's current look direction; the
-      // camera will simply move to the bone's world position each frame.
-      this._mountLocalYaw = 0;
+      // Bone camera: drive _mountLocalYaw from the quaternion so the model
+      // stays aligned. On first mount snap yaw/pitch like a regular mount;
+      // on camera switches keep the player's current look direction.
+      if (!preserveLook) {
+        this.yaw = config.modelRoot.rotation.y + newMountLocalYaw;
+        this.pitch = 0;
+      }
+      this._mountLocalYaw = newMountLocalYaw;
     } else if (preserveLook) {
       // Compute the canonical forward of the previous and next mount and
       // rotate the player's current look by the difference.  If the two
@@ -507,81 +520,88 @@ export class FpsController {
     this._currentEyeHeight +=
       (targetEyeHeight - this._currentEyeHeight) * Math.min(1, delta * 10);
 
-    if (!m.readonly) {
-      // Drive the model's Y rotation: front (−Z) aligns with camera forward.
-      // yaw = modelRot.y + mountLocalYaw  →  modelRot.y = yaw − mountLocalYaw
-      m.modelRoot.rotation.y = this.yaw - this._mountLocalYaw;
+    // Drive the model's Y rotation: front (−Z) aligns with camera forward.
+    // yaw = modelRot.y + mountLocalYaw  →  modelRot.y = yaw − mountLocalYaw
+    // For bone attachments, add the bone's animated local yaw so the model
+    // compensates for the bone's current pose.
+    let effectiveMountLocalYaw = this._mountLocalYaw;
+    if (m.mountNode) {
+      const bq = m.mountNode.quaternion;
+      const boneYaw = 2 * Math.atan2(bq.y, bq.w);
+      effectiveMountLocalYaw += boneYaw;
+    }
+    m.modelRoot.rotation.y = this.yaw - effectiveMountLocalYaw;
 
-      // ── WASD movement: move the modelRoot so the camera follows the bone ──
-      let inputX = 0,
-        inputZ = 0;
-      if (this._locked && !this.frozen) {
-        if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) inputZ -= 1;
-        if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) inputZ += 1;
-        if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) inputX -= 1;
-        if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) inputX += 1;
-        const inputLen = Math.sqrt(inputX * inputX + inputZ * inputZ);
-        if (inputLen > 1) {
-          inputX /= inputLen;
-          inputZ /= inputLen;
-        }
+    // ── WASD movement: move the modelRoot so the camera follows the bone ──
+    let inputX = 0,
+      inputZ = 0;
+    if (this._locked && !this.frozen) {
+      if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) inputZ -= 1;
+      if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) inputZ += 1;
+      if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) inputX -= 1;
+      if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) inputX += 1;
+      const inputLen = Math.sqrt(inputX * inputX + inputZ * inputZ);
+      if (inputLen > 1) {
+        inputX /= inputLen;
+        inputZ /= inputLen;
       }
-      const sy = Math.sin(this.yaw);
-      const cy = Math.cos(this.yaw);
-      const effectiveMountSpeed =
-        this.speed * (this._isCrouching ? this.crouchSpeedFactor : 1);
-      // Write back to velocity so _computeAction() can detect WALKING.
-      this.velocity.x = (inputX * cy + inputZ * sy) * effectiveMountSpeed;
-      this.velocity.z = (-inputX * sy + inputZ * cy) * effectiveMountSpeed;
-      m.modelRoot.position.x += this.velocity.x * delta;
-      m.modelRoot.position.z += this.velocity.z * delta;
+    }
+    const sy = Math.sin(this.yaw);
+    const cy = Math.cos(this.yaw);
+    const effectiveMountSpeed =
+      this.speed * (this._isCrouching ? this.crouchSpeedFactor : 1);
+    // Write back to velocity so _computeAction() can detect WALKING.
+    this.velocity.x = (inputX * cy + inputZ * sy) * effectiveMountSpeed;
+    this.velocity.z = (-inputX * sy + inputZ * cy) * effectiveMountSpeed;
+    m.modelRoot.position.x += this.velocity.x * delta;
+    m.modelRoot.position.z += this.velocity.z * delta;
 
-      // ── Gravity, floor detection & jump ──────────────────────────────────────
-      const terrainFloorY = getFloorHeight(
+    // ── Gravity, floor detection & jump ──────────────────────────────────────
+    const terrainFloorY = getFloorHeight(
+      m.modelRoot.position.x,
+      m.modelRoot.position.z,
+    );
+    const combinedFloorYM = this._obstacleFloorY > terrainFloorY
+      ? this._obstacleFloorY
+      : terrainFloorY;
+    this.onFloor = m.modelRoot.position.y <= combinedFloorYM + 0.05;
+    if (this.onFloor) {
+      if (this.velocity.y < 0) this.velocity.y = 0;
+      m.modelRoot.position.y = combinedFloorYM;
+    } else {
+      this.velocity.y -= this.gravity * delta;
+    }
+    if (this.keys.has("Space") && this.onFloor && !this.frozen) {
+      this.velocity.y = this.jumpVelocity;
+      this.onFloor = false;
+      this._obstacleFloorY = -Infinity;
+    }
+    m.modelRoot.position.y += this.velocity.y * delta;
+
+    // ── Obstacle collision against the model's capsule (feet = modelRoot.y) ─
+    if (obstacles.length > 0) {
+      const feetY = m.modelRoot.position.y;
+      const headY = m.modelRoot.position.y + this.eyeHeight;
+      this.resolveObstacles(m.modelRoot.position, feetY, headY, obstacles);
+      // Re-clamp to terrain floor after XZ push.
+      const floorAfter = getFloorHeight(
         m.modelRoot.position.x,
         m.modelRoot.position.z,
       );
-      const combinedFloorYM = this._obstacleFloorY > terrainFloorY
-        ? this._obstacleFloorY
-        : terrainFloorY;
-      this.onFloor = m.modelRoot.position.y <= combinedFloorYM + 0.05;
-      if (this.onFloor) {
+      if (m.modelRoot.position.y < floorAfter) {
+        m.modelRoot.position.y = floorAfter;
         if (this.velocity.y < 0) this.velocity.y = 0;
-        m.modelRoot.position.y = combinedFloorYM;
-      } else {
-        this.velocity.y -= this.gravity * delta;
       }
-      if (this.keys.has("Space") && this.onFloor && !this.frozen) {
-        this.velocity.y = this.jumpVelocity;
-        this.onFloor = false;
-        this._obstacleFloorY = -Infinity;
-      }
-      m.modelRoot.position.y += this.velocity.y * delta;
-
-      // ── Obstacle collision against the model's capsule (feet = modelRoot.y) ─
-      if (obstacles.length > 0) {
-        const feetY = m.modelRoot.position.y;
-        const headY = m.modelRoot.position.y + this.eyeHeight;
-        this.resolveObstacles(m.modelRoot.position, feetY, headY, obstacles);
-        // Re-clamp to terrain floor after XZ push.
-        const floorAfter = getFloorHeight(
-          m.modelRoot.position.x,
-          m.modelRoot.position.z,
-        );
-        if (m.modelRoot.position.y < floorAfter) {
-          m.modelRoot.position.y = floorAfter;
-          if (this.velocity.y < 0) this.velocity.y = 0;
-        }
-        // Post-resolve: snap onto obstacle tops (feet = modelRoot.y in mounted path).
-        this._updateObstacleFloor(m.modelRoot.position, 0, obstacles);
-      } else {
-        this._obstacleFloorY = -Infinity;
-      }
-
-      // Recompute the model's world matrix so the mount world position is
-      // up-to-date after we changed rotation and position.
-      m.modelRoot.updateWorldMatrix(true, false);
+      // Post-resolve: snap onto obstacle tops (feet = modelRoot.y in mounted path).
+      this._updateObstacleFloor(m.modelRoot.position, 0, obstacles);
+    } else {
+      this._obstacleFloorY = -Infinity;
     }
+
+    // Recompute the mount node's world matrix so the camera position is
+    // up-to-date after we changed rotation and position.
+    const mountNode = m.mountNode ?? m.modelRoot;
+    mountNode.updateWorldMatrix(true, false);
 
     // Place the camera at the mount's world position, offset downward while
     // crouching so the camera mirrors the free-FPS eye-height behaviour.
@@ -590,7 +610,7 @@ export class FpsController {
       m.localPosition[1],
       m.localPosition[2],
     );
-    mountWorld.applyMatrix4(m.modelRoot.matrixWorld);
+    mountWorld.applyMatrix4(mountNode.matrixWorld);
     if (this.crouchCameraEnabled) {
       mountWorld.y -= this.eyeHeight - this._currentEyeHeight; // 0 when standing, −0.7 when crouched
     }
