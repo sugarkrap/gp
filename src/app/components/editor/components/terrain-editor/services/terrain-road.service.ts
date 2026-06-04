@@ -294,7 +294,7 @@ export class TerrainRoadService {
   }
 
   private _showGhost(def: RoadPieceDef, pos: THREE.Vector3, rotY: number): void {
-    this._hideGhost();
+    this._disposeGhostGroup();
     if (!this.scene.scene) return;
 
     const getH = (x: number, z: number): number => this.grid.getTerrainHeight(x, z);
@@ -310,21 +310,26 @@ export class TerrainRoadService {
     mesh.renderOrder = 998;
 
     const group = new THREE.Group();
-    group.position.set(pos.x, 0, pos.z);
-    group.rotation.y = rotY;
     group.add(mesh);
 
     this.scene.scene.add(group);
     this._ghostGroup = group;
   }
 
-  private _hideGhost(): void {
+  /** Remove and dispose the ghost mesh without touching _ghostPos. */
+  private _disposeGhostGroup(): void {
     if (!this._ghostGroup) return;
     if (this.scene.scene) this.scene.scene.remove(this._ghostGroup);
     this._ghostGroup.traverse((o) => {
       (o as THREE.Mesh).geometry?.dispose();
+      (o as THREE.Mesh).material instanceof THREE.Material &&
+        ((o as THREE.Mesh).material as THREE.Material).dispose();
     });
     this._ghostGroup = null;
+  }
+
+  private _hideGhost(): void {
+    this._disposeGhostGroup();
     this._ghostPos = null;
   }
 
