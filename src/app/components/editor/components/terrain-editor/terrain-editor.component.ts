@@ -1306,6 +1306,24 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.historySvc.pushSnapshot();
   }
 
+  // ─── Decal layers ────────────────────────────────────────────────────────────
+
+  addDecalLayer(): void {
+    this.decalSvc.addDecalLayer();
+  }
+
+  selectDecalLayer(id: string): void {
+    this.decalSvc.activeLayerId.set(id);
+  }
+
+  setDecalLayerIndex(change: { id: string; index: number }): void {
+    this.decalSvc.setDecalLayerIndex(change.id, change.index);
+  }
+
+  deleteDecalLayer(id: string): void {
+    this.decalSvc.deleteDecalLayerById(id);
+  }
+
   // ─── Spawners ────────────────────────────────────────────────────────────────
 
   selectSpawner(id: string | null): void {
@@ -1842,6 +1860,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         this.deleteSelected();
       } else if (this.spawnersSvc.selectedSpawnerId()) {
         this.deleteSelectedSpawner();
+      } else if (this.decalSvc.activeLayerId() && this.paintSvc.paintBrushType() === 'decal') {
+        const layerId = this.decalSvc.activeLayerId();
+        if (layerId) this.decalSvc.deleteDecalLayerById(layerId);
       }
     }
     this.keys.add(e.code);

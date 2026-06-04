@@ -38,3 +38,9 @@
   <button class="history-btn" [disabled]="!canUndo()" (click)="undo.emit()" title="Undo (Ctrl+Z)">↩ Undo</button>
   <button class="history-btn" [disabled]="!canRedo()" (click)="redo.emit()" title="Redo (Ctrl+Y)">↪ Redo</button>
 </div>
+
+@if (paintBrushType() === 'decal') {
+  <div class="history-row">
+    <button class="history-btn add-layer-btn" (click)="addDecalLayer.emit()" title="Add a new decal layer">+ Add Layer</button>
+  </div>
+}

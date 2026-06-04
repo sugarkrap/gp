@@ -395,7 +395,9 @@ export class TerrainSaveService {
       }
     }
 
-    if (map.decalLayer) {
+    if (map.decalLayers && map.decalLayers.length > 0) {
+      this.decalSvc.loadCanvasDecalLayers(map.decalLayers);
+    } else if (map.decalLayer) {
       this.decalSvc.loadCanvasDecal(map.decalLayer);
     }
     this.roadSvc.loadSegments(map.roadSegments ?? []);
@@ -596,27 +598,25 @@ export class TerrainSaveService {
     }));
 
     // Decal channels are saved as binary PNGs (stored, not deflated — they're
-    // already compressed) and referenced by bounds only. Embedding them as
-    // base64 in scene.json and DEFLATEing that was the bulk of the save cost.
-    const decal = this.decalSvc.canvasDecal;
-    let decalLayer: { minX: number; maxX: number; minZ: number; maxZ: number } | null =
-      null;
-    if (decal) {
-      decalLayer = {
-        minX: decal.minX,
-        maxX: decal.maxX,
-        minZ: decal.minZ,
-        maxZ: decal.maxZ,
-      };
-      const store = { compression: "STORE" as const };
-      zip.file("decal-color.png", await canvasToPng(decal.canvas), store);
-      zip.file("decal-normal.png", await canvasToPng(decal.normalCanvas), store);
-      zip.file("decal-rough.png", await canvasToPng(decal.roughCanvas), store);
+    // already compressed) and referenced by bounds only.
+    const store = { compression: "STORE" as const };
+    const dataUrlToBlob = async (dataUrl: string): Promise<Blob> => {
+      const res = await fetch(dataUrl);
+      return res.blob();
+    };
+    const decalLayerRecords = this.decalSvc.getCanvasDecalRecords();
+    const decalLayersJson: { id: string; layerIndex: number; minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
+    for (const rec of decalLayerRecords) {
+      const idx = rec.layerIndex;
+      zip.file(`decal-${idx}-color.png`, await dataUrlToBlob(rec.imageData), store);
+      if (rec.normalImageData) zip.file(`decal-${idx}-normal.png`, await dataUrlToBlob(rec.normalImageData), store);
+      if (rec.roughImageData) zip.file(`decal-${idx}-rough.png`, await dataUrlToBlob(rec.roughImageData), store);
+      decalLayersJson.push({ id: rec.id, layerIndex: idx, minX: rec.minX, maxX: rec.maxX, minZ: rec.minZ, maxZ: rec.maxZ });
     }
     zip.file(
       "scene.json",
       JSON.stringify(
-        { objects, spawners, decals: [], decalLayer, roadSegments: this.roadSvc.getSegments() },
+        { objects, spawners, decals: [], decalLayers: decalLayersJson, roadSegments: this.roadSvc.getSegments() },
         null,
         2,
       ),
@@ -715,8 +715,8 @@ export class TerrainSaveService {
       rimColor: s.rimColor,
       rimIntensity: parseFloat(s.rimIntensity.toFixed(3)),
     }));
-    const decalLayer = this.decalSvc.getCanvasDecalRecord() ?? null;
-    this.downloadJson({ objects, spawners, decals: [], decalLayer }, "scene.json");
+    const decalLayerRecords = this.decalSvc.getCanvasDecalRecords();
+    this.downloadJson({ objects, spawners, decals: [], decalLayers: decalLayerRecords }, "scene.json");
   }
 
   private downloadJson(data: unknown, filename: string): void {

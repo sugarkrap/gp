@@ -78,6 +78,7 @@ export class EditorToolbarComponent {
   textureSelect = output<string>();
   objectSelect = output<string>();
   segmentsChange = output<number>();
+  addDecalLayerClick = output<void>();
   brushModeChange = output<BrushMode>();
   brushSizeChange = output<number>();
   brushStrengthChange = output<number>();

@@ -103,9 +103,20 @@ export class MapLoaderService {
           spawners?: Record<string, unknown>[];
           decals?: Record<string, unknown>[];
           roadSegments?: import("../models/road.model").RoadSegment[];
+          /** Multi-layer (new format). */
+          decalLayers?: Array<{
+            id: string;
+            layerIndex: number;
+            imageData?: string;
+            normalImageData?: string;
+            roughImageData?: string;
+            minX: number;
+            maxX: number;
+            minZ: number;
+            maxZ: number;
+          }>;
+          /** Legacy single-layer (old format). */
           decalLayer?: {
-            /** Legacy: base64 PNG embedded inline. New saves store binary
-             *  decal-*.png files in the zip and omit these. */
             imageData?: string;
             normalImageData?: string;
             roughImageData?: string;
@@ -120,24 +131,42 @@ export class MapLoaderService {
     const rawSpawners: Record<string, unknown>[] = sceneJson?.spawners ?? [];
     const rawDecals: Record<string, unknown>[] = sceneJson?.decals ?? [];
 
-    // Decal channels: prefer the binary decal-*.png files (new saves); fall
-    // back to inline base64 in scene.json (legacy maps). Binary files are read
-    // as blob URLs, which Image.src consumes just like a data URL.
+    const blobUrl = async (name: string): Promise<string | undefined> => {
+      const file = zip.file(name);
+      return file ? URL.createObjectURL(await file.async("blob")) : undefined;
+    };
+
+    // Decal channels: prefer binary PNG files in the zip; fall back to inline
+    // base64 in scene.json (legacy maps).
     let decalLayer: ParsedMap["decalLayer"] = null;
-    if (sceneJson?.decalLayer) {
+    let decalLayers: ParsedMap["decalLayers"];
+
+    if (sceneJson?.decalLayers && sceneJson.decalLayers.length > 0) {
+      decalLayers = [];
+      for (const dl of sceneJson.decalLayers) {
+        const idx = dl.layerIndex;
+        const imageData = (await blobUrl(`decal-${idx}-color.png`)) ?? dl.imageData;
+        if (!imageData) continue;
+        decalLayers.push({
+          id: dl.id,
+          layerIndex: idx,
+          imageData,
+          normalImageData: (await blobUrl(`decal-${idx}-normal.png`)) ?? dl.normalImageData,
+          roughImageData: (await blobUrl(`decal-${idx}-rough.png`)) ?? dl.roughImageData,
+          minX: dl.minX,
+          maxX: dl.maxX,
+          minZ: dl.minZ,
+          maxZ: dl.maxZ,
+        });
+      }
+    } else if (sceneJson?.decalLayer) {
       const dl = sceneJson.decalLayer;
-      const blobUrl = async (name: string): Promise<string | undefined> => {
-        const file = zip.file(name);
-        return file ? URL.createObjectURL(await file.async("blob")) : undefined;
-      };
       const imageData = (await blobUrl("decal-color.png")) ?? dl.imageData;
       if (imageData) {
         decalLayer = {
           imageData,
-          normalImageData:
-            (await blobUrl("decal-normal.png")) ?? dl.normalImageData,
-          roughImageData:
-            (await blobUrl("decal-rough.png")) ?? dl.roughImageData,
+          normalImageData: (await blobUrl("decal-normal.png")) ?? dl.normalImageData,
+          roughImageData: (await blobUrl("decal-rough.png")) ?? dl.roughImageData,
           minX: dl.minX,
           maxX: dl.maxX,
           minZ: dl.minZ,
@@ -314,6 +343,7 @@ export class MapLoaderService {
       spawners,
       decals,
       decalLayer,
+      decalLayers,
       roadSegments: (sceneJson?.roadSegments ?? []).map((s) => ({
         ...s,
         styleId: (s as { styleId?: string }).styleId ?? "generated",

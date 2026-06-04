@@ -98,11 +98,13 @@
             [brushShape]="brushShape()"
             [canUndo]="canUndo()"
             [canRedo]="canRedo()"
+            [paintBrushType]="paintBrushType()"
             (brushSizeChange)="brushSizeChange.emit($event)"
             (brushStrengthChange)="brushStrengthChange.emit($event)"
             (brushShapeChange)="brushShapeChange.emit($event)"
             (undo)="undoClick.emit()"
             (redo)="redoClick.emit()"
+            (addDecalLayer)="addDecalLayerClick.emit()"
           />
         }
 

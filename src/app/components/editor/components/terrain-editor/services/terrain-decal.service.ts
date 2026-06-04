@@ -1,4 +1,4 @@
-import { Injectable, inject } from "@angular/core";
+import { Injectable, inject, signal, computed } from "@angular/core";
 import * as THREE from "three";
 import { TerrainSceneService } from "./terrain-scene.service";
 import { TerrainGridService } from "./terrain-grid.service";
@@ -50,23 +50,97 @@ export interface DecalLayerRecord {
   maxZ: number;
 }
 
+export interface DecalLayerSaveRecord extends DecalLayerRecord {
+  id: string;
+  layerIndex: number;
+}
+
+export interface DecalLayerInfo {
+  id: string;
+  layerIndex: number;
+}
+
+interface DecalLayerEntry {
+  id: string;
+  layerIndex: number;
+  data: CanvasDecalLayer;
+}
+
 @Injectable()
 export class TerrainDecalService {
   private readonly scene = inject(TerrainSceneService);
   private readonly grid = inject(TerrainGridService);
   private readonly registry = inject(AssetRegistryService);
 
-  canvasDecal: CanvasDecalLayer | null = null;
+  private readonly _layerEntries = signal<DecalLayerEntry[]>([]);
+  readonly activeLayerId = signal<string | null>(null);
+
+  readonly decalLayerInfos = computed<DecalLayerInfo[]>(() =>
+    this._layerEntries().map(e => ({ id: e.id, layerIndex: e.layerIndex }))
+  );
+
+  /** Returns the active layer's canvas data (null if no active layer). */
+  get canvasDecal(): CanvasDecalLayer | null {
+    const id = this.activeLayerId();
+    if (!id) return null;
+    return this._layerEntries().find(e => e.id === id)?.data ?? null;
+  }
 
   private _lastDecalStamp: { x: number; z: number } | null = null;
   private _dabCanvas: HTMLCanvasElement | null = null;
   private _dabCtx: CanvasRenderingContext2D | null = null;
   private _dabCanvasSize = 0;
   private _patternCache = new Map<string, CanvasPattern>();
-  private _decalDebugPanel: HTMLDivElement | null = null;
+  private _decalDebugPanels = new Map<string, HTMLDivElement>();
   private readonly _imgCache = new Map<string, HTMLImageElement>();
 
   // ─── Public API ──────────────────────────────────────────────────────────────
+
+  addDecalLayer(): string {
+    const id = `decal-layer-${Date.now()}`;
+    const entries = this._layerEntries();
+    const maxIdx = entries.reduce((m, e) => Math.max(m, e.layerIndex), -1);
+    const layerIndex = maxIdx + 1;
+    const data = this._buildCanvasLayer(layerIndex);
+    this._layerEntries.update(arr => [...arr, { id, layerIndex, data }]);
+    this.activeLayerId.set(id);
+    this._appendDebugForLayer(id, data);
+    return id;
+  }
+
+  deleteDecalLayerById(id: string): void {
+    const entry = this._layerEntries().find(e => e.id === id);
+    if (!entry) return;
+    this._disposeLayerData(entry.data);
+    this._removeDebugForLayer(id);
+    this._layerEntries.update(arr => arr.filter(e => e.id !== id));
+    if (this.activeLayerId() === id) {
+      const remaining = this._layerEntries();
+      this.activeLayerId.set(remaining.length > 0 ? remaining[remaining.length - 1].id : null);
+    }
+    this.scene.hasChanges.set(true);
+  }
+
+  setDecalLayerIndex(id: string, newIndex: number): void {
+    const entries = this._layerEntries();
+    const target = entries.find(e => e.id === id);
+    if (!target) return;
+    const displaced = entries.find(e => e.id !== id && e.layerIndex === newIndex);
+    const oldIndex = target.layerIndex;
+    this._layerEntries.update(arr => arr.map(e => {
+      if (e.id === id) return { ...e, layerIndex: newIndex };
+      if (displaced && e.id === displaced.id) return { ...e, layerIndex: oldIndex };
+      return e;
+    }));
+    // Update Y positions and renderOrder for affected entries
+    const updated = this._layerEntries();
+    const updatedTarget = updated.find(e => e.id === id);
+    const updatedDisplaced = displaced ? updated.find(e => e.id === displaced.id) : undefined;
+    if (updatedTarget) this._updateLayerMeshHeights(updatedTarget);
+    if (updatedDisplaced) this._updateLayerMeshHeights(updatedDisplaced);
+    this._syncRenderOrders();
+    this.scene.hasChanges.set(true);
+  }
 
   paintDecal(e: MouseEvent, texId: string): void {
     this.paintDecalAt(e.clientX, e.clientY, texId);
@@ -85,11 +159,6 @@ export class TerrainDecalService {
     if (!hits.length) return;
 
     const worldPt = hits[0].point;
-    const worldRadius = this.grid.SIZE / this.grid.currentSegments; // will be multiplied by brushSize below — passed via closure
-    // NOTE: brushSize is owned by TerrainSculptService but decal painting needs it.
-    // We read it from the caller; paintDecalAt accepts it as an optional param.
-    // For backwards-compat the brush radius is computed inside this method using
-    // grid.SIZE and currentSegments — callers should use the overload below.
     this._paintDecalAtPoint(worldPt, tex, clientX, clientY);
   }
 
@@ -122,7 +191,9 @@ export class TerrainDecalService {
     }
     this._lastDecalStamp = { x: worldPt.x, z: worldPt.z };
 
-    const layer = this.getOrCreateCanvasDecal();
+    const layer = this._getActiveLayerData();
+    if (!layer) return;
+
     const { canvas: bigCanvas, minX, maxX, minZ, maxZ } = layer;
     const W = bigCanvas.width;
     const H = bigCanvas.height;
@@ -195,9 +266,12 @@ export class TerrainDecalService {
       tileCtx.drawImage(this._dabCanvas!, Math.round(tileCx - r), Math.round(tileCy - r));
     };
 
+    const activeEntry = this._getActiveEntry();
+    if (!activeEntry) return;
+
     for (let col = minCol; col <= maxCol; col++) {
       for (let row = minRow; row <= maxRow; row++) {
-        const tile = this.getOrCreateDecalTile(col, row);
+        const tile = this._getOrCreateDecalTile(activeEntry, col, row);
         const tileCx = cx - col * TILE_SIZE;
         const tileCy = cy - row * TILE_SIZE;
         const key = `${col},${row}`;
@@ -234,7 +308,7 @@ export class TerrainDecalService {
       }
     }
 
-    this._scheduleRecompose();
+    this._scheduleRecompose(activeEntry);
     this.scene.hasChanges.set(true);
   }
 
@@ -244,7 +318,9 @@ export class TerrainDecalService {
     brushSizeSegments: number,
     brushStrength: number,
   ): void {
-    if (!this.canvasDecal) return;
+    const activeEntry = this._getActiveEntry();
+    if (!activeEntry) return;
+    const layer = activeEntry.data;
 
     this.scene.setMouseCoords(clientX, clientY);
     this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
@@ -256,9 +332,9 @@ export class TerrainDecalService {
 
     const worldPt = hits[0].point;
     const worldRadius = brushSizeSegments * (this.grid.SIZE / this.grid.currentSegments);
-    const { minX, maxX, minZ, maxZ } = this.canvasDecal;
-    const W = this.canvasDecal.canvas.width;
-    const H = this.canvasDecal.canvas.height;
+    const { minX, maxX, minZ, maxZ } = layer;
+    const W = layer.canvas.width;
+    const H = layer.canvas.height;
 
     const cx = ((worldPt.x - minX) / (maxX - minX)) * W;
     const cy = ((worldPt.z - minZ) / (maxZ - minZ)) * H;
@@ -287,49 +363,54 @@ export class TerrainDecalService {
 
     for (let col = minCol; col <= maxCol; col++) {
       for (let row = minRow; row <= maxRow; row++) {
-        const tile = this.getOrCreateDecalTile(col, row);
+        const tile = this._getOrCreateDecalTile(activeEntry, col, row);
         const tileCx = cx - col * TILE_SIZE;
         const tileCy = cy - row * TILE_SIZE;
         eraseOnTile(tile.ctx, tileCx, tileCy);
         eraseOnTile(tile.normalCtx, tileCx, tileCy);
         eraseOnTile(tile.roughCtx, tileCx, tileCy);
-        this.canvasDecal.dirtyTiles.add(`${col},${row}`);
+        layer.dirtyTiles.add(`${col},${row}`);
       }
     }
 
-    this._scheduleRecompose();
+    this._scheduleRecompose(activeEntry);
     this.scene.hasChanges.set(true);
   }
 
-  // Shim used by the legacy paintDecal path — resolves brush values internally.
-  private _paintDecalAtPoint(worldPt: THREE.Vector3, tex: { id: string; url?: string; color: string; normalUrl?: string; roughnessUrl?: string }, _clientX: number, _clientY: number): void {
-    // Legacy path without brush params — not normally reached after the paint
-    // service is wired up. No-op to avoid runtime errors.
-    void worldPt; void tex;
-  }
-
   updateDecalMeshHeights(): void {
-    if (!this.canvasDecal) return;
-    const { mesh, minX, maxX, minZ, maxZ } = this.canvasDecal;
-    const pos = mesh.geometry.attributes["position"] as THREE.BufferAttribute;
-    const cx = (minX + maxX) / 2;
-    const cz = (minZ + maxZ) / 2;
-    for (let i = 0; i < pos.count; i++) {
-      const worldX = pos.getX(i) + cx;
-      const worldZ = pos.getZ(i) + cz;
-      pos.setY(i, this.grid.getTerrainHeight(worldX, worldZ) + 0.02);
+    for (const entry of this._layerEntries()) {
+      this._updateLayerMeshHeights(entry);
     }
-    pos.needsUpdate = true;
   }
 
   resetDecalStroke(): void {
     this._lastDecalStamp = null;
   }
 
+  /** Returns records for all layers (for saving). */
+  getCanvasDecalRecords(): DecalLayerSaveRecord[] {
+    const results: DecalLayerSaveRecord[] = [];
+    for (const entry of this._layerEntries()) {
+      this._recomposeLayerData(entry.data);
+      const { canvas, normalCanvas, roughCanvas, minX, maxX, minZ, maxZ } = entry.data;
+      results.push({
+        id: entry.id,
+        layerIndex: entry.layerIndex,
+        imageData: canvas.toDataURL("image/png"),
+        normalImageData: normalCanvas.toDataURL("image/png"),
+        roughImageData: roughCanvas.toDataURL("image/png"),
+        minX, maxX, minZ, maxZ,
+      });
+    }
+    return results;
+  }
+
+  /** Legacy single-layer record (used by saveScene JSON download). */
   getCanvasDecalRecord(): DecalLayerRecord | null {
-    if (!this.canvasDecal) return null;
-    this.recomposeDecalLayer();
-    const { canvas, normalCanvas, roughCanvas, minX, maxX, minZ, maxZ } = this.canvasDecal;
+    const active = this.canvasDecal;
+    if (!active) return null;
+    this._recomposeLayerData(active);
+    const { canvas, normalCanvas, roughCanvas, minX, maxX, minZ, maxZ } = active;
     return {
       imageData: canvas.toDataURL("image/png"),
       normalImageData: normalCanvas.toDataURL("image/png"),
@@ -340,73 +421,40 @@ export class TerrainDecalService {
 
   loadCanvasDecal(record: DecalLayerRecord): void {
     this.clearCanvasDecal();
-    const { imageData, normalImageData, roughImageData, minX, maxX, minZ, maxZ } = record;
+    const id = `decal-layer-${Date.now()}`;
+    const data = this._buildCanvasLayerFromRecord(record, 0);
+    this._layerEntries.update(() => [{ id, layerIndex: 0, data }]);
+    this.activeLayerId.set(id);
+    this._appendDebugForLayer(id, data);
+  }
 
-    const canvas = document.createElement("canvas");
-    canvas.width = BIG_SIZE; canvas.height = BIG_SIZE;
-    const ctx = canvas.getContext("2d")!;
-    const img = new Image();
-    img.onload = () => { ctx.drawImage(img, 0, 0); if (this.canvasDecal) this.canvasDecal.texture.needsUpdate = true; };
-    img.src = imageData;
-
-    const normalCanvas = document.createElement("canvas");
-    normalCanvas.width = BIG_SIZE; normalCanvas.height = BIG_SIZE;
-    const normalCtx = normalCanvas.getContext("2d")!;
-    normalCtx.fillStyle = "rgb(128,128,255)"; normalCtx.fillRect(0, 0, BIG_SIZE, BIG_SIZE);
-    const normalTexture = new THREE.CanvasTexture(normalCanvas);
-    normalTexture.colorSpace = THREE.NoColorSpace;
-    if (normalImageData) {
-      const nImg = new Image();
-      nImg.onload = () => { normalCtx.drawImage(nImg, 0, 0); if (this.canvasDecal) this.canvasDecal.normalTexture.needsUpdate = true; };
-      nImg.src = normalImageData;
+  loadCanvasDecalLayers(records: DecalLayerSaveRecord[]): void {
+    this.clearCanvasDecal();
+    const entries: DecalLayerEntry[] = [];
+    for (const rec of records) {
+      const data = this._buildCanvasLayerFromRecord(rec, rec.layerIndex);
+      entries.push({ id: rec.id, layerIndex: rec.layerIndex, data });
     }
-
-    const roughCanvas = document.createElement("canvas");
-    roughCanvas.width = BIG_SIZE; roughCanvas.height = BIG_SIZE;
-    const roughCtx = roughCanvas.getContext("2d")!;
-    roughCtx.fillStyle = FLAT_ROUGH; roughCtx.fillRect(0, 0, BIG_SIZE, BIG_SIZE);
-    const roughTexture = new THREE.CanvasTexture(roughCanvas);
-    roughTexture.colorSpace = THREE.NoColorSpace;
-    if (roughImageData) {
-      const rImg = new Image();
-      rImg.onload = () => { roughCtx.drawImage(rImg, 0, 0); if (this.canvasDecal) this.canvasDecal.roughTexture.needsUpdate = true; };
-      rImg.src = roughImageData;
+    // Sort by layerIndex so last entry is the highest layer
+    entries.sort((a, b) => a.layerIndex - b.layerIndex);
+    this._layerEntries.set(entries);
+    if (entries.length > 0) {
+      this.activeLayerId.set(entries[entries.length - 1].id);
     }
-
-    const texture = new THREE.CanvasTexture(canvas);
-    const W = maxX - minX;
-    const H = maxZ - minZ;
-    const segsX = Math.round((maxX - minX) / this.grid.SIZE) * this.grid.currentSegments;
-    const segsZ = Math.round((maxZ - minZ) / this.grid.SIZE) * this.grid.currentSegments;
-    const geo = new THREE.PlaneGeometry(W, H, segsX, segsZ);
-    geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({
-      map: texture, normalMap: normalTexture, normalScale: new THREE.Vector2(1.5, 1.5),
-      roughnessMap: roughTexture, transparent: true, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2, roughness: 1, metalness: 0,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
-    mesh.renderOrder = 1; mesh.receiveShadow = true;
-    this.scene.scene.add(mesh);
-
-    this.canvasDecal = { canvas, ctx, texture, normalCanvas, normalCtx, normalTexture, roughCanvas, roughCtx, roughTexture, mesh, minX, maxX, minZ, maxZ, tiles: new Map(), dirtyTiles: new Set(), rafPending: false };
-    this.updateDecalMeshHeights();
-    this.appendDecalDebugCanvases();
+    for (const entry of entries) {
+      this._appendDebugForLayer(entry.id, entry.data);
+    }
   }
 
   clearCanvasDecal(): void {
-    if (!this.canvasDecal) return;
+    for (const entry of this._layerEntries()) {
+      this._disposeLayerData(entry.data);
+      this._removeDebugForLayer(entry.id);
+    }
+    this._layerEntries.set([]);
+    this.activeLayerId.set(null);
     this._patternCache.clear();
     this._dabCanvas = null; this._dabCtx = null; this._dabCanvasSize = 0;
-    this._decalDebugPanel?.remove(); this._decalDebugPanel = null;
-    this.scene.scene.remove(this.canvasDecal.mesh);
-    this.canvasDecal.mesh.geometry.dispose();
-    (this.canvasDecal.mesh.material as THREE.Material).dispose();
-    this.canvasDecal.texture.dispose();
-    this.canvasDecal.normalTexture.dispose();
-    this.canvasDecal.roughTexture.dispose();
-    this.canvasDecal = null;
   }
 
   preloadTextureImages(texId: string): void {
@@ -425,15 +473,95 @@ export class TerrainDecalService {
 
   // ─── Internal ────────────────────────────────────────────────────────────────
 
-  getOrCreateCanvasDecal(): CanvasDecalLayer {
-    if (this.canvasDecal) return this.canvasDecal;
+  private _getActiveEntry(): DecalLayerEntry | null {
+    const id = this.activeLayerId();
+    if (!id) return null;
+    return this._layerEntries().find(e => e.id === id) ?? null;
+  }
 
+  private _getActiveLayerData(): CanvasDecalLayer | null {
+    return this._getActiveEntry()?.data ?? null;
+  }
+
+  /** Legacy shim for paintDecalAt (no brush size). */
+  private _paintDecalAtPoint(worldPt: THREE.Vector3, tex: { id: string; url?: string; color: string; normalUrl?: string; roughnessUrl?: string }, _clientX: number, _clientY: number): void {
+    void worldPt; void tex;
+  }
+
+  private _buildCanvasLayer(layerIndex: number): CanvasDecalLayer {
     const S = this.grid.SIZE;
     const minX = this.grid.gridMinCol() * S - S / 2;
     const maxX = this.grid.gridMaxCol() * S + S / 2;
     const minZ = this.grid.gridMinRow() * S - S / 2;
     const maxZ = this.grid.gridMaxRow() * S + S / 2;
 
+    return this._createCanvasLayerGeometry(minX, maxX, minZ, maxZ, layerIndex);
+  }
+
+  private _buildCanvasLayerFromRecord(record: { minX: number; maxX: number; minZ: number; maxZ: number; imageData?: string; normalImageData?: string; roughImageData?: string }, layerIndex: number): CanvasDecalLayer {
+    const { minX, maxX, minZ, maxZ } = record;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = BIG_SIZE; canvas.height = BIG_SIZE;
+    const ctx = canvas.getContext("2d")!;
+    const texture = new THREE.CanvasTexture(canvas);
+    if (record.imageData) {
+      const img = new Image();
+      img.onload = () => { ctx.drawImage(img, 0, 0); texture.needsUpdate = true; };
+      img.src = record.imageData;
+    }
+
+    const normalCanvas = document.createElement("canvas");
+    normalCanvas.width = BIG_SIZE; normalCanvas.height = BIG_SIZE;
+    const normalCtx = normalCanvas.getContext("2d")!;
+    normalCtx.fillStyle = "rgb(128,128,255)"; normalCtx.fillRect(0, 0, BIG_SIZE, BIG_SIZE);
+    const normalTexture = new THREE.CanvasTexture(normalCanvas);
+    normalTexture.colorSpace = THREE.NoColorSpace;
+    if (record.normalImageData) {
+      const nImg = new Image();
+      nImg.onload = () => { normalCtx.drawImage(nImg, 0, 0); normalTexture.needsUpdate = true; };
+      nImg.src = record.normalImageData;
+    }
+
+    const roughCanvas = document.createElement("canvas");
+    roughCanvas.width = BIG_SIZE; roughCanvas.height = BIG_SIZE;
+    const roughCtx = roughCanvas.getContext("2d")!;
+    roughCtx.fillStyle = FLAT_ROUGH; roughCtx.fillRect(0, 0, BIG_SIZE, BIG_SIZE);
+    const roughTexture = new THREE.CanvasTexture(roughCanvas);
+    roughTexture.colorSpace = THREE.NoColorSpace;
+    if (record.roughImageData) {
+      const rImg = new Image();
+      rImg.onload = () => { roughCtx.drawImage(rImg, 0, 0); roughTexture.needsUpdate = true; };
+      rImg.src = record.roughImageData;
+    }
+
+    const W = maxX - minX;
+    const H = maxZ - minZ;
+    const segsX = Math.round((maxX - minX) / this.grid.SIZE) * this.grid.currentSegments;
+    const segsZ = Math.round((maxZ - minZ) / this.grid.SIZE) * this.grid.currentSegments;
+    const geo = new THREE.PlaneGeometry(W, H, segsX, segsZ);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture, normalMap: normalTexture, normalScale: new THREE.Vector2(1.5, 1.5),
+      roughnessMap: roughTexture, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, roughness: 1, metalness: 0,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+    mesh.renderOrder = layerIndex + 1;
+    mesh.receiveShadow = true;
+    this.scene.scene.add(mesh);
+
+    const layer: CanvasDecalLayer = {
+      canvas, ctx, texture, normalCanvas, normalCtx, normalTexture,
+      roughCanvas, roughCtx, roughTexture, mesh, minX, maxX, minZ, maxZ,
+      tiles: new Map(), dirtyTiles: new Set(), rafPending: false,
+    };
+    this._updateLayerMeshHeightsFromData(layer, layerIndex);
+    return layer;
+  }
+
+  private _createCanvasLayerGeometry(minX: number, maxX: number, minZ: number, maxZ: number, layerIndex: number): CanvasDecalLayer {
     const canvas = document.createElement("canvas");
     canvas.width = BIG_SIZE; canvas.height = BIG_SIZE;
     const ctx = canvas.getContext("2d")!;
@@ -466,17 +594,50 @@ export class TerrainDecalService {
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
-    mesh.renderOrder = 1; mesh.receiveShadow = true;
+    mesh.renderOrder = layerIndex + 1;
+    mesh.receiveShadow = true;
     this.scene.scene.add(mesh);
 
-    this.canvasDecal = { canvas, ctx, texture, normalCanvas, normalCtx, normalTexture, roughCanvas, roughCtx, roughTexture, mesh, minX, maxX, minZ, maxZ, tiles: new Map(), dirtyTiles: new Set(), rafPending: false };
-    this.updateDecalMeshHeights();
-    this.appendDecalDebugCanvases();
-    return this.canvasDecal;
+    const layer: CanvasDecalLayer = {
+      canvas, ctx, texture, normalCanvas, normalCtx, normalTexture,
+      roughCanvas, roughCtx, roughTexture, mesh, minX, maxX, minZ, maxZ,
+      tiles: new Map(), dirtyTiles: new Set(), rafPending: false,
+    };
+    this._updateLayerMeshHeightsFromData(layer, layerIndex);
+    return layer;
   }
 
-  private getOrCreateDecalTile(col: number, row: number): DecalTile {
-    const layer = this.getOrCreateCanvasDecal();
+  private _updateLayerMeshHeightsFromData(layer: CanvasDecalLayer, layerIndex: number): void {
+    const { mesh, minX, maxX, minZ, maxZ } = layer;
+    const pos = mesh.geometry.attributes["position"] as THREE.BufferAttribute;
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    const yOffset = layerIndex + 1;
+    for (let i = 0; i < pos.count; i++) {
+      const worldX = pos.getX(i) + cx;
+      const worldZ = pos.getZ(i) + cz;
+      pos.setY(i, this.grid.getTerrainHeight(worldX, worldZ) + yOffset);
+    }
+    pos.needsUpdate = true;
+  }
+
+  private _updateLayerMeshHeights(entry: DecalLayerEntry): void {
+    this._updateLayerMeshHeightsFromData(entry.data, entry.layerIndex);
+  }
+
+  private _syncRenderOrders(): void {
+    for (const entry of this._layerEntries()) {
+      entry.data.mesh.renderOrder = entry.layerIndex + 1;
+    }
+  }
+
+  /** Kept for external callers (terrain sculpt) — updates all layer meshes. */
+  getOrCreateCanvasDecal(): CanvasDecalLayer | null {
+    return this._getActiveLayerData();
+  }
+
+  private _getOrCreateDecalTile(entry: DecalLayerEntry, col: number, row: number): DecalTile {
+    const layer = entry.data;
     const key = `${col},${row}`;
     const existing = layer.tiles.get(key);
     if (existing) return existing;
@@ -501,10 +662,9 @@ export class TerrainDecalService {
     return tile;
   }
 
-  private recomposeDecalLayer(): void {
-    const layer = this.canvasDecal;
-    if (layer) layer.rafPending = false;
-    if (!layer || layer.dirtyTiles.size === 0) return;
+  private _recomposeLayerData(layer: CanvasDecalLayer): void {
+    if (layer.rafPending) layer.rafPending = false;
+    if (layer.dirtyTiles.size === 0) return;
 
     for (const key of layer.dirtyTiles) {
       const tile = layer.tiles.get(key);
@@ -525,16 +685,25 @@ export class TerrainDecalService {
     layer.roughTexture.needsUpdate = true;
   }
 
-  private _scheduleRecompose(): void {
-    const layer = this.canvasDecal;
-    if (!layer || layer.rafPending) return;
+  private _scheduleRecompose(entry: DecalLayerEntry): void {
+    const layer = entry.data;
+    if (layer.rafPending) return;
     layer.rafPending = true;
-    requestAnimationFrame(() => this.recomposeDecalLayer());
+    requestAnimationFrame(() => this._recomposeLayerData(layer));
   }
 
-  private appendDecalDebugCanvases(): void {
-    if (!DEBUG_DECAL_CANVASES || !this.canvasDecal) return;
-    this._decalDebugPanel?.remove();
+  private _disposeLayerData(data: CanvasDecalLayer): void {
+    this.scene.scene.remove(data.mesh);
+    data.mesh.geometry.dispose();
+    (data.mesh.material as THREE.Material).dispose();
+    data.texture.dispose();
+    data.normalTexture.dispose();
+    data.roughTexture.dispose();
+  }
+
+  private _appendDebugForLayer(id: string, data: CanvasDecalLayer): void {
+    if (!DEBUG_DECAL_CANVASES) return;
+    this._removeDebugForLayer(id);
     const sidebar = document.querySelector(".floating-toolbar");
     const panel = document.createElement("div");
     panel.style.cssText = sidebar
@@ -554,15 +723,23 @@ export class TerrainDecalService {
     };
 
     panel.append(
-      cell("decal · color", this.canvasDecal.canvas),
-      cell("decal · normal", this.canvasDecal.normalCanvas),
-      cell("decal · gloss", this.canvasDecal.roughCanvas),
+      cell("decal · color", data.canvas),
+      cell("decal · normal", data.normalCanvas),
+      cell("decal · gloss", data.roughCanvas),
     );
     (sidebar ?? document.body).appendChild(panel);
-    this._decalDebugPanel = panel;
+    this._decalDebugPanels.set(id, panel);
   }
 
-  private getOrLoadImage(url: string): HTMLImageElement {
+  private _removeDebugForLayer(id: string): void {
+    const panel = this._decalDebugPanels.get(id);
+    if (panel) {
+      panel.remove();
+      this._decalDebugPanels.delete(id);
+    }
+  }
+
+  getOrLoadImage(url: string): HTMLImageElement {
     let img = this._imgCache.get(url);
     if (!img) {
       img = new Image(); img.crossOrigin = "anonymous"; img.src = url;

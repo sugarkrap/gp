@@ -6,6 +6,7 @@ import { ENTITY_TYPES } from "../../../../common/models/spawner.model";
 import { ValueSliderComponent } from "../value-slider/value-slider.component";
 import { PropAnimationService } from "../terrain-editor/services/prop-animation.service";
 import type { PropAnimation } from "../../../../common/models/prop-animation.model";
+import type { DecalLayerInfo } from "../terrain-editor/services/terrain-decal.service";
 
 export type AxisVec = { axis: "x" | "y" | "z"; value: number };
 export type GizmoMode = "translate" | "rotate" | "scale";
@@ -40,9 +41,11 @@ export class ScenePanelComponent {
 
   placed = input<PlacedObjectInfo[]>([]);
   spawners = input<SpawnerInfo[]>([]);
+  decalLayers = input<DecalLayerInfo[]>([]);
   selectedObjectId = input<string | null>(null);
   selectedIds = input<Set<string> | undefined>(undefined);
   selectedSpawnerId = input<string | null>(null);
+  selectedDecalLayerId = input<string | null>(null);
   gizmoMode = input<GizmoMode>("translate");
 
   // Object outputs
@@ -76,6 +79,11 @@ export class ScenePanelComponent {
   propAnimationChange = output<string | null>();
   deleteObject = output<void>();
 
+  // Decal layer outputs
+  selectDecalLayerId = output<string>();
+  decalLayerIndexChange = output<{ id: string; index: number }>();
+  deleteDecalLayer = output<string>();
+
   // Spawner outputs
   selectSpawnerId = output<string>();
   addSpawner = output<void>();
@@ -93,9 +101,19 @@ export class ScenePanelComponent {
 
   objectsOpen = signal(true);
   spawnersOpen = signal(true);
+  decalsOpen = signal(true);
 
   protected readonly ENTITY_TYPES = ENTITY_TYPES;
   protected readonly axes: ("x" | "y" | "z")[] = ["x", "y", "z"];
+
+  readonly sortedDecalLayers = computed<DecalLayerInfo[]>(() =>
+    [...this.decalLayers()].sort((a, b) => a.layerIndex - b.layerIndex)
+  );
+
+  readonly selectedDecalLayer = computed<DecalLayerInfo | null>(() => {
+    const id = this.selectedDecalLayerId();
+    return id ? (this.decalLayers().find(l => l.id === id) ?? null) : null;
+  });
 
   readonly selectedObject = computed<PlacedObjectInfo | null>(() => {
     const id = this.selectedObjectId();
@@ -195,6 +213,13 @@ export class ScenePanelComponent {
   onShadowDir(ev: Event): void {
     const deg = parseFloat((ev.target as HTMLInputElement).value);
     if (!Number.isNaN(deg)) this.shadowDirectionChange.emit(deg);
+  }
+
+  onDecalLayerIndex(ev: Event, id: string): void {
+    const v = parseInt((ev.target as HTMLInputElement).value, 10);
+    if (!Number.isNaN(v) && v >= 0) {
+      this.decalLayerIndexChange.emit({ id, index: v });
+    }
   }
 
   onObjectClick(id: string, ev: MouseEvent): void {

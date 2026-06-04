@@ -103,7 +103,7 @@ export interface ParsedMap {
     rotation: { x: number; y: number; z: number };
     scale: { x: number; y: number; z: number };
   }>;
-  /** Canvas-based decal paint layer (base64 PNG + world bounds). */
+  /** Legacy single canvas-based decal paint layer. */
   decalLayer?: {
     imageData: string;
     normalImageData?: string;
@@ -113,6 +113,18 @@ export interface ParsedMap {
     minZ: number;
     maxZ: number;
   } | null;
+  /** Multi-layer canvas decal system. */
+  decalLayers?: Array<{
+    id: string;
+    layerIndex: number;
+    imageData: string;
+    normalImageData?: string;
+    roughImageData?: string;
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+  }>;
   /** Placed road segments (straight, curve, crossroads). */
   roadSegments?: import("./road.model").RoadSegment[];
   /** Map of object id -> blob URL for baked models. Created at load time. */
