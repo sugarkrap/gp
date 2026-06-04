@@ -1,5 +1,6 @@
 import { Injectable, inject } from "@angular/core";
 import * as THREE from "three";
+import { Subscription } from "rxjs";
 import { WebGPURenderer } from "three/webgpu";
 import { StylePipeline } from "./style-pipeline";
 import { StyleShaderService } from "./style-shader.service";
@@ -7,6 +8,7 @@ import { WaterService } from "./world/water.service";
 import { FogService } from "./world/fog.service";
 import { CloudService } from "./world/cloud.service";
 import { MoonService } from "./world/moon.service";
+import { GraphicsService } from "./world/graphics.service";
 import { MoonMesh, syncMoonLight } from "./world/moon-mesh";
 import { WaterMesh } from "./world/water-mesh";
 import { createSky } from "./world/sky-helper";
@@ -19,6 +21,7 @@ export class GameSceneService {
   readonly fogSvc = inject(FogService);
   readonly cloudSvc = inject(CloudService);
   readonly moonSvc = inject(MoonService);
+  readonly gfxSvc = inject(GraphicsService);
   private readonly registry = inject(AssetRegistryService);
 
   scene!: THREE.Scene;
@@ -37,6 +40,7 @@ export class GameSceneService {
   private moonLight: THREE.DirectionalLight | null = null;
 
   private readonly _onResize = this.onResize.bind(this);
+  private _gfxSubs: Subscription[] = [];
 
   async init(canvas: HTMLCanvasElement): Promise<void> {
     const gpuAdapter = navigator.gpu
@@ -59,10 +63,14 @@ export class GameSceneService {
       forceWebGL: !gpuAdapter,
     });
     await this.renderer.init();
-    this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.renderer.setPixelRatio(window.devicePixelRatio * this.gfxSvc.renderScale());
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = this.gfxSvc.shadows();
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this._gfxSubs = [
+      this.gfxSvc.shadows$.subscribe(v => { this.renderer.shadowMap.enabled = v; }),
+      this.gfxSvc.renderScale$.subscribe(v => { this.renderer.setPixelRatio(window.devicePixelRatio * v); }),
+    ];
 
     this.scene = new THREE.Scene();
 
@@ -128,7 +136,7 @@ export class GameSceneService {
       this.scene.fog = null;
     }
 
-    this.cloudSvc.uEnabled.value = this.cloudSvc.enabled() ? 1 : 0;
+    this.cloudSvc.uEnabled.value = (this.cloudSvc.enabled() && this.gfxSvc.clouds()) ? 1 : 0;
     this.cloudSvc.uCoverage.value = this.cloudSvc.coverage();
     this.cloudSvc.uDensity.value = this.cloudSvc.density();
     this.cloudSvc.uSpeed.value = this.cloudSvc.speed();
@@ -148,13 +156,15 @@ export class GameSceneService {
       azimuth: this.moonSvc.azimuth(),
       intensity: this.moonSvc.lightIntensity(),
       color: this.moonSvc.lightColor(),
-      shadow: this.moonSvc.lightShadow(),
+      shadow: this.moonSvc.lightShadow() && this.gfxSvc.shadows() && this.gfxSvc.nightShadows(),
     });
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }
 
   dispose(): void {
+    for (const s of this._gfxSubs) s.unsubscribe();
+    this._gfxSubs = [];
     window.removeEventListener("resize", this._onResize);
     this.pipeline?.dispose();
     this.pipeline = null;
