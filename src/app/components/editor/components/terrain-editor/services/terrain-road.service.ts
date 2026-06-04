@@ -214,8 +214,8 @@ export class TerrainRoadService {
     const getH = (x: number, z: number): number => this.grid.getTerrainHeight(x, z);
 
     const group = new THREE.Group();
-    // Geometry vertices are already in world space (buildRoadPlane embeds cx/cz/rotationY),
-    // so the group stays at the origin with no additional transform.
+    group.position.set(seg.position.x, 0, seg.position.z);
+    group.rotation.y = seg.rotationY;
 
     // Pavement base
     const baseGeo = buildRoadPlane(
@@ -310,6 +310,8 @@ export class TerrainRoadService {
     mesh.renderOrder = 998;
 
     const group = new THREE.Group();
+    group.position.set(pos.x, 0, pos.z);
+    group.rotation.y = rotY;
     group.add(mesh);
 
     this.scene.scene.add(group);
