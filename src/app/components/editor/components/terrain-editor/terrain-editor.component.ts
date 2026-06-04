@@ -1644,6 +1644,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       if (tool === "sculpt" || tool === "paint") {
         this.historySvc.pushSnapshot();
       }
+      if (tool === "sculpt") this.roadSvc.rebuildSegments();
       this.sceneSvc.hasChanges.set(true);
     }
     if (this._decalPaintInterval) {

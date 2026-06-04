@@ -96,6 +96,15 @@ export class TerrainRoadService {
     return [...this._segments];
   }
 
+  /** Re-sample terrain heights for all segments — call after sculpting. */
+  rebuildSegments(): void {
+    const existing = [...this._segments];
+    this._clearMeshes();
+    this._segments = existing;
+    for (const seg of this._segments) this._buildMesh(seg);
+    this._refreshSocketHelpers();
+  }
+
   dispose(): void {
     this._clearMeshes();
     this._pavementMat?.dispose();
