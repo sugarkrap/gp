@@ -41,8 +41,6 @@ export class TerrainRoadService {
   /** Keyed as "styleId/pieceId". */
   private readonly _roadMats = new Map<string, THREE.MeshStandardMaterial>();
 
-  private readonly _raycaster = new THREE.Raycaster();
-  private readonly _mouse = new THREE.Vector2();
 
   constructor() {
     const loader = new THREE.TextureLoader();
@@ -350,25 +348,13 @@ export class TerrainRoadService {
   }
 
   private _raycastTerrain(e: MouseEvent): THREE.Vector3 | null {
-    const canvas = this.scene.canvas;
-    if (!canvas || !this.scene.camera) return null;
-    const rect = canvas.getBoundingClientRect();
-    this._mouse.set(
-      ((e.clientX - rect.left) / rect.width) * 2 - 1,
-      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    if (!this.scene.camera) return null;
+    this.scene.setMouse(e);
+    this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
+    const hits = this.scene.raycaster.intersectObjects(
+      this.grid.allTiles().map((t) => t.mesh),
+      false,
     );
-    this._raycaster.setFromCamera(this._mouse, this.scene.camera);
-
-    // Use the cached tile mesh array from TerrainGridService.
-    const meshes =
-      this.grid._tileMeshCache ??
-      (() => {
-        const arr = this.grid.allTiles().map((t) => t.mesh);
-        this.grid._tileMeshCache = arr;
-        return arr;
-      })();
-
-    const hits = this._raycaster.intersectObjects(meshes, false);
     return hits.length > 0 ? hits[0].point.clone() : null;
   }
 }
