@@ -19,7 +19,6 @@ import {
 
 const SNAP_RADIUS = 6;
 const ROAD_SUBDIV = 8;
-const PAVEMENT_TILE_REPEAT = 2;
 
 @Injectable()
 export class TerrainRoadService {
@@ -37,29 +36,12 @@ export class TerrainRoadService {
   private _ghostPos: THREE.Vector3 | null = null;
   private _ghostRotY = 0;
 
-  private _pavementMat: THREE.MeshStandardMaterial | null = null;
   /** Keyed as "styleId/pieceId". */
   private readonly _roadMats = new Map<string, THREE.MeshStandardMaterial>();
 
 
   constructor() {
     const loader = new THREE.TextureLoader();
-
-    const pavTex = loader.load("/models/props/Pavement_AlbedoGloss.png", (t) => {
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(PAVEMENT_TILE_REPEAT, PAVEMENT_TILE_REPEAT);
-    });
-    pavTex.wrapS = pavTex.wrapT = THREE.RepeatWrapping;
-    pavTex.repeat.set(PAVEMENT_TILE_REPEAT, PAVEMENT_TILE_REPEAT);
-    const pavNorm = loader.load("/models/props/Pavement_Normal.png", (t) => {
-      t.colorSpace = THREE.NoColorSpace;
-    });
-    this._pavementMat = new THREE.MeshStandardMaterial({
-      map: pavTex,
-      normalMap: pavNorm,
-      roughness: 0.9,
-      metalness: 0,
-    });
 
     for (const style of ROAD_STYLE_DEFS) {
       for (const [pieceId, texDef] of Object.entries(style.textures)) {
@@ -69,12 +51,10 @@ export class TerrainRoadService {
         tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
         const mat = new THREE.MeshStandardMaterial({
           map: tex,
-          transparent: true,
-          alphaTest: 0.05,
           roughness: 0.8,
           metalness: 0,
           polygonOffset: true,
-          polygonOffsetFactor: -2,
+          polygonOffsetFactor: -1,
         });
         if (texDef.roadNormalUrl) {
           mat.normalMap = loader.load(texDef.roadNormalUrl, (t) => {
@@ -110,7 +90,6 @@ export class TerrainRoadService {
 
   dispose(): void {
     this._clearMeshes();
-    this._pavementMat?.dispose();
     for (const mat of this._roadMats.values()) mat.dispose();
   }
 
@@ -123,8 +102,6 @@ export class TerrainRoadService {
       this.hasSnap.set(false);
       return;
     }
-    console.log('[road] move hit', hit.x.toFixed(2), hit.z.toFixed(2), '_ghostPos before show:', this._ghostPos);
-
     const def = ROAD_PIECE_DEFS.find((d) => d.id === this.activePieceId()) ?? ROAD_PIECE_DEFS[0];
     const snap = findNearestOpenSocket(this._segments, hit, SNAP_RADIUS);
 
@@ -149,16 +126,12 @@ export class TerrainRoadService {
   }
 
   onMouseDown(e: MouseEvent): void {
-    console.log('[road] mousedown button', e.button, '_ghostPos', this._ghostPos);
     if (e.button === 2) {
       const hit = this._raycastTerrain(e);
       if (hit) this._deleteAt(hit);
       return;
     }
-    if (e.button !== 0 || !this._ghostPos) {
-      console.log('[road] mousedown bail: button', e.button, 'ghostPos', this._ghostPos);
-      return;
-    }
+    if (e.button !== 0 || !this._ghostPos) return;
     this._place();
   }
 
@@ -170,7 +143,6 @@ export class TerrainRoadService {
   // ── Private helpers ──────────────────────────────────────────────────────────
 
   private _place(): void {
-    console.log('[road] _place called, ghostPos', this._ghostPos, 'styleId', this.activeStyleId(), 'pieceId', this.activePieceId());
     if (!this._ghostPos) return;
     const def = ROAD_PIECE_DEFS.find((d) => d.id === this.activePieceId()) ?? ROAD_PIECE_DEFS[0];
     const seg: RoadSegment = {
@@ -214,36 +186,18 @@ export class TerrainRoadService {
 
   private _buildMesh(seg: RoadSegment): void {
     const def = ROAD_PIECE_DEFS.find((d) => d.id === seg.pieceId);
-    console.log('[road] _buildMesh', seg.pieceId, seg.styleId, 'def?', !!def, 'pavMat?', !!this._pavementMat, 'scene?', !!this.scene.scene, 'roadMat?', !!this._roadMats.get(`${seg.styleId}/${seg.pieceId}`));
-    if (!def || !this._pavementMat || !this.scene.scene) return;
+    const roadMat = this._roadMats.get(`${seg.styleId}/${seg.pieceId}`);
+    if (!def || !roadMat || !this.scene.scene) return;
 
     const getH = (x: number, z: number): number => this.grid.getTerrainHeight(x, z);
+    const geo = buildRoadPlane(def.size, ROAD_SUBDIV, seg.position.x, seg.position.z, seg.rotationY, getH, 0.01);
+    const mesh = new THREE.Mesh(geo, roadMat);
+    mesh.receiveShadow = true;
 
     const group = new THREE.Group();
     group.position.set(seg.position.x, 0, seg.position.z);
     group.rotation.y = seg.rotationY;
-
-    // Pavement base
-    const baseGeo = buildRoadPlane(
-      def.size, ROAD_SUBDIV,
-      seg.position.x, seg.position.z, seg.rotationY, getH, 0.01,
-    );
-    const baseMesh = new THREE.Mesh(baseGeo, this._pavementMat);
-    baseMesh.receiveShadow = true;
-    group.add(baseMesh);
-
-    // Road overlay (transparent texture on top of pavement)
-    const roadMat = this._roadMats.get(`${seg.styleId}/${seg.pieceId}`);
-    if (roadMat) {
-      const roadGeo = buildRoadPlane(
-        def.size, ROAD_SUBDIV,
-        seg.position.x, seg.position.z, seg.rotationY, getH, 0.03,
-      );
-      const roadMesh = new THREE.Mesh(roadGeo, roadMat);
-      roadMesh.receiveShadow = true;
-      roadMesh.renderOrder = 1;
-      group.add(roadMesh);
-    }
+    group.add(mesh);
 
     this.scene.scene.add(group);
     this._segmentGroups.set(seg.id, group);
