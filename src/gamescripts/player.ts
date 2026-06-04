@@ -54,7 +54,7 @@ export class PlayerScript implements GameScript {
       },
       model: {
         "Rose FBX": {
-          scale: [0.3, 0.3, 0.3],
+          scale: [1, 1, 1],
         },
         "Rose FBX/J_Bip_C_Head": {
           visibility: {
