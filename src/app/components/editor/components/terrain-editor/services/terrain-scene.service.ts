@@ -14,6 +14,8 @@ import { WaterMesh } from "../../../../../three/world/water-mesh";
 import { MoonMesh, syncMoonLight } from "../../../../../three/world/moon-mesh";
 import { createSky } from "../../../../../three/world/sky-helper";
 import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
+import { GraphicsService } from "../../../../../three/world/graphics.service";
+import { Subscription } from "rxjs";
 
 @Injectable()
 export class TerrainSceneService {
@@ -23,6 +25,9 @@ export class TerrainSceneService {
   readonly cloudSvc = inject(CloudService);
   readonly moonSvc = inject(MoonService);
   private readonly registry = inject(AssetRegistryService);
+  private readonly gfxSvc = inject(GraphicsService);
+
+  private _gfxSub: Subscription | null = null;
 
   canvas!: HTMLCanvasElement;
   scene!: THREE.Scene;
@@ -66,9 +71,17 @@ export class TerrainSceneService {
 
     this.renderer = new WebGPURenderer({ canvas, antialias: true });
     await this.renderer.init();
-    this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.renderer.setPixelRatio(window.devicePixelRatio * this.gfxSvc.renderScale());
     this.renderer.setSize(canvas.offsetWidth, canvas.offsetHeight);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = this.gfxSvc.shadows();
+
+    this._gfxSub = new Subscription();
+    this._gfxSub.add(this.gfxSvc.renderScale$.subscribe((scale) => {
+      this.renderer.setPixelRatio(window.devicePixelRatio * scale);
+    }));
+    this._gfxSub.add(this.gfxSvc.shadows$.subscribe((on) => {
+      this.renderer.shadowMap.enabled = on;
+    }));
 
     this.scene = new THREE.Scene();
 
@@ -301,7 +314,7 @@ export class TerrainSceneService {
       this.scene.fog = null;
     }
 
-    this.cloudSvc.uEnabled.value = this.cloudSvc.enabled() ? 1 : 0;
+    this.cloudSvc.uEnabled.value = (this.cloudSvc.enabled() && this.gfxSvc.clouds()) ? 1 : 0;
     this.cloudSvc.uCoverage.value = this.cloudSvc.coverage();
     this.cloudSvc.uDensity.value = this.cloudSvc.density();
     this.cloudSvc.uSpeed.value = this.cloudSvc.speed();
@@ -321,13 +334,14 @@ export class TerrainSceneService {
       azimuth: this.moonSvc.azimuth(),
       intensity: this.moonSvc.lightIntensity(),
       color: this.moonSvc.lightColor(),
-      shadow: this.moonSvc.lightShadow(),
+      shadow: this.moonSvc.lightShadow() && this.gfxSvc.shadows() && this.gfxSvc.nightShadows(),
     });
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }
 
   dispose(): void {
+    this._gfxSub?.unsubscribe();
     window.removeEventListener("resize", this._onResize);
     this.resizeObserver?.disconnect();
     this.exitPropScene();

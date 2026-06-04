@@ -69,7 +69,9 @@ export class EditorToolbarComponent {
   decalMode = input<boolean>(false);
   canUndo = input<boolean>(false);
   canRedo = input<boolean>(false);
+  roadActivePieceId = input<string>("straight");
   toolChange = output<EditorTool>();
+  roadPieceChange = output<string>();
   propToolChange = output<string | null>();
   textureSelect = output<string>();
   objectSelect = output<string>();

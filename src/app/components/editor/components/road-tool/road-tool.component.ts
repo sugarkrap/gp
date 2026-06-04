@@ -1,5 +1,4 @@
-import { Component, inject } from "@angular/core";
-import { TerrainRoadService } from "../terrain-editor/services/terrain-road.service";
+import { Component, input, output } from "@angular/core";
 import { ROAD_PIECE_DEFS } from "../../../../common/models/road.model";
 
 @Component({
@@ -9,6 +8,7 @@ import { ROAD_PIECE_DEFS } from "../../../../common/models/road.model";
   styleUrl: "./road-tool.component.scss",
 })
 export class RoadToolComponent {
-  protected readonly roadSvc = inject(TerrainRoadService);
+  readonly activePieceId = input<string>("straight");
+  readonly pieceChange = output<string>();
   protected readonly pieceDefs = ROAD_PIECE_DEFS;
 }

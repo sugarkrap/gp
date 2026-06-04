@@ -3,8 +3,8 @@
   @for (def of pieceDefs; track def.id) {
     <button
       class="piece-btn"
-      [class.active]="roadSvc.activePieceId() === def.id"
-      (click)="roadSvc.activePieceId.set(def.id)"
+      [class.active]="activePieceId() === def.id"
+      (click)="pieceChange.emit(def.id)"
     >
       <span class="piece-icon">{{ def.id === 'straight' ? '━' : def.id === 'curve' ? '↲' : '✚' }}</span>
       <span class="piece-label">{{ def.label }}</span>

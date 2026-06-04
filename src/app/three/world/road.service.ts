@@ -85,8 +85,7 @@ export class RoadService {
       this.worldSvc.getFloorHeight(x, z);
 
     const group = new THREE.Group();
-    group.position.set(seg.position.x, 0, seg.position.z);
-    group.rotation.y = seg.rotationY;
+    // Geometry vertices are already in world space (buildRoadPlane embeds cx/cz/rotationY).
 
     const baseGeo = buildRoadPlane(
       def.size, ROAD_SUBDIV,
