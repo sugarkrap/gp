@@ -1405,6 +1405,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.onPropMouseDown(e);
       return;
     }
+    if (e.button === 2 && this.activeTool() === "road") {
+      this.roadSvc.onMouseDown(e);
+      return;
+    }
     if (e.button === 2) {
       // In select mode, right-click on an object queues a context menu for
       // mouse-up so that dragging the camera doesn't accidentally open it.

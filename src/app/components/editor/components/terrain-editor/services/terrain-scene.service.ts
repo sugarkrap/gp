@@ -73,11 +73,15 @@ export class TerrainSceneService {
     await this.renderer.init();
     this.renderer.setPixelRatio(window.devicePixelRatio * this.gfxSvc.renderScale());
     this.renderer.setSize(canvas.offsetWidth, canvas.offsetHeight);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = this.gfxSvc.shadows();
 
-    this._gfxSub = this.gfxSvc.renderScale$.subscribe((scale) => {
+    this._gfxSub = new Subscription();
+    this._gfxSub.add(this.gfxSvc.renderScale$.subscribe((scale) => {
       this.renderer.setPixelRatio(window.devicePixelRatio * scale);
-    });
+    }));
+    this._gfxSub.add(this.gfxSvc.shadows$.subscribe((on) => {
+      this.renderer.shadowMap.enabled = on;
+    }));
 
     this.scene = new THREE.Scene();
 
@@ -310,7 +314,7 @@ export class TerrainSceneService {
       this.scene.fog = null;
     }
 
-    this.cloudSvc.uEnabled.value = this.cloudSvc.enabled() ? 1 : 0;
+    this.cloudSvc.uEnabled.value = (this.cloudSvc.enabled() && this.gfxSvc.clouds()) ? 1 : 0;
     this.cloudSvc.uCoverage.value = this.cloudSvc.coverage();
     this.cloudSvc.uDensity.value = this.cloudSvc.density();
     this.cloudSvc.uSpeed.value = this.cloudSvc.speed();
@@ -330,7 +334,7 @@ export class TerrainSceneService {
       azimuth: this.moonSvc.azimuth(),
       intensity: this.moonSvc.lightIntensity(),
       color: this.moonSvc.lightColor(),
-      shadow: this.moonSvc.lightShadow(),
+      shadow: this.moonSvc.lightShadow() && this.gfxSvc.shadows() && this.gfxSvc.nightShadows(),
     });
     if (this.style.enabled() && this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
