@@ -23,6 +23,7 @@ import {
   GameObject,
   GameObjectCategory,
 } from "../../../../common/models/game-object.model";
+import { RoadToolComponent } from "../road-tool/road-tool.component";
 
 @Component({
   selector: "app-editor-toolbar",
@@ -32,6 +33,7 @@ import {
     BrushControlsComponent,
     GizmoSelectorComponent,
     TooltipDirective,
+    RoadToolComponent,
   ],
   templateUrl: "./editor-toolbar.component.html",
   styleUrl: "./editor-toolbar.component.css",
@@ -92,6 +94,7 @@ export class EditorToolbarComponent {
     { id: "paint", label: "Paint", icon: "🎨", shortcut: "P" },
     { id: "spawn", label: "Spawn", icon: "📦", shortcut: "O" },
     { id: "spawner", label: "Spawner", icon: "🧿", shortcut: "E" },
+    { id: "road", label: "Road", icon: "🛣️", shortcut: "R" },
   ];
 
   readonly categoryOrder: GameObjectCategory[] = [

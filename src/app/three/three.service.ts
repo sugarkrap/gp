@@ -18,6 +18,7 @@ import { GameEntitiesService } from "./game-entities.service";
 import type { SpawnEntry, EntityEntry } from "./game-entities.service";
 import { ModelVisibilityService } from "./model-visibility.service";
 import { DebugRaycastService } from "./debug-raycast.service";
+import { RoadService } from "./world/road.service";
 
 export type { SpawnEntry, EntityEntry };
 
@@ -31,6 +32,7 @@ export class ThreeService {
   private readonly bridge = inject(GameBridgeService);
   private readonly modelVis = inject(ModelVisibilityService);
   private readonly debugSvc = inject(DebugRaycastService);
+  private readonly roadSvc = inject(RoadService);
 
   readonly fps = signal<number | null>(null);
   readonly loadingProgress = signal<number | null>(null);
@@ -141,6 +143,7 @@ export class ThreeService {
       this.sceneSvc.moonSvc.bloom.set(map.moonBloomStrength);
       this.worldSvc.buildFromTiles(map.tiles);
       this.worldSvc.displayCanvasDecal(map.decalLayer ?? null);
+      this.roadSvc.loadSegments(map.roadSegments ?? []);
       await this.entitiesSvc.spawnObjects(map.objects);
       this.entitiesSvc.spawnEntities(map.spawners);
     } catch (err) {

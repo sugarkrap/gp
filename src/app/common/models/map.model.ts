@@ -113,6 +113,8 @@ export interface ParsedMap {
     minZ: number;
     maxZ: number;
   } | null;
+  /** Placed road segments (straight, curve, crossroads). */
+  roadSegments?: import("./road.model").RoadSegment[];
   /** Map of object id -> blob URL for baked models. Created at load time. */
   bakedModelUrls?: Record<string, string>;
 }

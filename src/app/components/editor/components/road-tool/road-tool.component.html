@@ -1,0 +1,14 @@
+<p class="section-label">Road</p>
+<div class="piece-grid">
+  @for (def of pieceDefs; track def.id) {
+    <button
+      class="piece-btn"
+      [class.active]="roadSvc.activePieceId() === def.id"
+      (click)="roadSvc.activePieceId.set(def.id)"
+    >
+      <span class="piece-icon">{{ def.id === 'straight' ? '━' : def.id === 'curve' ? '↲' : '✚' }}</span>
+      <span class="piece-label">{{ def.label }}</span>
+    </button>
+  }
+</div>
+<p class="hint">Click to place &nbsp;·&nbsp; Right-click to delete<br>Green rings = open sockets (snap points)</p>
