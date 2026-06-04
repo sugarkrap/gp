@@ -314,7 +314,10 @@ export class MapLoaderService {
       spawners,
       decals,
       decalLayer,
-      roadSegments: sceneJson?.roadSegments ?? [],
+      roadSegments: (sceneJson?.roadSegments ?? []).map((s) => ({
+        ...s,
+        styleId: (s as { styleId?: string }).styleId ?? "generated",
+      })),
       bakedModelUrls,
     };
   }
