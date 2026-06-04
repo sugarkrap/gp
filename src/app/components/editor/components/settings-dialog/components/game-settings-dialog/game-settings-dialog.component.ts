@@ -1,6 +1,6 @@
 import { Component, output, signal } from "@angular/core";
 import { DialogComponent } from "../../../../../shared/dialog/dialog.component";
-import { GraphicsTabComponent } from "../../graphics-tab/graphics-tab.component";
+import { GraphicsTabComponent } from "../graphics-tab/graphics-tab.component";
 
 export type GameSettingsTab = "graphics";
 
