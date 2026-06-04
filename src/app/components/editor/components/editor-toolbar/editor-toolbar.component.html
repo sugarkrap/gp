@@ -170,7 +170,10 @@
         }
 
         @case ('road') {
-          <app-road-tool />
+          <app-road-tool
+            [activePieceId]="roadActivePieceId()"
+            (pieceChange)="roadPieceChange.emit($event)"
+          />
         }
 
         @case ('spawner') {
