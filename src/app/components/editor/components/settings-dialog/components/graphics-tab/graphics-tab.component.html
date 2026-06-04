@@ -1,0 +1,98 @@
+<!-- ── Rendering ──────────────────────────────────────────────────────────── -->
+
+<p class="section-label">Rendering</p>
+
+<div class="setting-row">
+  <label class="setting-label" for="gfx-render-scale">Resolution</label>
+  <select
+    id="gfx-render-scale"
+    class="setting-select"
+    [value]="gfx.renderScale()"
+    (change)="gfx.renderScale.set(+$any($event.target).value)"
+  >
+    @for (s of renderScales; track s) {
+      <option [value]="s">{{ renderLabel(s) }}</option>
+    }
+  </select>
+</div>
+
+<div class="setting-row">
+  <label class="setting-label" for="gfx-shadows">Shadows</label>
+  <input
+    type="checkbox"
+    id="gfx-shadows"
+    [checked]="gfx.shadows()"
+    (change)="gfx.shadows.set($any($event.target).checked)"
+  />
+</div>
+
+<div class="setting-row indent">
+  <label class="setting-label" for="gfx-night-shadows">Night shadows</label>
+  <input
+    type="checkbox"
+    id="gfx-night-shadows"
+    [checked]="gfx.nightShadows()"
+    [disabled]="!gfx.shadows()"
+    (change)="gfx.nightShadows.set($any($event.target).checked)"
+  />
+</div>
+
+<!-- ── Materials ───────────────────────────────────────────────────────────── -->
+
+<p class="section-label">Materials</p>
+
+<div class="setting-row">
+  <label class="setting-label" for="gfx-roughness">Roughness / Normal maps</label>
+  <input
+    type="checkbox"
+    id="gfx-roughness"
+    [checked]="gfx.roughnessNormal()"
+    (change)="gfx.roughnessNormal.set($any($event.target).checked)"
+  />
+</div>
+
+<!-- ── Scene ───────────────────────────────────────────────────────────────── -->
+
+<p class="section-label">Scene</p>
+
+<div class="setting-row">
+  <label class="setting-label" for="gfx-clouds">Clouds</label>
+  <input
+    type="checkbox"
+    id="gfx-clouds"
+    [checked]="gfx.clouds()"
+    (change)="gfx.clouds.set($any($event.target).checked)"
+  />
+</div>
+
+<!-- ── Textures ────────────────────────────────────────────────────────────── -->
+
+<p class="section-label">Textures</p>
+
+<div class="setting-row">
+  <label class="setting-label" for="gfx-terrain-scale">Terrain</label>
+  <select
+    id="gfx-terrain-scale"
+    class="setting-select"
+    [value]="gfx.terrainScale()"
+    (change)="gfx.terrainScale.set(+$any($event.target).value)"
+  >
+    @for (s of textureScales; track s) {
+      <option [value]="s">{{ textureLabel(s) }}</option>
+    }
+  </select>
+</div>
+
+<div class="setting-row">
+  <label class="setting-label" for="gfx-decal-scale">Decals</label>
+  <select
+    id="gfx-decal-scale"
+    class="setting-select"
+    [value]="gfx.decalScale()"
+    (change)="gfx.decalScale.set(+$any($event.target).value)"
+  >
+    @for (s of textureScales; track s) {
+      <option [value]="s">{{ textureLabel(s) }}</option>
+    }
+  </select>
+</div>

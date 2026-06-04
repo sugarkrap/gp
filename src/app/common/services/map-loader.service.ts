@@ -102,6 +102,7 @@ export class MapLoaderService {
           objects: Record<string, unknown>[];
           spawners?: Record<string, unknown>[];
           decals?: Record<string, unknown>[];
+          roadSegments?: import("../models/road.model").RoadSegment[];
           decalLayer?: {
             /** Legacy: base64 PNG embedded inline. New saves store binary
              *  decal-*.png files in the zip and omit these. */
@@ -313,6 +314,7 @@ export class MapLoaderService {
       spawners,
       decals,
       decalLayer,
+      roadSegments: sceneJson?.roadSegments ?? [],
       bakedModelUrls,
     };
   }

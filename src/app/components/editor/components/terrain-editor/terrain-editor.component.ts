@@ -50,6 +50,7 @@ import {
 } from "../../../../three/fbx-anim";
 import type { FbxAnimData } from "../../../../three/fbx-anim";
 import { TerrainGhostService } from "./services/terrain-ghost.service";
+import { TerrainRoadService } from "./services/terrain-road.service";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { AssetRegistryService } from "../../../../common/services/asset-registry.service";
 
@@ -78,6 +79,7 @@ import { AssetRegistryService } from "../../../../common/services/asset-registry
     TerrainSpawnersService,
     TerrainSaveService,
     TerrainGhostService,
+    TerrainRoadService,
   ],
 })
 export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
@@ -99,6 +101,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly boundsSvc = inject(BoundsService);
   readonly camerasSvc = inject(PropCamerasService);
   readonly ghostSvc = inject(TerrainGhostService);
+  readonly roadSvc = inject(TerrainRoadService);
 
   // inputs from parent
   activeTool = input<EditorTool>("sculpt");
@@ -1506,6 +1509,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         }
         this.historySvc.pushSnapshot();
       }
+    } else if (tool === "road") {
+      this.roadSvc.onMouseDown(e);
+      return;
     } else {
       // In sculpt/paint, Ctrl+click adds to / removes from selection instead of painting.
       if (e.ctrlKey || e.shiftKey) {
@@ -1539,6 +1545,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   onMouseMove(e: MouseEvent): void {
     if (this.sceneSvc.propActive()) {
       this.onPropMouseMove(e);
+      return;
+    }
+    if (this.activeTool() === "road") {
+      this.roadSvc.onMouseMove(e);
       return;
     }
     if (this.isRightDragging) this.fpsRotate(e);
@@ -1580,6 +1590,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   onCanvasLeave(): void {
+    this.roadSvc.onMouseLeave();
     this.sculpt.hideBrushRing();
     this.gridSvc.clearArrowHover();
     this.arrowTipVisible.set(false);
@@ -1733,6 +1744,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         p: "paint",
         o: "spawn",
         e: "spawner",
+        r: "road",
       };
       const tool = toolMap[e.key.toLowerCase()];
       if (tool) {
@@ -1939,6 +1951,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     document.body.style.cursor = "";
     cancelAnimationFrame(this.animId);
     this.exitProp();
+    this.roadSvc.dispose();
     this.ghostSvc.clearGhost();
     this.dragSpawnSvc.endDrag();
     this.objectsSvc.disposeAllPlaced();

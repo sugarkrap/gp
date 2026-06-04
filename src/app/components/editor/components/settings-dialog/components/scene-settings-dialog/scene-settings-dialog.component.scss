@@ -1,45 +1,10 @@
 @use "../../../../../../../styles/platinum" as pt;
 
-.tab-strip {
-  display: flex;
-  align-items: flex-end;
-  padding: 6px 8px 0;
-  gap: 3px;
-  background: pt.$bg;
-}
+.tab-strip { @include pt.tab-strip; }
 
 .tab {
-  position: relative;
-  padding: 3px 16px 4px;
-  background: pt.$bg;
-  border-top:    1px solid pt.$light;
-  border-left:   1px solid pt.$light;
-  border-right:  1px solid pt.$dark;
-  border-bottom: 1px solid pt.$shadow;
-  box-shadow: inset 1px 1px 0 pt.$highlight;
-  font-family: inherit;
-  font-size: 12px;
-  color: pt.$text;
-  cursor: pointer;
-  margin-bottom: -1px;
-  z-index: 2;
-
-  &.active {
-    padding-top: 4px;
-    font-weight: bold;
-    border-bottom: 1px solid pt.$bg;
-    z-index: 4;
-  }
+  @include pt.tab;
+  &.active { @include pt.tab-active; }
 }
 
-.tab-content {
-  margin: 0 8px 10px;
-  padding: 12px 10px;
-  background: pt.$bg;
-  @include pt.inset;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  position: relative;
-  z-index: 1;
-}
+.tab-content { @include pt.tab-content; }

@@ -7,6 +7,7 @@ import type { EasingType } from "../common/models/prop-animation.model";
 import type { PropAnimation } from "../common/models/prop-animation.model";
 import { GameSceneService } from "./game-scene.service";
 import { AssetRegistryService } from "../common/services/asset-registry.service";
+import { GraphicsService } from "./world/graphics.service";
 import type {
   ParsedMapObject,
   ParsedMapSpawner,
@@ -111,6 +112,11 @@ export interface EntityEntry {
 export class GameEntitiesService {
   private readonly sceneSvc = inject(GameSceneService);
   private readonly registry = inject(AssetRegistryService);
+  private readonly gfxSvc = inject(GraphicsService);
+
+  constructor() {
+    this.gfxSvc.roughnessNormal$.subscribe(on => this.applyRoughnessNormal(on));
+  }
 
   private _spawnEntries: SpawnEntry[] = [];
   private _entities: GameEntity[] = [];
@@ -225,10 +231,24 @@ export class GameEntitiesService {
             gltfLoader.load(
               encodedUrl,
               (gltf) => {
+                const roughNormalOn = this.gfxSvc.roughnessNormal();
                 gltf.scene.traverse((node: THREE.Object3D) => {
-                  if ((node as THREE.Mesh).isMesh) {
-                    (node as THREE.Mesh).castShadow = true;
-                    (node as THREE.Mesh).receiveShadow = true;
+                  const mesh = node as THREE.Mesh;
+                  if (mesh.isMesh) {
+                    mesh.castShadow = true;
+                    mesh.receiveShadow = true;
+                    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                    for (const m of mats) {
+                      const std = m as THREE.MeshStandardMaterial;
+                      if (!std.isMeshStandardMaterial) continue;
+                      std.userData["_normalMap"] = std.normalMap ?? null;
+                      std.userData["_roughnessMap"] = std.roughnessMap ?? null;
+                      if (!roughNormalOn) {
+                        std.normalMap = null;
+                        std.roughnessMap = null;
+                        std.needsUpdate = true;
+                      }
+                    }
                   }
                   node.userData["spawnId"] = obj.id;
                 });
@@ -374,10 +394,13 @@ export class GameEntitiesService {
             mat.map = texLoader.load(texDef.url, (t: THREE.Texture) => {
               t.wrapS = t.wrapT = THREE.RepeatWrapping;
             });
-            if (texDef.normalUrl)
-              mat.normalMap = texLoader.load(texDef.normalUrl);
-            if (texDef.roughnessUrl)
-              mat.roughnessMap = texLoader.load(texDef.roughnessUrl);
+            const normalMap = texDef.normalUrl ? texLoader.load(texDef.normalUrl) : null;
+            const roughnessMap = texDef.roughnessUrl ? texLoader.load(texDef.roughnessUrl) : null;
+            mat.userData["_normalMap"] = normalMap;
+            mat.userData["_roughnessMap"] = roughnessMap;
+            const on = this.gfxSvc.roughnessNormal();
+            mat.normalMap = on ? normalMap : null;
+            mat.roughnessMap = on ? roughnessMap : null;
           }
         }
         const mesh = new THREE.Mesh(geo, mat);
@@ -1077,6 +1100,27 @@ export class GameEntitiesService {
    *
    * Genuinely translucent materials (opacity < 1) are left untouched.
    */
+  private applyRoughnessNormal(on: boolean): void {
+    const allGroups = [
+      ...this._spawnEntries.map(e => e.group),
+      ...this._entityEntries.map(e => e.group),
+    ];
+    for (const group of allGroups) {
+      group.traverse(node => {
+        const mesh = node as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          const std = m as THREE.MeshStandardMaterial;
+          if (!std.isMeshStandardMaterial) continue;
+          std.normalMap = on ? (std.userData["_normalMap"] ?? null) : null;
+          std.roughnessMap = on ? (std.userData["_roughnessMap"] ?? null) : null;
+          std.needsUpdate = true;
+        }
+      });
+    }
+  }
+
   private fixMaterialTransparency(model: THREE.Group): void {
     model.traverse((node) => {
       const mesh = node as THREE.Mesh;

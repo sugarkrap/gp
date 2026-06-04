@@ -13,6 +13,7 @@ import { TerrainHistoryService } from "./terrain-history.service";
 import { TerrainDecalService } from "./terrain-decal.service";
 import { TerrainObjectsService } from "./terrain-objects.service";
 import { TerrainSpawnersService } from "./terrain-spawners.service";
+import { TerrainRoadService } from "./terrain-road.service";
 import { WaterService } from "../../../../../three/world/water.service";
 import { FogService } from "../../../../../three/world/fog.service";
 import { CloudService } from "../../../../../three/world/cloud.service";
@@ -37,6 +38,7 @@ export class TerrainSaveService {
   private readonly decalSvc = inject(TerrainDecalService);
   private readonly objectsService = inject(TerrainObjectsService);
   private readonly spawnersService = inject(TerrainSpawnersService);
+  private readonly roadSvc = inject(TerrainRoadService);
   private readonly registry = inject(AssetRegistryService);
   private readonly mapLoader = inject(MapLoaderService);
   private readonly waterSvc = inject(WaterService);
@@ -396,6 +398,7 @@ export class TerrainSaveService {
     if (map.decalLayer) {
       this.decalSvc.loadCanvasDecal(map.decalLayer);
     }
+    this.roadSvc.loadSegments(map.roadSegments ?? []);
     this.historySvc.resetHistory();
     this.historySvc.pushSnapshot();
     this.objectsService.refreshPlacedList();
@@ -610,7 +613,14 @@ export class TerrainSaveService {
       zip.file("decal-normal.png", await canvasToPng(decal.normalCanvas), store);
       zip.file("decal-rough.png", await canvasToPng(decal.roughCanvas), store);
     }
-    zip.file("scene.json", JSON.stringify({ objects, spawners, decals: [], decalLayer }, null, 2));
+    zip.file(
+      "scene.json",
+      JSON.stringify(
+        { objects, spawners, decals: [], decalLayer, roadSegments: this.roadSvc.getSegments() },
+        null,
+        2,
+      ),
+    );
 
     const buffer = await zip.generateAsync({
       type: "arraybuffer",

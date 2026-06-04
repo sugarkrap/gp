@@ -2,6 +2,7 @@ import { Injectable, inject } from "@angular/core";
 import * as THREE from "three";
 import { GameSceneService } from "./game-scene.service";
 import { AssetRegistryService } from "../common/services/asset-registry.service";
+import { GraphicsService } from "./world/graphics.service";
 import type { ParsedMap, ParsedMapTile } from "../common/models/map.model";
 import type { GameTexture } from "../common/models/texture.model";
 
@@ -9,23 +10,33 @@ import type { GameTexture } from "../common/models/texture.model";
 export class GameWorldService {
   private readonly sceneSvc = inject(GameSceneService);
   private readonly registry = inject(AssetRegistryService);
+  private readonly gfxSvc = inject(GraphicsService);
 
   private terrainTiles: THREE.Mesh[] = [];
   private mapTilesData: ParsedMapTile[] = [];
   private decalMesh: THREE.Mesh | null = null;
   private readonly texCache = new Map<string, THREE.Texture>();
+  private readonly matMaps = new WeakMap<
+    THREE.MeshStandardMaterial,
+    { normalMap: THREE.Texture | null; roughnessMap: THREE.Texture | null }
+  >();
+
+  constructor() {
+    this.gfxSvc.roughnessNormal$.subscribe(on => this.applyRoughnessNormal(on));
+    this.gfxSvc.terrainScale$.subscribe(scale => this.applyTerrainScale(scale));
+  }
 
   private loadTex(url: string, linear = false): THREE.Texture {
     const key = linear ? url + ":l" : url;
     let t = this.texCache.get(key);
     if (!t) {
+      const repeat = 4 * this.gfxSvc.terrainScale();
       t = new THREE.TextureLoader().load(url, (tex: THREE.Texture) => {
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(4, 4);
+        tex.repeat.set(repeat, repeat);
       });
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(4, 4);
-      // Normal/roughness maps are linear data, not sRGB color.
+      t.repeat.set(repeat, repeat);
       if (linear) t.colorSpace = THREE.NoColorSpace;
       this.texCache.set(key, t);
     }
@@ -48,11 +59,13 @@ export class GameWorldService {
   ): void {
     if (!tex?.url) return;
     mat.map = this.loadTex(tex.url);
-    if (tex.normalUrl) {
-      mat.normalMap = this.loadTex(tex.normalUrl, true);
-      mat.normalScale.set(0.5, 0.5);
-    }
-    if (tex.roughnessUrl) mat.roughnessMap = this.loadTex(tex.roughnessUrl, true);
+    const normalMap = tex.normalUrl ? this.loadTex(tex.normalUrl, true) : null;
+    const roughnessMap = tex.roughnessUrl ? this.loadTex(tex.roughnessUrl, true) : null;
+    if (normalMap) mat.normalScale.set(0.5, 0.5);
+    this.matMaps.set(mat, { normalMap, roughnessMap });
+    const on = this.gfxSvc.roughnessNormal();
+    mat.normalMap = on ? normalMap : null;
+    mat.roughnessMap = on ? roughnessMap : null;
   }
 
   buildFromTiles(tiles: ParsedMapTile[]): void {
@@ -151,8 +164,9 @@ export class GameWorldService {
       layer;
 
     // Color + (optional) normal & roughness, mirroring the editor's decal material.
+    const decalScale = this.gfxSvc.decalScale();
     const mat = new THREE.MeshStandardMaterial({
-      map: this.canvasTextureFromDataURL(imageData, THREE.SRGBColorSpace),
+      map: this.canvasTextureFromDataURL(imageData, THREE.SRGBColorSpace, decalScale),
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
@@ -160,20 +174,18 @@ export class GameWorldService {
       roughness: 0.85,
       metalness: 0,
     });
-    if (normalImageData) {
-      mat.normalMap = this.canvasTextureFromDataURL(
-        normalImageData,
-        THREE.NoColorSpace,
-      );
-      mat.normalScale.set(1.5, 1.5);
-    }
-    if (roughImageData) {
-      mat.roughnessMap = this.canvasTextureFromDataURL(
-        roughImageData,
-        THREE.NoColorSpace,
-      );
-      mat.roughness = 1; // let the roughnessMap drive gloss directly
-    }
+    const normalMap = normalImageData
+      ? this.canvasTextureFromDataURL(normalImageData, THREE.NoColorSpace, decalScale)
+      : null;
+    const roughnessMap = roughImageData
+      ? this.canvasTextureFromDataURL(roughImageData, THREE.NoColorSpace, decalScale)
+      : null;
+    if (normalMap) mat.normalScale.set(1.5, 1.5);
+    if (roughnessMap) mat.roughness = 1;
+    this.matMaps.set(mat, { normalMap, roughnessMap });
+    const on = this.gfxSvc.roughnessNormal();
+    mat.normalMap = on ? normalMap : null;
+    mat.roughnessMap = on ? roughnessMap : null;
 
     // Subdivide and conform the decal to the terrain heightmap so it hugs the
     // surface instead of floating as a flat plane. Density tracks the tiles'
@@ -204,20 +216,47 @@ export class GameWorldService {
     this.decalMesh = mesh;
   }
 
-  /** Build a 2048² CanvasTexture from a base64 PNG, uploading once it decodes. */
+  private applyRoughnessNormal(on: boolean): void {
+    for (const mesh of this.terrainTiles) {
+      this.toggleMaps(mesh.material as THREE.MeshStandardMaterial, on);
+    }
+    if (this.decalMesh) {
+      this.toggleMaps(this.decalMesh.material as THREE.MeshStandardMaterial, on);
+    }
+  }
+
+  private toggleMaps(mat: THREE.MeshStandardMaterial, on: boolean): void {
+    const backup = this.matMaps.get(mat);
+    if (!backup) return;
+    mat.normalMap = on ? backup.normalMap : null;
+    mat.roughnessMap = on ? backup.roughnessMap : null;
+    mat.needsUpdate = true;
+  }
+
+  private applyTerrainScale(scale: number): void {
+    const repeat = 4 * scale;
+    for (const tex of this.texCache.values()) {
+      tex.repeat.set(repeat, repeat);
+      tex.needsUpdate = true;
+    }
+  }
+
+  /** Build a CanvasTexture from a base64 PNG, uploading once it decodes. */
   private canvasTextureFromDataURL(
     dataUrl: string,
     colorSpace: THREE.ColorSpace,
+    scale = 1,
   ): THREE.CanvasTexture {
+    const dim = Math.round(2048 * scale);
     const canvas = document.createElement("canvas");
-    canvas.width = 2048;
-    canvas.height = 2048;
+    canvas.width = dim;
+    canvas.height = dim;
     const ctx = canvas.getContext("2d")!;
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = colorSpace;
     const img = new Image();
     img.onload = () => {
-      ctx.drawImage(img, 0, 0);
+      ctx.drawImage(img, 0, 0, dim, dim);
       tex.needsUpdate = true;
     };
     img.src = dataUrl;
