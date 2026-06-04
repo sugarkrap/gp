@@ -73,7 +73,8 @@
 /* ── Toggle buttons ────────────────────────────────────────────────────────── */
 
 .water-toggle,
-.style-toggle {
+.style-toggle,
+.settings-button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -90,26 +91,29 @@
   color: #000;
   cursor: pointer;
   white-space: nowrap;
-}
 
-.water-toggle:active,
-.style-toggle:active {
-  border-top: 1px solid #404040;
-  border-left: 1px solid #404040;
-  border-right: 1px solid #e8e4dc;
-  border-bottom: 1px solid #e8e4dc;
-  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
-}
+  &:active {
+    border-top: 1px solid #404040;
+    border-left: 1px solid #404040;
+    border-right: 1px solid #e8e4dc;
+    border-bottom: 1px solid #e8e4dc;
+    box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+  }
+  
+  &.on {
+    background: #660099;
+    color: #fff;
+    border-top: 1px solid #8800cc;
+    border-left: 1px solid #8800cc;
+    border-right: 1px solid #330055;
+    border-bottom: 1px solid #330055;
+    box-shadow: inset 1px 1px 0 #9900cc, inset -1px -1px 0 #440066;
 
-.water-toggle.on,
-.style-toggle.on {
-  background: #660099;
-  color: #fff;
-  border-top: 1px solid #8800cc;
-  border-left: 1px solid #8800cc;
-  border-right: 1px solid #330055;
-  border-bottom: 1px solid #330055;
-  box-shadow: inset 1px 1px 0 #9900cc, inset -1px -1px 0 #440066;
+    .state {
+      opacity: 1;
+      color: #e8d0ff;
+    }
+  }
 }
 
 .dot {
@@ -128,10 +132,4 @@
   font-weight: bold;
   font-size: 10px;
   opacity: 0.75;
-}
-
-.water-toggle.on .state,
-.style-toggle.on .state {
-  opacity: 1;
-  color: #e8d0ff;
 }

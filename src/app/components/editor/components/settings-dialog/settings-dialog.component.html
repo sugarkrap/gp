@@ -1,6 +1,5 @@
 <div class="backdrop" (click)="onBackdropClick($event)">
   <div class="dialog" role="dialog" aria-label="Settings">
-
     <!-- Title bar -->
     <div class="dialog-titlebar">
       <button class="close-box" title="Close" (click)="cancel.emit()"></button>
@@ -8,294 +7,299 @@
       <span class="close-box-placeholder"></span>
     </div>
 
-    <!-- Tab strip -->
-    <div class="tab-strip">
-      <button
-        class="tab"
-        [class.active]="activeTab() === 'terrain'"
-        (click)="activeTab.set('terrain')"
-      >Terrain</button>
-      <button
-        class="tab"
-        [class.active]="activeTab() === 'moon'"
-        (click)="activeTab.set('moon')"
-      >Moon</button>
-      <button
-        class="tab"
-        [class.active]="activeTab() === 'colors'"
-        (click)="activeTab.set('colors')"
-      >Paint Colors</button>
-    </div>
+    @if(settingsMode() === 'scene') {
+      <!-- Tab strip -->
+      <div class="tab-strip">
+        <button
+          class="tab"
+          [class.active]="activeTab() === 'terrain'"
+          (click)="activeTab.set('terrain')"
+        >Terrain</button>
+        <button
+          class="tab"
+          [class.active]="activeTab() === 'moon'"
+          (click)="activeTab.set('moon')"
+        >Moon</button>
+        <button
+          class="tab"
+          [class.active]="activeTab() === 'colors'"
+          (click)="activeTab.set('colors')"
+        >Paint Colors</button>
+      </div>
 
-    <!-- Tab content -->
-    <div class="tab-content">
+      <!-- Tab content -->
+      <div class="tab-content">
 
-      @if (activeTab() === 'terrain') {
-        <div class="setting-row">
-          <label class="setting-label" for="res-select">Resolution</label>
-          <select
-            id="res-select"
-            class="setting-select"
-            (change)="segmentsChange.emit(+$any($event.target).value)"
-          >
-            @for (r of resolutions; track r) {
-              <option [value]="r" [selected]="r === currentSegments()">{{ r }}×{{ r }}</option>
-            }
-          </select>
-        </div>
-        <p class="setting-warning">&#9888; Changing resolution resets the terrain</p>
-        <div class="setting-row">
-          <label class="setting-label" for="water-check">Water</label>
-          <input
-            type="checkbox"
-            id="water-check"
-            [checked]="waterSvc.enabled()"
-            (change)="waterSvc.enabled.set($any($event.target).checked)"
-          />
-        </div>
-        <div class="setting-row">
-          <label class="setting-label" for="fog-check">Fog</label>
-          <input
-            type="checkbox"
-            id="fog-check"
-            [checked]="fogSvc.enabled()"
-            (change)="fogSvc.enabled.set($any($event.target).checked)"
-          />
-        </div>
-        @if (fogSvc.enabled()) {
+        @if (activeTab() === 'terrain') {
           <div class="setting-row">
-            <label class="setting-label" for="fog-color">Fog Color</label>
-            <input
-              type="color"
-              id="fog-color"
-              [value]="fogSvc.color()"
-              (input)="fogSvc.color.set($any($event.target).value)"
-            />
+            <label class="setting-label" for="res-select">Resolution</label>
+            <select
+              id="res-select"
+              class="setting-select"
+              (change)="segmentsChange.emit(+$any($event.target).value)"
+            >
+              @for (r of resolutions; track r) {
+                <option [value]="r" [selected]="r === currentSegments()">{{ r }}×{{ r }}</option>
+              }
+            </select>
           </div>
+          <p class="setting-warning">&#9888; Changing resolution resets the terrain</p>
           <div class="setting-row">
-            <app-value-slider
-              label="Fog Distance"
-              [value]="fogSvc.distance()"
-              [min]="10"
-              [max]="1000"
-              [step]="5"
-              [decimals]="0"
-              (valueChange)="fogSvc.distance.set($event)"
-            />
-          </div>
-        }
-
-        <div class="setting-row">
-          <label class="setting-label" for="cloud-check">Clouds</label>
-          <input
-            type="checkbox"
-            id="cloud-check"
-            [checked]="cloudSvc.enabled()"
-            (change)="cloudSvc.enabled.set($any($event.target).checked)"
-          />
-        </div>
-        @if (cloudSvc.enabled()) {
-          <div class="setting-row">
-            <app-value-slider
-              label="Coverage"
-              [value]="cloudSvc.coverage()"
-              [min]="0"
-              [max]="1"
-              [step]="0.05"
-              [decimals]="2"
-              (valueChange)="cloudSvc.coverage.set($event)"
-            />
-          </div>
-          <div class="setting-row">
-            <app-value-slider
-              label="Density"
-              [value]="cloudSvc.density()"
-              [min]="0"
-              [max]="1"
-              [step]="0.05"
-              [decimals]="2"
-              (valueChange)="cloudSvc.density.set($event)"
-            />
-          </div>
-          <div class="setting-row">
-            <app-value-slider
-              label="Speed"
-              [value]="cloudSvc.speed()"
-              [min]="0"
-              [max]="0.0002"
-              [step]="0.00001"
-              [decimals]="5"
-              (valueChange)="cloudSvc.speed.set($event)"
-            />
-          </div>
-        }
-      }
-
-      @if (activeTab() === 'moon') {
-        <div class="setting-row">
-          <label class="setting-label" for="moon-check">Moon</label>
-          <input
-            type="checkbox"
-            id="moon-check"
-            [checked]="moonSvc.enabled()"
-            (change)="moonSvc.enabled.set($any($event.target).checked)"
-          />
-        </div>
-        @if (moonSvc.enabled()) {
-          <div class="setting-row">
-            <app-value-slider
-              label="Size"
-              [value]="moonSvc.size()"
-              [min]="100"
-              [max]="2000"
-              [step]="50"
-              [decimals]="0"
-              (valueChange)="moonSvc.size.set($event)"
-            />
-          </div>
-          <div class="setting-row">
-            <app-value-slider
-              label="Elevation"
-              [value]="moonSvc.elevation()"
-              [min]="0"
-              [max]="90"
-              [step]="1"
-              [decimals]="0"
-              (valueChange)="moonSvc.elevation.set($event)"
-            />
-          </div>
-          <div class="setting-row">
-            <app-value-slider
-              label="Azimuth"
-              [value]="moonSvc.azimuth()"
-              [min]="0"
-              [max]="360"
-              [step]="1"
-              [decimals]="0"
-              (valueChange)="moonSvc.azimuth.set($event)"
-            />
-          </div>
-          <div class="setting-row">
-            <label class="setting-label" for="moon-light-check">Moonlight</label>
+            <label class="setting-label" for="water-check">Water</label>
             <input
               type="checkbox"
-              id="moon-light-check"
-              title="Cast a directional light from the moon's position"
-              [checked]="moonSvc.lightEnabled()"
-              (change)="moonSvc.lightEnabled.set($any($event.target).checked)"
+              id="water-check"
+              [checked]="waterSvc.enabled()"
+              (change)="waterSvc.enabled.set($any($event.target).checked)"
             />
           </div>
-          @if (moonSvc.lightEnabled()) {
+          <div class="setting-row">
+            <label class="setting-label" for="fog-check">Fog</label>
+            <input
+              type="checkbox"
+              id="fog-check"
+              [checked]="fogSvc.enabled()"
+              (change)="fogSvc.enabled.set($any($event.target).checked)"
+            />
+          </div>
+          @if (fogSvc.enabled()) {
             <div class="setting-row">
-              <app-value-slider
-                label="Light Intensity"
-                [value]="moonSvc.lightIntensity()"
-                [min]="0"
-                [max]="3"
-                [step]="0.05"
-                [decimals]="2"
-                (valueChange)="moonSvc.lightIntensity.set($event)"
-              />
-            </div>
-            <div class="setting-row">
-              <label class="setting-label" for="moon-light-color">Light Color</label>
+              <label class="setting-label" for="fog-color">Fog Color</label>
               <input
                 type="color"
-                id="moon-light-color"
-                [value]="moonSvc.lightColor()"
-                (input)="moonSvc.lightColor.set($any($event.target).value)"
+                id="fog-color"
+                [value]="fogSvc.color()"
+                (input)="fogSvc.color.set($any($event.target).value)"
               />
             </div>
             <div class="setting-row">
-              <label class="setting-label" for="moon-light-shadow">Cast Shadows</label>
-              <input
-                type="checkbox"
-                id="moon-light-shadow"
-                [checked]="moonSvc.lightShadow()"
-                (change)="moonSvc.lightShadow.set($any($event.target).checked)"
+              <app-value-slider
+                label="Fog Distance"
+                [value]="fogSvc.distance()"
+                [min]="10"
+                [max]="1000"
+                [step]="5"
+                [decimals]="0"
+                (valueChange)="fogSvc.distance.set($event)"
               />
             </div>
           }
+
           <div class="setting-row">
-            <label class="setting-label" for="moon-bloom-check">Bloom</label>
+            <label class="setting-label" for="cloud-check">Clouds</label>
             <input
               type="checkbox"
-              id="moon-bloom-check"
-              [checked]="moonSvc.bloomEnabled()"
-              (change)="moonSvc.bloomEnabled.set($any($event.target).checked)"
+              id="cloud-check"
+              [checked]="cloudSvc.enabled()"
+              (change)="cloudSvc.enabled.set($any($event.target).checked)"
             />
           </div>
-          @if (moonSvc.bloomEnabled()) {
+          @if (cloudSvc.enabled()) {
             <div class="setting-row">
               <app-value-slider
-                label="Bloom Amount"
-                [value]="moonSvc.bloom()"
+                label="Coverage"
+                [value]="cloudSvc.coverage()"
                 [min]="0"
                 [max]="1"
                 [step]="0.05"
                 [decimals]="2"
-                (valueChange)="moonSvc.bloom.set($event)"
+                (valueChange)="cloudSvc.coverage.set($event)"
+              />
+            </div>
+            <div class="setting-row">
+              <app-value-slider
+                label="Density"
+                [value]="cloudSvc.density()"
+                [min]="0"
+                [max]="1"
+                [step]="0.05"
+                [decimals]="2"
+                (valueChange)="cloudSvc.density.set($event)"
+              />
+            </div>
+            <div class="setting-row">
+              <app-value-slider
+                label="Speed"
+                [value]="cloudSvc.speed()"
+                [min]="0"
+                [max]="0.0002"
+                [step]="0.00001"
+                [decimals]="5"
+                (valueChange)="cloudSvc.speed.set($event)"
               />
             </div>
           }
-          <p class="setting-desc">Pick the moon’s texture:</p>
-          <div class="texture-picker">
-            @for (tex of registry.textures(); track tex.id) {
-              <button
-                class="tex-swatch"
-                [class.selected]="moonSvc.textureId() === tex.id"
-                (click)="moonSvc.textureId.set(tex.id)"
-                [title]="tex.name"
-              >
-                <span
-                  class="tex-swatch-img"
-                  [style.background-image]="swatchBg(tex)"
-                  [style.background-color]="tex.color"
-                ></span>
-                <span class="tex-swatch-name">{{ tex.name }}</span>
-              </button>
-            }
-          </div>
         }
-      }
 
-      @if (activeTab() === 'colors') {
-        <p class="setting-desc">Custom paint colors appear under “Color Decals” in the Paint tool.</p>
-
-        <div class="color-add-row">
-          <input
-            class="color-swatch-input"
-            type="color"
-            [value]="newColorHex()"
-            (input)="newColorHex.set($any($event.target).value)"
-          />
-          <input
-            class="color-name-input"
-            type="text"
-            placeholder="Color name"
-            [value]="newColorName()"
-            (input)="newColorName.set($any($event.target).value)"
-            (keydown.enter)="addCustomColor()"
-          />
-          <button class="add-color-btn" (click)="addCustomColor()">Add</button>
-        </div>
-
-        @if (customColors().length) {
-          <div class="color-list">
-            @for (c of customColors(); track c.id) {
-              <div class="color-item">
-                <span class="color-chip" [style.background]="c.color"></span>
-                <span class="color-name">{{ c.name }}</span>
-                <button class="color-del" title="Remove" (click)="removeCustomColor(c.id)">×</button>
+        @if (activeTab() === 'moon') {
+          <div class="setting-row">
+            <label class="setting-label" for="moon-check">Moon</label>
+            <input
+              type="checkbox"
+              id="moon-check"
+              [checked]="moonSvc.enabled()"
+              (change)="moonSvc.enabled.set($any($event.target).checked)"
+            />
+          </div>
+          @if (moonSvc.enabled()) {
+            <div class="setting-row">
+              <app-value-slider
+                label="Size"
+                [value]="moonSvc.size()"
+                [min]="100"
+                [max]="2000"
+                [step]="50"
+                [decimals]="0"
+                (valueChange)="moonSvc.size.set($event)"
+              />
+            </div>
+            <div class="setting-row">
+              <app-value-slider
+                label="Elevation"
+                [value]="moonSvc.elevation()"
+                [min]="0"
+                [max]="90"
+                [step]="1"
+                [decimals]="0"
+                (valueChange)="moonSvc.elevation.set($event)"
+              />
+            </div>
+            <div class="setting-row">
+              <app-value-slider
+                label="Azimuth"
+                [value]="moonSvc.azimuth()"
+                [min]="0"
+                [max]="360"
+                [step]="1"
+                [decimals]="0"
+                (valueChange)="moonSvc.azimuth.set($event)"
+              />
+            </div>
+            <div class="setting-row">
+              <label class="setting-label" for="moon-light-check">Moonlight</label>
+              <input
+                type="checkbox"
+                id="moon-light-check"
+                title="Cast a directional light from the moon's position"
+                [checked]="moonSvc.lightEnabled()"
+                (change)="moonSvc.lightEnabled.set($any($event.target).checked)"
+              />
+            </div>
+            @if (moonSvc.lightEnabled()) {
+              <div class="setting-row">
+                <app-value-slider
+                  label="Light Intensity"
+                  [value]="moonSvc.lightIntensity()"
+                  [min]="0"
+                  [max]="3"
+                  [step]="0.05"
+                  [decimals]="2"
+                  (valueChange)="moonSvc.lightIntensity.set($event)"
+                />
+              </div>
+              <div class="setting-row">
+                <label class="setting-label" for="moon-light-color">Light Color</label>
+                <input
+                  type="color"
+                  id="moon-light-color"
+                  [value]="moonSvc.lightColor()"
+                  (input)="moonSvc.lightColor.set($any($event.target).value)"
+                />
+              </div>
+              <div class="setting-row">
+                <label class="setting-label" for="moon-light-shadow">Cast Shadows</label>
+                <input
+                  type="checkbox"
+                  id="moon-light-shadow"
+                  [checked]="moonSvc.lightShadow()"
+                  (change)="moonSvc.lightShadow.set($any($event.target).checked)"
+                />
               </div>
             }
-          </div>
-        } @else {
-          <p class="setting-desc dim">No custom colors yet.</p>
+            <div class="setting-row">
+              <label class="setting-label" for="moon-bloom-check">Bloom</label>
+              <input
+                type="checkbox"
+                id="moon-bloom-check"
+                [checked]="moonSvc.bloomEnabled()"
+                (change)="moonSvc.bloomEnabled.set($any($event.target).checked)"
+              />
+            </div>
+            @if (moonSvc.bloomEnabled()) {
+              <div class="setting-row">
+                <app-value-slider
+                  label="Bloom Amount"
+                  [value]="moonSvc.bloom()"
+                  [min]="0"
+                  [max]="1"
+                  [step]="0.05"
+                  [decimals]="2"
+                  (valueChange)="moonSvc.bloom.set($event)"
+                />
+              </div>
+            }
+            <p class="setting-desc">Pick the moon’s texture:</p>
+            <div class="texture-picker">
+              @for (tex of registry.textures(); track tex.id) {
+                <button
+                  class="tex-swatch"
+                  [class.selected]="moonSvc.textureId() === tex.id"
+                  (click)="moonSvc.textureId.set(tex.id)"
+                  [title]="tex.name"
+                >
+                  <span
+                    class="tex-swatch-img"
+                    [style.background-image]="swatchBg(tex)"
+                    [style.background-color]="tex.color"
+                  ></span>
+                  <span class="tex-swatch-name">{{ tex.name }}</span>
+                </button>
+              }
+            </div>
+          }
         }
-      }
 
-    </div>
+        @if (activeTab() === 'colors') {
+          <p class="setting-desc">Custom paint colors appear under “Color Decals” in the Paint tool.</p>
+
+          <div class="color-add-row">
+            <input
+              class="color-swatch-input"
+              type="color"
+              [value]="newColorHex()"
+              (input)="newColorHex.set($any($event.target).value)"
+            />
+            <input
+              class="color-name-input"
+              type="text"
+              placeholder="Color name"
+              [value]="newColorName()"
+              (input)="newColorName.set($any($event.target).value)"
+              (keydown.enter)="addCustomColor()"
+            />
+            <button class="add-color-btn" (click)="addCustomColor()">Add</button>
+          </div>
+
+          @if (customColors().length) {
+            <div class="color-list">
+              @for (c of customColors(); track c.id) {
+                <div class="color-item">
+                  <span class="color-chip" [style.background]="c.color"></span>
+                  <span class="color-name">{{ c.name }}</span>
+                  <button class="color-del" title="Remove" (click)="removeCustomColor(c.id)">×</button>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="setting-desc dim">No custom colors yet.</p>
+          }
+        }
+
+      </div>
+    } @else {
+      <div class="tab-content"><p>hello</p></div>
+      
+    }
 
   </div>
 </div>

@@ -36,7 +36,6 @@ export class PlayerScript implements GameScript {
 
   onLoad(game: GameScriptAPI): void {
     game.disableCrouchCamera(); // yeah won't work with our Rose
-    game.camera.attachBone("playerCamera", "Rose FBX/J_Bip_C_Head");
     game.camera.attachBone("playerCamera", "Rose FBX/J_Bip_C_Head", {
       // Position and quaternion from Rose FBX.collision.json "head" camera, in bone-local space.
       position: [0.0054, 0.0251, -0.1157],
@@ -82,12 +81,6 @@ export class PlayerScript implements GameScript {
       if (event.isCrouching && event.action === PLAYER_ACTION.WALKING) {
         actionKey = PlayerSpecialAction.WALK_CROUCH;
       }
-    if (event.type !== CONTROLLER_EVENT_TYPE.ACTION_CHANGE) return;
-
-    let actionKey: PLAYER_ACTION | PlayerSpecialAction = event.action;
-    if (event.isCrouching && event.action === PLAYER_ACTION.WALKING) {
-      actionKey = PlayerSpecialAction.WALK_CROUCH;
-    }
 
       const targetAnimation = this.ANIMATIONS[actionKey];
       if (targetAnimation) {
@@ -96,12 +89,6 @@ export class PlayerScript implements GameScript {
           easing: "bezier",
         });
       }
-    const targetAnimation = this.ANIMATIONS[actionKey];
-    if (targetAnimation) {
-      game.animate("Rose FBX", targetAnimation, {
-        duration: 400,
-        easing: "bezier",
-      });
     }
   }
 }

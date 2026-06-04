@@ -8,7 +8,7 @@ import { ValueSliderComponent } from "../value-slider/value-slider.component";
 import { GameTexture } from "../../../../common/models/texture.model";
 
 export type SettingsTab = "terrain" | "moon" | "colors";
-
+export type SettingsMode = "game" | "scene";
 @Component({
   selector: "app-settings-dialog",
   standalone: true,
@@ -22,6 +22,8 @@ export class SettingsDialogComponent {
   readonly fogSvc = inject(FogService);
   readonly cloudSvc = inject(CloudService);
   readonly moonSvc = inject(MoonService);
+
+  protected readonly settingsMode = input<SettingsMode>("scene");
 
   currentSegments = input<number>(64);
 

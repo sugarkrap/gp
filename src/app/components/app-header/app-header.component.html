@@ -7,6 +7,14 @@
   <div class="spacer"></div>
 
   <button
+    class="settings-button"
+    (click)="openSettingsMenu()"
+    title="Open settings menu"
+  >
+    <span class="label">Game settings</span>
+  </button>
+
+  <button
     class="style-toggle"
     [class.on]="style.enabled()"
     (click)="style.toggle()"
