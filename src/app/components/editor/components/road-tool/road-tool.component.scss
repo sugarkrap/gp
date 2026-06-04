@@ -1,0 +1,69 @@
+@use "../../../../../styles/platinum" as pt;
+
+.section-label {
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: pt.$shadow;
+  margin: 0 0 6px;
+}
+
+.style-grid {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.style-btn {
+  @include pt.btn(auto);
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+
+  &.active {
+    @include pt.pressed;
+    font-weight: bold;
+  }
+}
+
+.piece-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.piece-btn {
+  @include pt.btn(100%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  text-align: left;
+  justify-content: flex-start;
+
+  &.active {
+    @include pt.pressed;
+    font-weight: bold;
+  }
+}
+
+.piece-icon {
+  font-size: 14px;
+  line-height: 1;
+  width: 18px;
+  text-align: center;
+}
+
+.piece-label {
+  font-size: 12px;
+}
+
+.hint {
+  font-size: 10px;
+  color: pt.$shadow;
+  line-height: 1.4;
+  margin: 4px 0 0;
+}

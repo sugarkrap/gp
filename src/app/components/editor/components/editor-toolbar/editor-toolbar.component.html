@@ -169,6 +169,15 @@
           />
         }
 
+        @case ('road') {
+          <app-road-tool
+            [activePieceId]="roadActivePieceId()"
+            [activeStyleId]="roadActiveStyleId()"
+            (pieceChange)="roadPieceChange.emit($event)"
+            (styleChange)="roadStyleChange.emit($event)"
+          />
+        }
+
         @case ('spawner') {
           <p class="section-label">Collision</p>
           <p class="hint">Generate collision meshes for any model that doesn't have one yet.</p>

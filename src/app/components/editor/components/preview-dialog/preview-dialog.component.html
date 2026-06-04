@@ -1,35 +1,25 @@
-<div class="backdrop" (click)="onBackdropClick($event)">
-  <div class="dialog" role="dialog" aria-label="LOD Preview">
+<app-dialog title="LOD Preview" width="240px" [zIndex]="2000" (close)="cancelled.emit()">
+  <div class="dialog-body">
+    <p class="hint">Downsample to inspect lower detail levels.</p>
 
-    <div class="dialog-titlebar">
-      <button class="close-box" title="Close" (click)="cancelled.emit()"></button>
-      <span class="dialog-title">LOD Preview</span>
-      <span class="close-box-placeholder"></span>
-    </div>
-
-    <div class="dialog-body">
-      <p class="hint">Downsample to inspect lower detail levels.</p>
-
-      <div class="lod-list">
-        @for (lod of availableLods(); track lod) {
-          <button
-            class="lod-btn"
-            [class.active]="currentLod() === lod"
-            (click)="lodChange.emit(lod)"
-          >
-            {{ lod }}&sup2;{{ lod === currentSegments() ? ' (source)' : '' }}
-          </button>
-        }
-      </div>
-
-      @if (currentLod()) {
-        <button class="exit-btn" (click)="lodChange.emit(null)">Exit Preview</button>
+    <div class="lod-list">
+      @for (lod of availableLods(); track lod) {
+        <button
+          class="lod-btn"
+          [class.active]="currentLod() === lod"
+          (click)="lodChange.emit(lod)"
+        >
+          {{ lod }}&sup2;{{ lod === currentSegments() ? " (source)" : "" }}
+        </button>
       }
-
-      <div class="button-row">
-        <button class="btn btn-cancel" (click)="cancelled.emit()">Close</button>
-      </div>
     </div>
 
+    @if (currentLod()) {
+      <button class="exit-btn" (click)="lodChange.emit(null)">Exit Preview</button>
+    }
+
+    <div class="button-row">
+      <button class="btn" (click)="cancelled.emit()">Close</button>
+    </div>
   </div>
-</div>
+</app-dialog>

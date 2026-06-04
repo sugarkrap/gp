@@ -1,4 +1,7 @@
 @if (showHeader()) {
-  <app-header />
+  <app-header (onSettingMenuOpen)="openSettingsMenu()" />
+}
+@if (settingsDialogOpen()) {
+  <app-game-settings-dialog (cancel)="settingsDialogOpen.set(false)" />
 }
 <router-outlet />

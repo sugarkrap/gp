@@ -35,12 +35,13 @@
           <button class="file-item" (click)="sceneMenuOpen.set(false); showPreviewDialog.set(true)">
             👁 LOD Preview <span class="file-shortcut">Ctrl+P</span>
           </button>
+          <button class="mode-item" (click)="sceneMenuOpen.set(false); openSettings.emit()">&#9881; Settings</button>
         </div>
         <div class="file-backdrop" (click)="sceneMenuOpen.set(false)"></div>
       }
     </div>
 
-    <button class="mode-btn" (click)="openSettings.emit()">&#9881; Settings</button>
+    
 
     <div class="spacer"></div>
     <div class="divider"></div>

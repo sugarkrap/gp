@@ -1,0 +1,20 @@
+<div
+  class="dialog-backdrop"
+  [style.z-index]="zIndex()"
+  (click)="onBackdropClick($event)"
+>
+  <div
+    class="dialog-frame"
+    [attr.role]="role()"
+    [attr.aria-label]="title() || null"
+    [style.width]="width()"
+    [style.height]="height()"
+  >
+    <div class="dialog-titlebar">
+      <button class="dialog-close-box" title="Close" (click)="close.emit()"></button>
+      <span class="dialog-title-text">{{ title() }}</span>
+      <span class="dialog-close-box-placeholder"></span>
+    </div>
+    <ng-content />
+  </div>
+</div>

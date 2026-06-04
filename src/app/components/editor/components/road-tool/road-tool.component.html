@@ -1,0 +1,25 @@
+<p class="section-label">Style</p>
+<div class="style-grid">
+  @for (style of styleDefs; track style.id) {
+    <button
+      class="style-btn"
+      [class.active]="activeStyleId() === style.id"
+      (click)="styleChange.emit(style.id)"
+    >{{ style.label }}</button>
+  }
+</div>
+
+<p class="section-label">Piece</p>
+<div class="piece-grid">
+  @for (def of pieceDefs; track def.id) {
+    <button
+      class="piece-btn"
+      [class.active]="activePieceId() === def.id"
+      (click)="pieceChange.emit(def.id)"
+    >
+      <span class="piece-icon">{{ def.id === 'straight' ? '━' : def.id === 'curve' ? '↲' : '✚' }}</span>
+      <span class="piece-label">{{ def.label }}</span>
+    </button>
+  }
+</div>
+<p class="hint">Click to place &nbsp;·&nbsp; Right-click to delete<br>Green rings = open sockets (snap points)</p>

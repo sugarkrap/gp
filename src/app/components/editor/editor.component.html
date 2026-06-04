@@ -32,7 +32,11 @@
     [decalMode]="terrain.paintSvc.decalMode()"
     [canUndo]="terrain.canUndo()"
     [canRedo]="terrain.canRedo()"
+    [roadActivePieceId]="terrain.roadSvc.activePieceId()"
+    [roadActiveStyleId]="terrain.roadSvc.activeStyleId()"
     (toolChange)="onToolChange($event)"
+    (roadPieceChange)="terrain.roadSvc.activePieceId.set($event)"
+    (roadStyleChange)="terrain.roadSvc.activeStyleId.set($event)"
     (propToolChange)="onPropToolChange($event)"
     (textureSelect)="onTextureSelect($event)"
     (objectSelect)="selectedObjectId.set($event)"
@@ -102,7 +106,7 @@
     <app-prop-panel [prop]="terrain?.selectedInfo() ?? null" />
   }
   @if (showSettings()) {
-    <app-settings-dialog
+    <app-scene-settings-dialog
       [currentSegments]="terrainSegments()"
       (segmentsChange)="onSegmentsChange($event)"
       (cancel)="showSettings.set(false)"

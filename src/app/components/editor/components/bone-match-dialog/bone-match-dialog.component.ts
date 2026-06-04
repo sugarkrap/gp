@@ -1,31 +1,24 @@
 import { Component, computed, effect, input, output, signal } from "@angular/core";
 import { Select } from "../select/select.component";
 import type { SelectOption } from "../select/select.component";
+import { DialogComponent } from "../../../shared/dialog/dialog.component";
 
-/**
- * Maps each of the target rig's bones to one of an imported clip's (normalized)
- * bones. The confirm button is disabled while any clip bone is chosen twice.
- */
 @Component({
   selector: "app-bone-match-dialog",
   standalone: true,
-  imports: [Select],
+  imports: [Select, DialogComponent],
   templateUrl: "./bone-match-dialog.component.html",
-  styleUrl: "./bone-match-dialog.component.css",
+  styleUrl: "./bone-match-dialog.component.scss",
 })
 export class BoneMatchDialogComponent {
-  /** The target model's rig bones (one row each). */
-  rigBones = input<string[]>([]);
-  /** The imported clip's bones (dropdown options). */
-  clipBones = input<string[]>([]);
-  /** Initial rig→clip mapping (e.g. from auto-match or a remembered mapping). */
+  rigBones   = input<string[]>([]);
+  clipBones  = input<string[]>([]);
   initialMap = input<Record<string, string>>({});
-  clipName = input<string>("");
+  clipName   = input<string>("");
 
   confirmed = output<Record<string, string>>();
   cancelled = output<void>();
 
-  /** rigBone → clipBone ("" = unmapped). */
   readonly mapping = signal<Record<string, string>>({});
   private seeded = false;
 
@@ -34,7 +27,6 @@ export class BoneMatchDialogComponent {
     ...this.clipBones().map((b) => ({ value: b, label: b })),
   ]);
 
-  /** clipBones picked by more than one rig bone — blocks confirmation. */
   readonly duplicates = computed<Set<string>>(() => {
     const counts = new Map<string, number>();
     for (const v of Object.values(this.mapping())) {
@@ -42,10 +34,10 @@ export class BoneMatchDialogComponent {
     }
     return new Set([...counts].filter(([, n]) => n > 1).map(([v]) => v));
   });
+
   readonly canConfirm = computed(() => this.duplicates().size === 0);
 
   constructor() {
-    // Seed the editable mapping once the inputs arrive.
     effect(() => {
       const rig = this.rigBones();
       if (this.seeded || !rig.length) return;
@@ -71,9 +63,5 @@ export class BoneMatchDialogComponent {
     const out: Record<string, string> = {};
     for (const [r, c] of Object.entries(this.mapping())) if (c) out[r] = c;
     this.confirmed.emit(out);
-  }
-
-  onBackdropClick(e: MouseEvent): void {
-    if ((e.target as HTMLElement).classList.contains("backdrop")) this.cancelled.emit();
   }
 }

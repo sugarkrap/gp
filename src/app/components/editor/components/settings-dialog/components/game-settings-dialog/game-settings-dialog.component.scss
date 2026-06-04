@@ -1,0 +1,10 @@
+@use "../../../../../../../styles/platinum" as pt;
+
+.tab-strip { @include pt.tab-strip; }
+
+.tab {
+  @include pt.tab;
+  &.active { @include pt.tab-active; }
+}
+
+.tab-content { @include pt.tab-content; }

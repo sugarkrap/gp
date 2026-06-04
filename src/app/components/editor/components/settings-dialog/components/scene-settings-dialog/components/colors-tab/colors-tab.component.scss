@@ -1,0 +1,78 @@
+@use "../../../../../../../../../styles/platinum" as pt;
+
+.setting-desc {
+  font-size: 11px;
+  color: #333;
+  margin: 0 0 4px;
+
+  &.dim { color: #777; font-style: italic; }
+}
+
+.color-add-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.color-swatch-input {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  @include pt.text-input;
+  background: #fff;
+  cursor: pointer;
+}
+
+.color-name-input {
+  flex: 1;
+  height: 22px;
+  padding: 1px 5px;
+  background: #fff;
+  @include pt.text-input;
+  font-family: inherit;
+  font-size: 12px;
+  color: pt.$text;
+  outline: none;
+}
+
+.btn { @include pt.btn($min-width: 0); padding: 0 12px; }
+
+.color-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  max-height: 160px;
+  overflow-y: auto;
+  background: #fff;
+  @include pt.inset;
+  padding: 3px;
+}
+
+.color-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+}
+
+.color-chip {
+  width: 16px;
+  height: 16px;
+  border: 1px solid pt.$shadow;
+  flex-shrink: 0;
+}
+
+.color-name { flex: 1; font-size: 12px; color: pt.$text; }
+
+.color-del {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  @include pt.raised;
+  background: pt.$bg;
+  color: #880000;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}

@@ -1,0 +1,65 @@
+@use "../../../../styles/platinum" as pt;
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dialog-frame {
+  display: flex;
+  flex-direction: column;
+  background: pt.$bg;
+  @include pt.window-frame;
+  font-family: pt.$font;
+  font-size: 12px;
+  color: pt.$text;
+  overflow: hidden;
+}
+
+// ── Title bar ─────────────────────────────────────────────────────────────────
+
+.dialog-titlebar {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 4px;
+  flex-shrink: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    #c4c0b8 0px, #c4c0b8 1px,
+    #a8a49c 1px, #a8a49c 2px
+  );
+  border-bottom: 1px solid #000;
+  user-select: none;
+  cursor: default;
+}
+
+.dialog-close-box {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  background: pt.$bg;
+  @include pt.raised;
+  cursor: pointer;
+  padding: 0;
+
+  &:hover  { background: #c0bdb4; }
+  &:active { @include pt.pressed; }
+}
+
+.dialog-close-box-placeholder { width: 11px; flex-shrink: 0; }
+
+.dialog-title-text {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  font-weight: bold;
+  color: pt.$text;
+  background: #c4c0b8;
+  padding: 0 8px;
+  line-height: 18px;
+}

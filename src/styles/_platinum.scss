@@ -1,0 +1,135 @@
+// ── Mac OS 9 Platinum palette ─────────────────────────────────────────────────
+$bg:        #d4d0c8 !default;
+$highlight: #ffffff !default;
+$light:     #e8e4dc !default;
+$mid:       #b0ada6 !default;
+$shadow:    #808080 !default;
+$dark:      #404040 !default;
+$text:      #000000 !default;
+$font:      "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif !default;
+
+// ── Beveled-border mixins ─────────────────────────────────────────────────────
+
+// Raised surface: highlight top/left, shadow right/bottom
+@mixin raised {
+  border-top:    1px solid $light;
+  border-left:   1px solid $light;
+  border-right:  1px solid $dark;
+  border-bottom: 1px solid $dark;
+  box-shadow: inset 1px 1px 0 $highlight, inset -1px -1px 0 $shadow;
+}
+
+// Pressed / active state: borders inverted
+@mixin pressed {
+  border-top:    1px solid $dark;
+  border-left:   1px solid $dark;
+  border-right:  1px solid $light;
+  border-bottom: 1px solid $light;
+  box-shadow: inset 1px 1px 0 $shadow, inset -1px -1px 0 $highlight;
+}
+
+// Sunken well: list boxes, scroll areas
+@mixin inset {
+  border-top:    1px solid $shadow;
+  border-left:   1px solid $shadow;
+  border-right:  1px solid $light;
+  border-bottom: 1px solid $light;
+  box-shadow: inset 1px 1px 0 $dark;
+}
+
+// Text / color inputs
+@mixin text-input {
+  border-top:    1px solid $dark;
+  border-left:   1px solid $dark;
+  border-right:  1px solid $light;
+  border-bottom: 1px solid $light;
+  box-shadow: inset 1px 1px 0 $shadow;
+}
+
+// Outer window frame
+@mixin window-frame {
+  border-top:    1px solid $highlight;
+  border-left:   1px solid $highlight;
+  border-right:  1px solid $dark;
+  border-bottom: 1px solid $dark;
+  box-shadow: 1px 1px 0 $shadow, -1px -1px 0 $light;
+}
+
+// ── Platinum button ───────────────────────────────────────────────────────────
+
+@mixin btn($min-width: 64px) {
+  min-width: $min-width;
+  height: 22px;
+  padding: 0 12px;
+  background: $bg;
+  @include raised;
+  font-family: $font;
+  font-size: 12px;
+  color: $text;
+  cursor: pointer;
+  border-radius: 0;
+
+  &:active { @include pressed; }
+  &:disabled { opacity: 0.4; cursor: default; }
+}
+
+// ── Tab strip + content ───────────────────────────────────────────────────────
+
+@mixin tab-strip {
+  display: flex;
+  align-items: flex-end;
+  padding: 6px 8px 0;
+  gap: 3px;
+  background: $bg;
+}
+
+@mixin tab {
+  position: relative;
+  padding: 3px 16px 4px;
+  background: $bg;
+  border-top:    1px solid $light;
+  border-left:   1px solid $light;
+  border-right:  1px solid $dark;
+  border-bottom: 1px solid $shadow;
+  box-shadow: inset 1px 1px 0 $highlight;
+  font-family: inherit;
+  font-size: 12px;
+  color: $text;
+  cursor: pointer;
+  margin-bottom: -1px;
+  z-index: 2;
+}
+
+@mixin tab-active {
+  padding-top: 4px;
+  font-weight: bold;
+  border-bottom: 1px solid $bg;
+  z-index: 4;
+}
+
+@mixin tab-content {
+  margin: 0 8px 10px;
+  padding: 12px 10px;
+  background: $bg;
+  @include inset;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+// ── Shared setting row ────────────────────────────────────────────────────────
+
+@mixin setting-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@mixin setting-label {
+  font-size: 12px;
+  color: $text;
+  white-space: nowrap;
+  min-width: 72px;
+}

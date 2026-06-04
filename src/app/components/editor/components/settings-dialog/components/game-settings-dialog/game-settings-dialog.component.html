@@ -1,0 +1,9 @@
+<app-dialog title="Game Settings" width="340px" (close)="cancel.emit()">
+  <div class="tab-strip">
+    <button class="tab" [class.active]="activeTab() === 'graphics'" (click)="activeTab.set('graphics')">Graphics</button>
+  </div>
+
+  <div class="tab-content">
+    @if (activeTab() === 'graphics') { <app-graphics-tab /> }
+  </div>
+</app-dialog>

@@ -1,0 +1,45 @@
+@use "../../../../../styles/platinum" as pt;
+
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px 12px;
+  gap: 8px;
+  max-height: calc(80vh - 20px);
+}
+
+.dialog-hint { margin: 0; color: #444; font-size: 11px; }
+
+.match-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  @include pt.inset;
+  background: pt.$light;
+  padding: 4px;
+}
+
+.match-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px;
+
+  &.dup { background: #ffd5d5; }
+}
+
+.rig-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.arrow    { color: #666; }
+
+.dialog-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dup-warn { flex: 1; color: #880000; font-size: 11px; }
+
+.btn         { @include pt.btn($min-width: 72px); }
+.btn-confirm { font-weight: bold; }
