@@ -1,0 +1,89 @@
+// ── Mac OS 9 Platinum palette ─────────────────────────────────────────────────
+$bg:        #d4d0c8 !default;
+$highlight: #ffffff !default;
+$light:     #e8e4dc !default;
+$mid:       #b0ada6 !default;
+$shadow:    #808080 !default;
+$dark:      #404040 !default;
+$text:      #000000 !default;
+$font:      "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif !default;
+
+// ── Beveled-border mixins ─────────────────────────────────────────────────────
+
+// Raised surface: highlight top/left, shadow right/bottom
+@mixin raised {
+  border-top:    1px solid $light;
+  border-left:   1px solid $light;
+  border-right:  1px solid $dark;
+  border-bottom: 1px solid $dark;
+  box-shadow: inset 1px 1px 0 $highlight, inset -1px -1px 0 $shadow;
+}
+
+// Pressed / active state: borders inverted
+@mixin pressed {
+  border-top:    1px solid $dark;
+  border-left:   1px solid $dark;
+  border-right:  1px solid $light;
+  border-bottom: 1px solid $light;
+  box-shadow: inset 1px 1px 0 $shadow, inset -1px -1px 0 $highlight;
+}
+
+// Sunken well: list boxes, scroll areas
+@mixin inset {
+  border-top:    1px solid $shadow;
+  border-left:   1px solid $shadow;
+  border-right:  1px solid $light;
+  border-bottom: 1px solid $light;
+  box-shadow: inset 1px 1px 0 $dark;
+}
+
+// Text / color inputs
+@mixin text-input {
+  border-top:    1px solid $dark;
+  border-left:   1px solid $dark;
+  border-right:  1px solid $light;
+  border-bottom: 1px solid $light;
+  box-shadow: inset 1px 1px 0 $shadow;
+}
+
+// Outer window frame
+@mixin window-frame {
+  border-top:    1px solid $highlight;
+  border-left:   1px solid $highlight;
+  border-right:  1px solid $dark;
+  border-bottom: 1px solid $dark;
+  box-shadow: 1px 1px 0 $shadow, -1px -1px 0 $light;
+}
+
+// ── Platinum button ───────────────────────────────────────────────────────────
+
+@mixin btn($min-width: 64px) {
+  min-width: $min-width;
+  height: 22px;
+  padding: 0 12px;
+  background: $bg;
+  @include raised;
+  font-family: $font;
+  font-size: 12px;
+  color: $text;
+  cursor: pointer;
+  border-radius: 0;
+
+  &:active { @include pressed; }
+  &:disabled { opacity: 0.4; cursor: default; }
+}
+
+// ── Shared setting row ────────────────────────────────────────────────────────
+
+@mixin setting-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@mixin setting-label {
+  font-size: 12px;
+  color: $text;
+  white-space: nowrap;
+  min-width: 72px;
+}

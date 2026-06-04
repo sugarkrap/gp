@@ -1,42 +1,37 @@
-<div class="backdrop" (click)="onBackdropClick($event)">
-  <div class="dialog" role="dialog" aria-label="Match bones">
+<app-dialog
+  [title]="'Match bones — ' + clipName()"
+  width="420px"
+  [zIndex]="2000"
+  (close)="cancelled.emit()"
+>
+  <div class="dialog-body">
+    <p class="dialog-hint">
+      This clip's bones don't match this rig. Map each rig bone to the matching
+      clip bone. A clip bone can't be used twice.
+    </p>
 
-    <div class="dialog-titlebar">
-      <button class="close-box" title="Close" (click)="cancelled.emit()"></button>
-      <span class="dialog-title">Match bones — {{ clipName() }}</span>
-      <span class="close-box-placeholder"></span>
+    <div class="match-list">
+      @for (rig of rigBones(); track rig) {
+        <div class="match-row" [class.dup]="isDup(rig)">
+          <span class="rig-name" [title]="rig">{{ rig }}</span>
+          <span class="arrow">→</span>
+          <app-select
+            [options]="options()"
+            [value]="mapping()[rig] ?? ''"
+            (valueChange)="set(rig, $event)"
+          />
+        </div>
+      }
     </div>
 
-    <div class="dialog-body">
-      <p class="dialog-hint">
-        This clip's bones don't match this rig. Map each rig bone to the matching
-        clip bone. A clip bone can't be used twice.
-      </p>
-
-      <div class="match-list">
-        @for (rig of rigBones(); track rig) {
-          <div class="match-row" [class.dup]="isDup(rig)">
-            <span class="rig-name" [title]="rig">{{ rig }}</span>
-            <span class="arrow">→</span>
-            <app-select
-              [options]="options()"
-              [value]="mapping()[rig] ?? ''"
-              (valueChange)="set(rig, $event)"
-            />
-          </div>
-        }
-      </div>
-
-      <div class="dialog-buttons">
-        @if (!canConfirm()) {
-          <span class="dup-warn">A clip bone is mapped more than once.</span>
-        }
-        <button class="btn btn-cancel" (click)="cancelled.emit()">Cancel</button>
-        <button class="btn btn-confirm" [disabled]="!canConfirm()" (click)="confirm()">
-          Create clip
-        </button>
-      </div>
+    <div class="dialog-buttons">
+      @if (!canConfirm()) {
+        <span class="dup-warn">A clip bone is mapped more than once.</span>
+      }
+      <button class="btn" (click)="cancelled.emit()">Cancel</button>
+      <button class="btn btn-confirm" [disabled]="!canConfirm()" (click)="confirm()">
+        Create clip
+      </button>
     </div>
-
   </div>
-</div>
+</app-dialog>

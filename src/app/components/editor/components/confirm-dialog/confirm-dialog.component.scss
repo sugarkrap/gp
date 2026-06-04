@@ -1,0 +1,30 @@
+@use "../../../../../styles/platinum" as pt;
+
+.dialog-body {
+  padding: 16px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dialog-message {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: pt.$text;
+  white-space: pre-line;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.btn { @include pt.btn; }
+
+.btn-confirm {
+  font-weight: bold;
+
+  &.destructive { color: #880000; }
+}

@@ -14,7 +14,7 @@ import {
   FilePickerDialogComponent,
   FilePickerMode,
 } from "./components/file-picker-dialog/file-picker-dialog.component";
-import { SettingsDialogComponent } from "./components/settings-dialog/settings-dialog.component";
+import { SceneSettingsDialogComponent } from "./components/settings-dialog/components/scene-settings-dialog/scene-settings-dialog.component";
 import { EditorTool } from "./editor.types";
 import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
 
@@ -27,7 +27,7 @@ import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
     ScenePanelComponent,
     PropPanelComponent,
     FilePickerDialogComponent,
-    SettingsDialogComponent,
+    SceneSettingsDialogComponent,
     ConfirmDialogComponent,
     ImportDialogComponent,
   ],
