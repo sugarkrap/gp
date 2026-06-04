@@ -1401,6 +1401,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   // ─── Mouse ───────────────────────────────────────────────────────────────────
 
   onMouseDown(e: MouseEvent): void {
+    if (!this.sceneReady()) return;
     if (this.sceneSvc.propActive()) {
       this.onPropMouseDown(e);
       return;
@@ -1547,6 +1548,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   onMouseMove(e: MouseEvent): void {
+    if (!this.sceneReady()) return;
     if (this.sceneSvc.propActive()) {
       this.onPropMouseMove(e);
       return;
