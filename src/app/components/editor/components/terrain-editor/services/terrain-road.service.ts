@@ -123,6 +123,7 @@ export class TerrainRoadService {
       this.hasSnap.set(false);
       return;
     }
+    console.log('[road] move hit', hit.x.toFixed(2), hit.z.toFixed(2), '_ghostPos before show:', this._ghostPos);
 
     const def = ROAD_PIECE_DEFS.find((d) => d.id === this.activePieceId()) ?? ROAD_PIECE_DEFS[0];
     const snap = findNearestOpenSocket(this._segments, hit, SNAP_RADIUS);
@@ -148,13 +149,16 @@ export class TerrainRoadService {
   }
 
   onMouseDown(e: MouseEvent): void {
+    console.log('[road] mousedown button', e.button, '_ghostPos', this._ghostPos);
     if (e.button === 2) {
-      // Right-click: delete piece under cursor.
       const hit = this._raycastTerrain(e);
       if (hit) this._deleteAt(hit);
       return;
     }
-    if (e.button !== 0 || !this._ghostPos) return;
+    if (e.button !== 0 || !this._ghostPos) {
+      console.log('[road] mousedown bail: button', e.button, 'ghostPos', this._ghostPos);
+      return;
+    }
     this._place();
   }
 
@@ -166,6 +170,7 @@ export class TerrainRoadService {
   // ── Private helpers ──────────────────────────────────────────────────────────
 
   private _place(): void {
+    console.log('[road] _place called, ghostPos', this._ghostPos, 'styleId', this.activeStyleId(), 'pieceId', this.activePieceId());
     if (!this._ghostPos) return;
     const def = ROAD_PIECE_DEFS.find((d) => d.id === this.activePieceId()) ?? ROAD_PIECE_DEFS[0];
     const seg: RoadSegment = {
@@ -209,6 +214,7 @@ export class TerrainRoadService {
 
   private _buildMesh(seg: RoadSegment): void {
     const def = ROAD_PIECE_DEFS.find((d) => d.id === seg.pieceId);
+    console.log('[road] _buildMesh', seg.pieceId, seg.styleId, 'def?', !!def, 'pavMat?', !!this._pavementMat, 'scene?', !!this.scene.scene, 'roadMat?', !!this._roadMats.get(`${seg.styleId}/${seg.pieceId}`));
     if (!def || !this._pavementMat || !this.scene.scene) return;
 
     const getH = (x: number, z: number): number => this.grid.getTerrainHeight(x, z);
