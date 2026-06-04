@@ -467,11 +467,13 @@ export class TerrainObjectsService {
       this.fixMaterialTransparency(model);
       placed.root.remove(placed.picker);
       placed.root.add(model);
+      placed.root.updateWorldMatrix(true, false);
       const box = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3();
       const center = new THREE.Vector3();
       box.getSize(size);
       box.getCenter(center);
+      placed.root.worldToLocal(center); // box is world-space; convert to root-local
       placed.modelSize = size.clone();
       const picker = new THREE.Mesh(
         new THREE.BoxGeometry(

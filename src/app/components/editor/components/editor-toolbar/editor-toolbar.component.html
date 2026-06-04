@@ -63,20 +63,24 @@
             <p class="hint">Select a texture above</p>
           }
 
-          @if (selectedTextureId()) {
-            <div class="decal-toggle-row">
-              <button
-                class="mode-btn"
-                [class.active]="!decalMode()"
-                (click)="decalModeChange.emit(false)"
-              >Paint</button>
-              <button
-                class="mode-btn"
-                [class.active]="decalMode()"
-                (click)="decalModeChange.emit(true)"
-              >Decal</button>
-            </div>
-          }
+          <div class="decal-toggle-row">
+            <button
+              class="mode-btn"
+              [class.active]="paintBrushType() === 'paint'"
+              (click)="paintBrushTypeChange.emit('paint')"
+            >Paint</button>
+            <button
+              class="mode-btn"
+              [class.active]="paintBrushType() === 'decal'"
+              [disabled]="!selectedTextureId()"
+              (click)="paintBrushTypeChange.emit('decal')"
+            >Decal</button>
+            <button
+              class="mode-btn"
+              [class.active]="paintBrushType() === 'erase'"
+              (click)="paintBrushTypeChange.emit('erase')"
+            >Erase</button>
+          </div>
 
           <button
             class="tool-btn bucket-btn"

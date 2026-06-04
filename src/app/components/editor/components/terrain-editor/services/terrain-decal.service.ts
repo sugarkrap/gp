@@ -127,10 +127,8 @@ export class TerrainDecalService {
     const W = bigCanvas.width;
     const H = bigCanvas.height;
 
-    const u = (worldPt.x - minX) / (maxX - minX);
-    const v = (worldPt.z - minZ) / (maxZ - minZ);
-    const cx = u * W;
-    const cy = v * H;
+    const cx = ((worldPt.x - minX) / (maxX - minX)) * W;
+    const cy = ((worldPt.z - minZ) / (maxZ - minZ)) * H;
     const rx = (worldRadius / (maxX - minX)) * W;
     const ry = (worldRadius / (maxZ - minZ)) * H;
     const r = Math.max(rx, ry);
@@ -233,6 +231,69 @@ export class TerrainDecalService {
         }
 
         layer.dirtyTiles.add(key);
+      }
+    }
+
+    this._scheduleRecompose();
+    this.scene.hasChanges.set(true);
+  }
+
+  eraseDecalAtPoint(
+    clientX: number,
+    clientY: number,
+    brushSizeSegments: number,
+    brushStrength: number,
+  ): void {
+    if (!this.canvasDecal) return;
+
+    this.scene.setMouseCoords(clientX, clientY);
+    this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
+    if (!this.grid._tileMeshCache) {
+      this.grid._tileMeshCache = this.grid.allTiles().map((t) => t.mesh);
+    }
+    const hits = this.scene.raycaster.intersectObjects(this.grid._tileMeshCache, false);
+    if (!hits.length) return;
+
+    const worldPt = hits[0].point;
+    const worldRadius = brushSizeSegments * (this.grid.SIZE / this.grid.currentSegments);
+    const { minX, maxX, minZ, maxZ } = this.canvasDecal;
+    const W = this.canvasDecal.canvas.width;
+    const H = this.canvasDecal.canvas.height;
+
+    const cx = ((worldPt.x - minX) / (maxX - minX)) * W;
+    const cy = ((worldPt.z - minZ) / (maxZ - minZ)) * H;
+    const rx = (worldRadius / (maxX - minX)) * W;
+    const ry = (worldRadius / (maxZ - minZ)) * H;
+    const r = Math.max(rx, ry);
+
+    const minCol = Math.max(0, Math.floor((cx - r) / TILE_SIZE));
+    const maxCol = Math.min(TILES_ACROSS - 1, Math.floor((cx + r) / TILE_SIZE));
+    const minRow = Math.max(0, Math.floor((cy - r) / TILE_SIZE));
+    const maxRow = Math.min(TILES_ACROSS - 1, Math.floor((cy + r) / TILE_SIZE));
+    if (minCol > maxCol || minRow > maxRow) return;
+
+    const eraseOnTile = (ctx: CanvasRenderingContext2D, tileCx: number, tileCy: number): void => {
+      const grad = ctx.createRadialGradient(tileCx, tileCy, 0, tileCx, tileCy, r);
+      grad.addColorStop(0, `rgba(0,0,0,${brushStrength})`);
+      grad.addColorStop(0.6, `rgba(0,0,0,${brushStrength * 0.4})`);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(tileCx, tileCy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = "source-over";
+    };
+
+    for (let col = minCol; col <= maxCol; col++) {
+      for (let row = minRow; row <= maxRow; row++) {
+        const tile = this.getOrCreateDecalTile(col, row);
+        const tileCx = cx - col * TILE_SIZE;
+        const tileCy = cy - row * TILE_SIZE;
+        eraseOnTile(tile.ctx, tileCx, tileCy);
+        eraseOnTile(tile.normalCtx, tileCx, tileCy);
+        eraseOnTile(tile.roughCtx, tileCx, tileCy);
+        this.canvasDecal.dirtyTiles.add(`${col},${row}`);
       }
     }
 
@@ -449,9 +510,14 @@ export class TerrainDecalService {
       const tile = layer.tiles.get(key);
       if (!tile) continue;
       const [col, row] = key.split(",").map(Number);
-      layer.ctx.drawImage(tile.canvas, col * TILE_SIZE, row * TILE_SIZE);
-      layer.normalCtx.drawImage(tile.normalCanvas, col * TILE_SIZE, row * TILE_SIZE);
-      layer.roughCtx.drawImage(tile.roughCanvas, col * TILE_SIZE, row * TILE_SIZE);
+      const bx = col * TILE_SIZE;
+      const by = row * TILE_SIZE;
+      layer.ctx.clearRect(bx, by, TILE_SIZE, TILE_SIZE);
+      layer.ctx.drawImage(tile.canvas, bx, by);
+      layer.normalCtx.clearRect(bx, by, TILE_SIZE, TILE_SIZE);
+      layer.normalCtx.drawImage(tile.normalCanvas, bx, by);
+      layer.roughCtx.clearRect(bx, by, TILE_SIZE, TILE_SIZE);
+      layer.roughCtx.drawImage(tile.roughCanvas, bx, by);
     }
     layer.dirtyTiles.clear();
     layer.texture.needsUpdate = true;

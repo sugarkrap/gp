@@ -7,6 +7,7 @@ import {
 
 export type BrushMode = "raise" | "lower" | "smooth" | "flatten";
 export type BrushShape = "round" | "square";
+export type PaintBrushType = "paint" | "decal" | "erase";
 export type GizmoMode = "translate" | "rotate" | "scale";
 
 export interface TerrainTile {

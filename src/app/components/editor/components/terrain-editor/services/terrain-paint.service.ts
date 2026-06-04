@@ -6,6 +6,7 @@ import { TerrainHistoryService } from "./terrain-history.service";
 import { TerrainDecalService } from "./terrain-decal.service";
 import { TerrainSculptService } from "./terrain-sculpt.service";
 import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
+import type { PaintBrushType } from "../terrain.types";
 
 @Injectable()
 export class TerrainPaintService {
@@ -16,7 +17,7 @@ export class TerrainPaintService {
   private readonly sculpt = inject(TerrainSculptService);
   private readonly registry = inject(AssetRegistryService);
 
-  decalMode = signal(false);
+  paintBrushType = signal<PaintBrushType>("paint");
 
   // ─── Vertex Color Painting ───────────────────────────────────────────────────
 
@@ -61,6 +62,53 @@ export class TerrainPaintService {
           colors.getX(i) + (r - colors.getX(i)) * falloff,
           colors.getY(i) + (g - colors.getY(i)) * falloff,
           colors.getZ(i) + (b - colors.getZ(i)) * falloff,
+        );
+      }
+      if (touched) colors.needsUpdate = true;
+    }
+  }
+
+  eraseAt(e: MouseEvent): void {
+    // Erase canvas decal layer first (primary painting system).
+    this.decal.eraseDecalAtPoint(e.clientX, e.clientY, this.sculpt.brushSize(), this.sculpt.brushStrength());
+
+    // Also reset vertex colors to white (for color-decal vertex painting).
+    this.scene.setMouse(e);
+    this.scene.raycaster.setFromCamera(this.scene.mouse, this.scene.camera);
+    const hits = this.scene.raycaster.intersectObjects(this.grid.allTiles().map((t) => t.mesh), false);
+    if (!hits.length) return;
+
+    const worldPoint = hits[0].point;
+    const radius = this.sculpt.brushSize();
+    const str = this.sculpt.brushStrength();
+    const shape = this.sculpt.brushShape();
+
+    for (const tile of this.grid.allTiles()) {
+      const localPoint = tile.mesh.worldToLocal(worldPoint.clone());
+      const colors = tile.mesh.geometry.attributes["color"] as THREE.BufferAttribute;
+      const pos = tile.mesh.geometry.attributes["position"] as THREE.BufferAttribute;
+      let touched = false;
+
+      for (let i = 0; i < pos.count; i++) {
+        const dx = pos.getX(i) - localPoint.x;
+        const dz = pos.getZ(i) - localPoint.z;
+        let dist: number;
+        let falloff: number;
+        if (shape === "square") {
+          dist = Math.max(Math.abs(dx), Math.abs(dz));
+          if (dist >= radius) continue;
+          falloff = (1 - dist / radius) * str;
+        } else {
+          dist = Math.sqrt(dx * dx + dz * dz);
+          if (dist >= radius) continue;
+          falloff = Math.pow(1 - dist / radius, 2) * str;
+        }
+        touched = true;
+        colors.setXYZ(
+          i,
+          colors.getX(i) + (1 - colors.getX(i)) * falloff,
+          colors.getY(i) + (1 - colors.getY(i)) * falloff,
+          colors.getZ(i) + (1 - colors.getZ(i)) * falloff,
         );
       }
       if (touched) colors.needsUpdate = true;
