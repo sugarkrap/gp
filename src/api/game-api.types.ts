@@ -458,10 +458,13 @@ export interface FpsControllerAPI {
   getFacingObject(maxDist?: number): SceneObject | null;
   /** Same but only count hits between `minDist` and `maxDist` metres. */
   getFacingObject(minDist: number, maxDist: number): SceneObject | null;
-  /** Raycast forward; return the decal layer closest to the hit point within `maxDist`. */
-  getFacingDecalContext(maxDist?: number): DecalCanvasEntry | null;
-  /** Same but project the look-ahead point to `maxDist`, ignoring layers nearer than `minDist`. */
-  getFacingDecalContext(minDist: number, maxDist: number): DecalCanvasEntry | null;
+  /**
+   * Raycast forward from the camera against the terrain; return every canvas
+   * decal layer whose bounds contain the hit point, within `maxDist` metres.
+   */
+  getFacingDecalContext(maxDist?: number): DecalCanvasEntry[];
+  /** Same but only count terrain hits between `minDist` and `maxDist` metres. */
+  getFacingDecalContext(minDist: number, maxDist: number): DecalCanvasEntry[];
 }
 
 /**

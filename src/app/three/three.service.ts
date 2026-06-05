@@ -288,25 +288,24 @@ export class ThreeService {
         getFacingDecalContext: (minDistOrMax = 2, maxDist?: number) => {
           if (three._missingDecalMap) {
             console.warn("[game.get] getFacingDecalContext: map is missing decalMap.json — re-save the map in the editor first.");
-            return null;
+            return [];
           }
-          const far = maxDist !== undefined ? maxDist : minDistOrMax;
-          const camera = three.sceneSvc.camera;
+          const far     = maxDist !== undefined ? maxDist      : minDistOrMax;
+          const minDist = maxDist !== undefined ? minDistOrMax : 0;
+          const camera  = three.sceneSvc.camera;
           const entries = three.worldSvc.getDecalCanvasEntries();
-          if (!entries.length) return null;
-          const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-          const ray = new THREE.Ray(camera.position, dir);
-          const hitPt = new THREE.Vector3();
-          ray.at(far, hitPt);
-          let best: import("../three/game-world.service").DecalCanvasEntry | null = null;
-          let bestDist = Infinity;
-          for (const e of entries) {
-            const dx = e.position.x - hitPt.x;
-            const dz = e.position.z - hitPt.z;
-            const d = dx * dx + dz * dz;
-            if (d < bestDist) { bestDist = d; best = e; }
-          }
-          return best;
+          if (!entries.length) return [];
+          const dir    = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+          const worldPt = three.worldSvc.raycastTerrain(camera.position, dir);
+          if (!worldPt) return [];
+          const dist = camera.position.distanceTo(worldPt);
+          if (dist < minDist || dist > far) return [];
+          // Return every layer whose bounds contain the terrain hit point.
+          return entries.filter(e => {
+            const { minX, maxX, minZ, maxZ } = e.bounds;
+            return worldPt.x >= minX && worldPt.x <= maxX &&
+                   worldPt.z >= minZ && worldPt.z <= maxZ;
+          });
         },
       };
     }
