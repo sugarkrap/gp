@@ -266,13 +266,15 @@ export class TerrainDecalService {
         dabCtx.fillRect(0, 0, dabSize, dabSize);
       }
 
-      const grad = dabCtx.createRadialGradient(r, r, 0, r, r, r);
-      grad.addColorStop(0, `rgba(0,0,0,${str})`);
-      grad.addColorStop(0.6, `rgba(0,0,0,${str * 0.4})`);
-      grad.addColorStop(1, "rgba(0,0,0,0)");
-      dabCtx.globalCompositeOperation = "destination-in";
-      dabCtx.fillStyle = grad;
-      dabCtx.fillRect(0, 0, dabSize, dabSize);
+      if (!tex.isDecal) {
+        const grad = dabCtx.createRadialGradient(r, r, 0, r, r, r);
+        grad.addColorStop(0, `rgba(0,0,0,${str})`);
+        grad.addColorStop(0.6, `rgba(0,0,0,${str * 0.4})`);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        dabCtx.globalCompositeOperation = "destination-in";
+        dabCtx.fillStyle = grad;
+        dabCtx.fillRect(0, 0, dabSize, dabSize);
+      }
 
       tileCtx.drawImage(this._dabCanvas!, Math.round(tileCx - r), Math.round(tileCy - r));
     };
