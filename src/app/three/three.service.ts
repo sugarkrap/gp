@@ -283,18 +283,20 @@ export class ThreeService {
           if (key === 'quaternion') return camera.quaternion.clone();
           throw new Error(`[fps.controller.get] Unknown key '${key}'. Known: 'position', 'quaternion'.`);
         },
-        getFacingObject: (distance = 2) => objectQuerySvc.getFacingObject(distance),
-        getFacingDecalContext: (distance = 2) => {
+        getFacingObject: (minDistOrMax = 2, maxDist?: number) =>
+          objectQuerySvc.getFacingObject(minDistOrMax, maxDist),
+        getFacingDecalContext: (minDistOrMax = 2, maxDist?: number) => {
           if (three._missingDecalMap) {
             throw new Error("[game.get] Map is missing decalMap.json — re-save the map in the editor first.");
           }
+          const far = maxDist !== undefined ? maxDist : minDistOrMax;
           const camera = three.sceneSvc.camera;
           const entries = three.worldSvc.getDecalCanvasEntries();
           if (!entries.length) return null;
           const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
           const ray = new THREE.Ray(camera.position, dir);
           const hitPt = new THREE.Vector3();
-          ray.at(distance, hitPt);
+          ray.at(far, hitPt);
           let best: import("../three/game-world.service").DecalCanvasEntry | null = null;
           let bestDist = Infinity;
           for (const e of entries) {

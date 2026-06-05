@@ -63,8 +63,8 @@ export class GameApiService {
     return this.objectQuerySvc.getObjectByName(name);
   }
 
-  getFacingObject(distance = 2): SceneObject | null {
-    return this.objectQuerySvc.getFacingObject(distance);
+  getFacingObject(minDistOrMax = 2, maxDist?: number): SceneObject | null {
+    return this.objectQuerySvc.getFacingObject(minDistOrMax, maxDist);
   }
 
   get(key: 'fps.controller'): FpsControllerAPI;
@@ -160,7 +160,7 @@ export class GameApiService {
     (window as unknown as Record<string, unknown>)["game"] = {
       getObjectByID:       (id: string) => this.getObjectByID(id),
       getObjectByName:     (name: string) => this.getObjectByName(name),
-      getFacingObject:     (distance?: number) => this.getFacingObject(distance),
+      getFacingObject:     (minDistOrMax?: number, maxDist?: number) => this.getFacingObject(minDistOrMax ?? 2, maxDist),
       get:                 (key: string) => this.get(key),
       output:              (event: UI, payload: unknown) => this.output(event, payload),
       set:                 (

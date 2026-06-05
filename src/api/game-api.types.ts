@@ -292,7 +292,8 @@ export interface PreloadAPI {
 export interface GameScriptAPI {
   getObjectByID(id: string): SceneObject | null;
   getObjectByName(name: string): SceneObject | null;
-  getFacingObject(distance?: number): SceneObject | null;
+  getFacingObject(maxDist?: number): SceneObject | null;
+  getFacingObject(minDist: number, maxDist: number): SceneObject | null;
   output(event: UI, payload: unknown): void;
   /**
    * Set one or more runtime settings: the player model, the active camera, or
@@ -451,18 +452,14 @@ export interface FpsControllerAPI {
   get(key: 'position'): { x: number; y: number; z: number };
   get(key: 'quaternion'): { x: number; y: number; z: number; w: number };
   get(key: string): unknown;
-  /**
-   * Raycast forward from the camera and return the first spawned object
-   * within `distance` metres, or null if none.
-   */
-  getFacingObject(distance?: number): SceneObject | null;
-  /**
-   * Raycast forward from the camera and return the decal canvas context
-   * for the decal layer closest to the hit point, within `distance` metres.
-   * Returns null if no decal layer is found.
-   * Throws if the map has no decalMap.json (old map format).
-   */
-  getFacingDecalContext(distance?: number): DecalCanvasEntry | null;
+  /** Raycast forward from the camera; return first object within `maxDist` metres. */
+  getFacingObject(maxDist?: number): SceneObject | null;
+  /** Same but only count hits between `minDist` and `maxDist` metres. */
+  getFacingObject(minDist: number, maxDist: number): SceneObject | null;
+  /** Raycast forward; return the decal layer closest to the hit point within `maxDist`. */
+  getFacingDecalContext(maxDist?: number): DecalCanvasEntry | null;
+  /** Same but project the look-ahead point to `maxDist`, ignoring layers nearer than `minDist`. */
+  getFacingDecalContext(minDist: number, maxDist: number): DecalCanvasEntry | null;
 }
 
 /**

@@ -27,7 +27,9 @@ export class ObjectQueryService {
    * within `distance` metres, or null if none.
    * Uses cached AABBs (O(n) box tests) instead of triangle intersection.
    */
-  getFacingObject(distance = 2): SceneObject | null {
+  getFacingObject(minDistOrMax = 2, maxDist?: number): SceneObject | null {
+    const minDist = maxDist !== undefined ? minDistOrMax : 0.1;
+    const far     = maxDist !== undefined ? maxDist       : minDistOrMax;
     const camera        = this.three.getCameraRef();
     const entries       = this.three.getSpawnEntries();
     const entityEntries = this.three.getEntityEntries();
@@ -45,7 +47,7 @@ export class ObjectQueryService {
     const _worldHit   = new THREE.Vector3();
     const _center     = new THREE.Vector3();
 
-    let bestDist  = distance;
+    let bestDist  = far;
     let bestEntry: SpawnEntry | EntityEntry | null = null;
     let bestIsEntity = false;
 
@@ -79,7 +81,7 @@ export class ObjectQueryService {
       if (_localRay.intersectBox(bbox, _localHit)) {
         _worldHit.copy(_localHit).applyMatrix4(entry.group.matrixWorld);
         const d = camera.position.distanceTo(_worldHit);
-        if (d >= 0.1 && d < bestDist) {
+        if (d >= minDist && d < bestDist) {
           bestDist     = d;
           bestEntry    = entry;
           bestIsEntity = false;
@@ -100,7 +102,7 @@ export class ObjectQueryService {
       if (_localRay.intersectBox(bbox, _localHit)) {
         _worldHit.copy(_localHit).applyMatrix4(entry.group.matrixWorld);
         const d = camera.position.distanceTo(_worldHit);
-        if (d >= 0.1 && d < bestDist) {
+        if (d >= minDist && d < bestDist) {
           bestDist     = d;
           bestEntry    = entry;
           bestIsEntity = true;
