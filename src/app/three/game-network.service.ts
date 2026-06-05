@@ -139,8 +139,11 @@ export class GameNetworkService {
     }
   }
 
-  /** Send a position update to the server over the unreliable position channel. */
-  sendPosition(data: { x: number; y: number; z: number }): void {
+  /** Send a position + rotation update to the server over the unreliable position channel. */
+  sendPosition(data: {
+    position: { x: number; y: number; z: number };
+    rotation: { x: number; y: number; z: number; w: number };
+  }): void {
     if (this._positionChannel?.readyState === "open") {
       this._positionChannel.send(JSON.stringify(data));
     }

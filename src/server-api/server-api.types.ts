@@ -62,7 +62,10 @@ export interface ServerScript {
   /** Called when a player moves. */
   onPlayerMove?(
     player: PlayerInfo,
-    position: { x: number; y: number; z: number },
+    transform: {
+      position: { x: number; y: number; z: number };
+      rotation: { x: number; y: number; z: number; w: number };
+    },
     api: ServerAPI,
   ): void | Promise<void>;
 }

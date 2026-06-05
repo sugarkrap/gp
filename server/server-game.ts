@@ -136,11 +136,12 @@ wss.on("connection", (ws: WebSocket) => {
           readyConns.positionChannel = channel;
           channel.onmessage = async ({ data: raw }) => {
             try {
-              const pos = JSON.parse(raw as string) as {
-                x: number; y: number; z: number;
+              const transform = JSON.parse(raw as string) as {
+                position: { x: number; y: number; z: number };
+                rotation: { x: number; y: number; z: number; w: number };
               };
               const player = { id: readyConns.id, name: readyConns.name };
-              for (const s of scripts) await s.onPlayerMove?.(player, pos, serverApi);
+              for (const s of scripts) await s.onPlayerMove?.(player, transform, serverApi);
             } catch {}
           };
 
