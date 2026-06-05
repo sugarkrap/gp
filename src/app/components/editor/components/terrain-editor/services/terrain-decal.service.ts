@@ -624,7 +624,7 @@ export class TerrainDecalService {
     const pos = mesh.geometry.attributes["position"] as THREE.BufferAttribute;
     const cx = (minX + maxX) / 2;
     const cz = (minZ + maxZ) / 2;
-    const yOffset = layerIndex + 1;
+    const yOffset = 0.001;
     for (let i = 0; i < pos.count; i++) {
       const worldX = pos.getX(i) + cx;
       const worldZ = pos.getZ(i) + cz;
