@@ -21,6 +21,7 @@
   box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080, 1px 1px 0 #808080;
   font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
   font-size: 11px;
+  color: #006600;
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
