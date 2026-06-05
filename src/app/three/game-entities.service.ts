@@ -663,7 +663,7 @@ export class GameEntitiesService {
     clipName: string,
     options?:
       | boolean
-      | { duration?: number; easing?: EasingType; blend?: boolean; immediate?: boolean },
+      | { duration?: number; easing?: EasingType; blend?: boolean; immediate?: boolean; exclude?: string[] },
   ): void {
     const group = this.findGroupByName(modelName);
     if (!group) {
@@ -700,12 +700,19 @@ export class GameEntitiesService {
       group.userData["liveActions"] = live;
     }
 
+    // Strip excluded bones from the clip before handing it to the mixer.
+    const excludeBones =
+      typeof options === "object" && options !== null && options.exclude?.length
+        ? options.exclude
+        : null;
+    const effectiveClip = excludeBones ? _filterClip(clip, excludeBones) : clip;
+
     // ── Blend mode: layer alongside existing clips without stopping them ──────
     const blend =
       typeof options === "object" && options !== null && options.blend === true;
     if (blend) {
       const action = mixer
-        .clipAction(clip)
+        .clipAction(effectiveClip)
         .setLoop(THREE.LoopRepeat, Infinity);
       if (!action.isRunning()) {
         action.reset().setEffectiveWeight(1).play();
@@ -715,7 +722,7 @@ export class GameEntitiesService {
     }
 
     const newAction = mixer
-      .clipAction(clip)
+      .clipAction(effectiveClip)
       .setLoop(THREE.LoopRepeat, Infinity);
     const prevAction = group.userData["currentAction"] as
       | THREE.AnimationAction
@@ -1145,4 +1152,23 @@ export class GameEntitiesService {
       }
     });
   }
+}
+
+/**
+ * Return a copy of `clip` with all tracks for bones in `excludeNames` removed.
+ * Tracks are matched by the node name portion of their name (everything before
+ * the final dot, e.g. `"J_Bip_C_Head"` from `"J_Bip_C_Head.quaternion"`).
+ * The original clip is never mutated.
+ */
+function _filterClip(
+  clip: THREE.AnimationClip,
+  excludeNames: string[],
+): THREE.AnimationClip {
+  const excluded = new Set(excludeNames);
+  const tracks = clip.tracks.filter((track) => {
+    const dot = track.name.lastIndexOf(".");
+    const nodeName = dot >= 0 ? track.name.slice(0, dot) : track.name;
+    return !excluded.has(nodeName);
+  });
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
 }

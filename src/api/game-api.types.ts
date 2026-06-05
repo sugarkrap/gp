@@ -56,6 +56,24 @@ export interface AnimateOptions {
    * without `blend` performs a hard cut that clears all layered clips.
    */
   blend?: boolean;
+  /**
+   * Bone names to strip from this clip before it is applied.
+   * Tracks for any bone in this list are excluded, so those bones remain driven
+   * by whatever was playing before (or hold their default pose).
+   *
+   * Useful for blending partial animations — e.g. a full-body walk cycle with
+   * a separate arm animation layered on top, while keeping hand bones from the
+   * walk from overriding a held-item pose:
+   *
+   * @example
+   * // Walk animation, but don't let it move the hand bones.
+   * game.animate('Rose FBX', 'Android Walk', {
+   *   exclude: ['J_Bip_L_Hand', 'J_Bip_R_Hand'],
+   * });
+   * // Layer the arm animation on top.
+   * game.animate('Rose FBX', 'HoldItem', { blend: true });
+   */
+  exclude?: string[];
 }
 
 /** A scene object as returned by the game API. */
