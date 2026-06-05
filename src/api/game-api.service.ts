@@ -20,6 +20,7 @@ import type {
   SettingValue,
   FpsControllerAPI,
   DecalCanvasEntry,
+  DecalMapAPI,
 } from "./game-api.types";
 
 /**
@@ -38,6 +39,7 @@ export class GameApiService {
   private readonly uiEventSvc     = inject(UIEventService);
 
   readonly camera: CameraAPI = this.cameraSvc.api;
+  get decalMap(): DecalMapAPI { return this.controllerSvc.getDecalMapApi(); }
 
   readonly player: PlayerAPI = {
     set: (
@@ -176,6 +178,7 @@ export class GameApiService {
         this.tween(from, to, options, onUpdate),
       setCollisionEnabled: (modelName: string, shapeName: string, enabled: boolean) =>
         this.setCollisionEnabled(modelName, shapeName, enabled),
+      decalMap:            this.decalMap,
     };
   }
 

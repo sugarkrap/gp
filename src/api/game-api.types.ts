@@ -420,14 +420,15 @@ export interface GameScriptAPI {
   /**
    * Retrieve a runtime sub-system by key.
    *
-   * - `'fps.controller'` — returns the `FpsControllerAPI` singleton exposed by
-   *   the FPS controller. Provides `getFacingObject()` and `getFacingDecalContext()`.
+   * - `'fps.controller'` — returns the `FpsControllerAPI` singleton.
    * - `'decalMap.canvas'` — returns an array of canvas entries (one per painted
    *   decal layer). Throws if the map was saved without `decalMap.json`.
    */
   get(key: 'fps.controller'): FpsControllerAPI;
   get(key: 'decalMap.canvas'): DecalCanvasEntry[];
   get(key: string): unknown;
+  /** FPS-view decal erase brush. */
+  decalMap: DecalMapAPI;
 }
 
 /**
@@ -446,6 +447,10 @@ export interface DecalCanvasEntry {
  * Retrieve with `game.get('fps.controller')`.
  */
 export interface FpsControllerAPI {
+  /** Read a live property from the FPS camera. */
+  get(key: 'position'): { x: number; y: number; z: number };
+  get(key: 'quaternion'): { x: number; y: number; z: number; w: number };
+  get(key: string): unknown;
   /**
    * Raycast forward from the camera and return the first spawned object
    * within `distance` metres, or null if none.
@@ -458,6 +463,36 @@ export interface FpsControllerAPI {
    * Throws if the map has no decalMap.json (old map format).
    */
   getFacingDecalContext(distance?: number): DecalCanvasEntry | null;
+}
+
+/**
+ * Decal map API — apply FPS-view brush strokes that erase painted decals
+ * from a named canvas layer.
+ * Retrieve via `game.decalMap`.
+ */
+export interface DecalMapAPI {
+  /**
+   * Cast a ray from `brush.position` in the forward direction of `brush.quaternion`,
+   * intersect the terrain, and erase a circular area of `size` world-units radius
+   * at strength `strength` (0–1) on every canvas decal layer matching `layerName`.
+   *
+   * Returns an array of every `CanvasRenderingContext2D` that was modified.
+   *
+   * @example
+   * const ctrl = game.get('fps.controller');
+   * game.decalMap.apply('Layer 1', {
+   *   position: ctrl.get('position'),
+   *   quaternion: ctrl.get('quaternion'),
+   * }, { strength: 1, size: 3 });
+   */
+  apply(
+    layerName: string,
+    brush: {
+      position: { x: number; y: number; z: number };
+      quaternion: { x: number; y: number; z: number; w: number };
+    },
+    options?: { strength?: number; size?: number },
+  ): CanvasRenderingContext2D[];
 }
 
 /** Interface every game script must implement. */

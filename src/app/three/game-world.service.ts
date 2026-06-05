@@ -5,6 +5,9 @@ export interface DecalCanvasEntry {
   position: import("three").Vector3;
   context: CanvasRenderingContext2D;
   layer: string;
+  canvas: HTMLCanvasElement;
+  texture: import("three").CanvasTexture;
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
 
 import * as THREE from "three";
@@ -13,6 +16,7 @@ import { AssetRegistryService } from "../common/services/asset-registry.service"
 import { GraphicsService } from "./world/graphics.service";
 import type { ParsedMap, ParsedMapTile, DecalMapEntry } from "../common/models/map.model";
 import type { GameTexture } from "../common/models/texture.model";
+import { eraseDecalOnCanvas } from "../common/utils/decal-canvas-erase";
 
 @Injectable({ providedIn: "root" })
 export class GameWorldService {
@@ -343,8 +347,41 @@ export class GameWorldService {
         position: new THREE.Vector3(entryMeta.position.x, entryMeta.position.y, entryMeta.position.z),
         context: ctx,
         layer: entryMeta.layer,
+        canvas,
+        texture: tex,
+        bounds: { minX: dl.minX, maxX: dl.maxX, minZ: dl.minZ, maxZ: dl.maxZ },
       });
     }
+  }
+
+  raycastTerrain(origin: THREE.Vector3, direction: THREE.Vector3): THREE.Vector3 | null {
+    const raycaster = new THREE.Raycaster(origin, direction.clone().normalize());
+    const hits = raycaster.intersectObjects(this.terrainTiles, false);
+    return hits.length ? hits[0].point.clone() : null;
+  }
+
+  eraseDecalLayer(
+    layerName: string,
+    worldX: number,
+    worldZ: number,
+    worldRadius: number,
+    strength: number,
+  ): CanvasRenderingContext2D[] {
+    const used: CanvasRenderingContext2D[] = [];
+    for (const entry of this._decalCanvasEntries) {
+      if (entry.layer !== layerName) continue;
+      const { bounds: { minX, maxX, minZ, maxZ }, context, canvas, texture } = entry;
+      const applied = eraseDecalOnCanvas(
+        context, canvas.width, canvas.height,
+        worldX, worldZ, minX, maxX, minZ, maxZ,
+        worldRadius, strength,
+      );
+      if (applied) {
+        texture.needsUpdate = true;
+        used.push(context);
+      }
+    }
+    return used;
   }
 
   private clearDecalMesh(): void {

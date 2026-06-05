@@ -1,6 +1,6 @@
 import { Injectable, inject } from "@angular/core";
 import { ThreeService } from "../../../app/three/three.service";
-import type { SettingValue, FpsControllerAPI } from "../../game-api.types";
+import type { SettingValue, FpsControllerAPI, DecalMapAPI } from "../../game-api.types";
 import type { DecalCanvasEntry } from "../../../app/three/game-world.service";
 import type { ObjectQueryService } from "../object-query/object-query.service";
 
@@ -21,6 +21,10 @@ export class ControllerService {
 
   getControllerApi(objectQuerySvc: ObjectQueryService): FpsControllerAPI {
     return this.three.getControllerApi(objectQuerySvc);
+  }
+
+  getDecalMapApi(): DecalMapAPI {
+    return this.three.getDecalMapApi();
   }
 
 

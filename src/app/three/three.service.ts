@@ -8,6 +8,7 @@ import type {
   PreloadAPI,
   LoadModelOptions,
   FpsControllerAPI,
+  DecalMapAPI,
 } from "../../api/game-api.types";
 import { UI } from "../../api/game-api.types";
 import { FpsController } from "./controller/fps-controller";
@@ -44,6 +45,7 @@ export class ThreeService {
   private _decalMapEntries: import("../common/models/map.model").DecalMapEntry[] | undefined;
   private _missingDecalMap = false;
   private _controllerApi: FpsControllerAPI | null = null;
+  private _decalMapApi: DecalMapAPI | null = null;
   private readonly scripts: GameScript[] = Object.values(
     import.meta.glob<{ default: new () => GameScript }>(
       "../../gamescripts/*.ts",
@@ -275,6 +277,12 @@ export class ThreeService {
     if (!this._controllerApi) {
       const three = this;
       this._controllerApi = {
+        get: (key: string) => {
+          const camera = three.sceneSvc.camera;
+          if (key === 'position') return camera.position.clone();
+          if (key === 'quaternion') return camera.quaternion.clone();
+          throw new Error(`[fps.controller.get] Unknown key '${key}'. Known: 'position', 'quaternion'.`);
+        },
         getFacingObject: (distance = 2) => objectQuerySvc.getFacingObject(distance),
         getFacingDecalContext: (distance = 2) => {
           if (three._missingDecalMap) {
@@ -287,7 +295,6 @@ export class ThreeService {
           const ray = new THREE.Ray(camera.position, dir);
           const hitPt = new THREE.Vector3();
           ray.at(distance, hitPt);
-          // Return entry whose canvas layer center is closest to the hit point (XZ only).
           let best: import("../three/game-world.service").DecalCanvasEntry | null = null;
           let bestDist = Infinity;
           for (const e of entries) {
@@ -301,6 +308,24 @@ export class ThreeService {
       };
     }
     return this._controllerApi;
+  }
+
+  getDecalMapApi(): DecalMapAPI {
+    if (!this._decalMapApi) {
+      const three = this;
+      this._decalMapApi = {
+        apply: (layerName, brush, options = {}) => {
+          const { strength = 1, size = 1 } = options;
+          const q = new THREE.Quaternion(brush.quaternion.x, brush.quaternion.y, brush.quaternion.z, brush.quaternion.w);
+          const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+          const origin = new THREE.Vector3(brush.position.x, brush.position.y, brush.position.z);
+          const worldPt = three.worldSvc.raycastTerrain(origin, dir);
+          if (!worldPt) return [];
+          return three.worldSvc.eraseDecalLayer(layerName, worldPt.x, worldPt.z, size, strength);
+        },
+      };
+    }
+    return this._decalMapApi;
   }
 
   getSpawnEntries(): readonly SpawnEntry[] {
