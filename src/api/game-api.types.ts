@@ -474,6 +474,17 @@ export interface FpsControllerAPI {
  */
 export interface DecalMapAPI {
   /**
+   * Return every canvas decal entry whose layer name matches `layerName`.
+   * Each entry carries `context`, `markDirty()`, `bounds`, and `position`.
+   *
+   * @example
+   * for (const entry of game.decalMap.get('Layer 1')) {
+   *   entry.context.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+   *   entry.markDirty();
+   * }
+   */
+  get(layerName: string): DecalCanvasEntry[];
+  /**
    * Cast a ray from `brush.position` in the forward direction of `brush.quaternion`,
    * intersect the terrain, and erase a circular area of `size` world-units radius
    * at strength `strength` (0–1) on every canvas decal layer matching `layerName`.

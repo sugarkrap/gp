@@ -316,6 +316,8 @@ export class ThreeService {
     if (!this._decalMapApi) {
       const three = this;
       this._decalMapApi = {
+        get: (layerName) =>
+          three.worldSvc.getDecalCanvasEntries().filter(e => e.layer === layerName),
         apply: (layerName, brush, options = {}) => {
           const { strength = 1, size = 1 } = options;
           const q = new THREE.Quaternion(brush.quaternion.x, brush.quaternion.y, brush.quaternion.z, brush.quaternion.w);
