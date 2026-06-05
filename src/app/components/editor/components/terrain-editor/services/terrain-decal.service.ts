@@ -238,8 +238,12 @@ export class TerrainDecalService {
 
       if (sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0) {
         if (tex.isDecal) {
-          // Stamp the decal image once, scaled to fill the brush dab — no tiling.
-          dabCtx.drawImage(sourceImg, 0, 0, dabSize, dabSize);
+          // Stamp the decal image once at a random rotation, scaled to brush size.
+          dabCtx.save();
+          dabCtx.translate(r, r);
+          dabCtx.rotate(Math.random() * Math.PI * 2);
+          dabCtx.drawImage(sourceImg, -r, -r, dabSize, dabSize);
+          dabCtx.restore();
         } else {
           const texWorldSize = this.grid.SIZE / 4;
           const texPixelSize = (texWorldSize / (maxX - minX)) * W;
