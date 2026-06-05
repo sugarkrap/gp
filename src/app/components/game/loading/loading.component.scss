@@ -1,0 +1,123 @@
+/* ── Mac OS 9 Platinum progress dialog ─────────────────────────────────────── */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.18);
+  z-index: 1000;
+  pointer-events: all;
+
+    &.fullscreen {
+        background: rgba(0, 0, 0, 1);
+
+        .loader {
+            width: 32px;
+            height: 32px;
+            position: absolute;
+            right: 1em;
+            bottom: 1em;
+        &:before , &:after {
+            content: "";
+            position: absolute;
+            left: 50%;
+            bottom: 0;
+            width:16px;
+            height: 16px;
+            border-radius: 50%;
+            background:#FFF;
+            transform: translate(-50% , -100%)  scale(0);
+            animation: push 2s infinite linear;
+        }
+        &:after {
+            animation-delay: 1s;
+        }
+        }
+        
+        @keyframes push {
+            0% , 50%{ transform: translate(-50% , 0%)  scale(1) }
+        100% { transform: translate(-50%, -100%) scale(0) }
+        }
+    
+    }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 260px;
+  background: #d4d0c8;
+  border-top: 1px solid #ffffff;
+  border-left: 1px solid #ffffff;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: 1px 1px 0 #808080, -1px -1px 0 #e8e4dc;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+}
+
+/* Pinstripe title bar */
+.panel-titlebar {
+  height: 18px;
+  background: repeating-linear-gradient(
+    to bottom,
+    #c4c0b8 0px, #c4c0b8 1px,
+    #a8a49c 1px, #a8a49c 2px
+  );
+  border-bottom: 1px solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: bold;
+  color: #000;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  background: #c4c0b8;
+  padding: 0 8px;
+  line-height: 16px;
+}
+
+/* Body */
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 12px 12px;
+}
+
+/* Sunken track */
+.track {
+  width: 100%;
+  height: 16px;
+  background: #fff;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Solid fill — Mac OS 9 uses a flat blue bar with no animation */
+.fill {
+  height: 100%;
+  min-width: 0;
+  background: #660099;
+  transition: width 0.12s ease-out;
+}
+
+.percent {
+  font-size: 11px;
+  color: #000;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  text-align: center;
+}

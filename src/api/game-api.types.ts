@@ -73,6 +73,7 @@ export enum UI {
   CONVERSATION = "conversation",
   CROSSHAIR = "crosshair",
   CROUCH = "crouch",
+  LOADING = "loading",
 }
 
 /** Identifiers for available conversations. */
@@ -295,7 +296,7 @@ export interface PreloadAPI {
     clipName: _AnimationClipsFor<M> | _AnimationClipsFor<M>[],
   ): void;
   /** Declare a named procedural camera. No-op in preload — wire it with attachModel/attachBone in onLoad. */
-  camera: Pick<CameraAPI, 'create'>;
+  camera: Pick<CameraAPI, "create">;
   /**
    * Start loading a map ZIP file. The returned Promise resolves to a
    * `LoadedScene` handle that can be passed to `game.setScene()` in `onLoad()`.
@@ -432,7 +433,11 @@ export interface GameScriptAPI {
    * @example
    * game.setCollisionEnabled('Gate', 'BarrierWall', false); // open the gate
    */
-  setCollisionEnabled(modelName: string, shapeName: string, enabled: boolean): void;
+  setCollisionEnabled(
+    modelName: string,
+    shapeName: string,
+    enabled: boolean,
+  ): void;
   /**
    * Load a map ZIP file at runtime. Returns a `LoadedScene` handle.
    * Prefer `preload.loadScene()` for the initial scene — use this for
@@ -496,8 +501,8 @@ export interface GameScriptAPI {
    * - `'decalMap.canvas'` — returns an array of canvas entries (one per painted
    *   decal layer). Throws if the map was saved without `decalMap.json`.
    */
-  get(key: 'fps.controller'): FpsControllerAPI;
-  get(key: 'decalMap.canvas'): DecalCanvasEntry[];
+  get(key: "fps.controller"): FpsControllerAPI;
+  get(key: "decalMap.canvas"): DecalCanvasEntry[];
   get(key: string): unknown;
   /** FPS-view decal erase brush. */
   decalMap: DecalMapAPI;
@@ -522,8 +527,8 @@ export interface DecalCanvasEntry {
  */
 export interface FpsControllerAPI {
   /** Read a live property from the FPS camera. */
-  get(key: 'position'): { x: number; y: number; z: number };
-  get(key: 'quaternion'): { x: number; y: number; z: number; w: number };
+  get(key: "position"): { x: number; y: number; z: number };
+  get(key: "quaternion"): { x: number; y: number; z: number; w: number };
   get(key: string): unknown;
   /** Raycast forward from the camera; return first object within `maxDist` metres. */
   getFacingObject(maxDist?: number): SceneObject | null;

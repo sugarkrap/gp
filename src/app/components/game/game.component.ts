@@ -10,6 +10,7 @@ import { FpsDisplayComponent } from "./fps-display/fps-display.component";
 import { LoadingOverlayComponent } from "../shared/loading-overlay/loading-overlay.component";
 import { ConversationComponent } from "./conversation/conversation.component";
 import { CrosshairComponent } from "./crosshair/crosshair.component";
+import { LoadingComponent } from "./loading/loading.component";
 
 @Component({
   selector: "app-game",
@@ -19,6 +20,7 @@ import { CrosshairComponent } from "./crosshair/crosshair.component";
     LoadingOverlayComponent,
     ConversationComponent,
     CrosshairComponent,
+    LoadingComponent,
   ],
   templateUrl: "./game.component.html",
   styleUrl: "./game.component.css",

@@ -90,6 +90,22 @@ export class PlayerScript implements GameScript {
         });
       }
     }
+
+    if (event.type === CONTROLLER_EVENT_TYPE.MOUSE_DOWN) {
+      const controller = game.get("fps.controller");
+
+      game.decalMap.apply(
+        "Layer 2",
+        {
+          position: controller.get("position"),
+          quaternion: controller.get("quaternion"),
+        },
+        {
+          strength: 0.8,
+          size: 0.5,
+        },
+      );
+    }
   }
 }
 

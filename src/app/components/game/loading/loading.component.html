@@ -1,0 +1,19 @@
+@if (visible()) {
+  <div class="overlay" [class.fullscreen]="mode() === 'fullscreen'">
+    @if (mode() === 'minimal') {
+        <div class="panel">
+        <div class="panel-titlebar">
+            <span class="label">Loading…</span>
+        </div>
+        <div class="panel-body">
+            <div class="track">
+            <div class="fill" [style.width.%]="percent()"></div>
+            </div>
+            <div class="percent">{{ percent() }}%</div>
+        </div>
+        </div>
+    } @else {
+        <div class="loader"></div>
+    }
+  </div>
+}
