@@ -6,6 +6,7 @@ import { ObjectQueryService } from "./services/object-query/object-query.service
 import { TweenService } from "./services/tween/tween.service";
 import { SceneService } from "./services/scene/scene.service";
 import { UIEventService } from "./services/ui-events/ui-events.service";
+import { ThreeService } from "../app/three/three.service";
 import type {
   SceneObject,
   UI,
@@ -21,6 +22,7 @@ import type {
   FpsControllerAPI,
   DecalCanvasEntry,
   DecalMapAPI,
+  LoadedScene,
 } from "./game-api.types";
 
 /**
@@ -37,6 +39,7 @@ export class GameApiService {
   private readonly tweenSvc       = inject(TweenService);
   private readonly sceneSvc       = inject(SceneService);
   private readonly uiEventSvc     = inject(UIEventService);
+  private readonly threeSvc       = inject(ThreeService);
 
   readonly camera: CameraAPI = this.cameraSvc.api;
   get decalMap(): DecalMapAPI { return this.controllerSvc.getDecalMapApi(); }
@@ -130,6 +133,22 @@ export class GameApiService {
     }
   }
 
+  async loadScene(path: string): Promise<LoadedScene> {
+    return this.threeSvc.loadSceneFromPath(path);
+  }
+
+  async setScene(scene: LoadedScene): Promise<void> {
+    return this.threeSvc.applyScene(scene);
+  }
+
+  emitEvent(name: string, data?: unknown): void {
+    this.threeSvc.emitEvent(name, data);
+  }
+
+  onEvent(name: string, handler: (data: unknown) => void): () => void {
+    return this.threeSvc.onEvent(name, handler);
+  }
+
   /**
    * Set one or more runtime settings.
    * Positional form takes a full dotted key; object form accepts dotted keys or
@@ -179,6 +198,10 @@ export class GameApiService {
       setCollisionEnabled: (modelName: string, shapeName: string, enabled: boolean) =>
         this.setCollisionEnabled(modelName, shapeName, enabled),
       decalMap:            this.decalMap,
+      loadScene:           (path: string) => this.loadScene(path),
+      setScene:            (scene: LoadedScene) => this.setScene(scene),
+      emitEvent:           (name: string, data?: unknown) => this.emitEvent(name, data),
+      onEvent:             (name: string, handler: (data: unknown) => void) => this.onEvent(name, handler),
     };
   }
 

@@ -7,6 +7,7 @@ import type {
   GameScriptAPI,
   PreloadAPI,
   LoadModelOptions,
+  LoadedScene,
   FpsControllerAPI,
   DecalMapAPI,
 } from "../../api/game-api.types";
@@ -46,6 +47,7 @@ export class ThreeService {
   private _missingDecalMap = false;
   private _controllerApi: FpsControllerAPI | null = null;
   private _decalMapApi: DecalMapAPI | null = null;
+  private readonly _eventBus = new Map<string, Set<(data: unknown) => void>>();
   private readonly scripts: GameScript[] = Object.values(
     import.meta.glob<{ default: new () => GameScript }>(
       "../../gamescripts/*.ts",
@@ -124,48 +126,7 @@ export class ThreeService {
         this._runScript(s, () => s.onControllerEvent?.(event, this.scriptAPI!));
     };
 
-    this.loadingProgress.set(0);
-    try {
-      const map = await this.mapLoader.load("/maps/test.zip", (pct) =>
-        this.loadingProgress.set(pct),
-      );
-      this.sceneSvc.waterSvc.enabled.set(map.waterEnabled);
-      this.sceneSvc.fogSvc.enabled.set(map.fogEnabled);
-      this.sceneSvc.fogSvc.color.set(map.fogColor);
-      this.sceneSvc.fogSvc.distance.set(map.fogDistance);
-      this.sceneSvc.cloudSvc.enabled.set(map.cloudsEnabled);
-      this.sceneSvc.cloudSvc.coverage.set(map.cloudCoverage);
-      this.sceneSvc.cloudSvc.density.set(map.cloudDensity);
-      this.sceneSvc.cloudSvc.speed.set(map.cloudSpeed);
-      this.sceneSvc.moonSvc.enabled.set(map.moonEnabled);
-      this.sceneSvc.moonSvc.textureId.set(map.moonTextureId);
-      this.sceneSvc.moonSvc.elevation.set(map.moonElevation);
-      this.sceneSvc.moonSvc.azimuth.set(map.moonAzimuth);
-      this.sceneSvc.moonSvc.lightEnabled.set(map.moonLightEnabled);
-      this.sceneSvc.moonSvc.lightIntensity.set(map.moonLightIntensity);
-      this.sceneSvc.moonSvc.lightColor.set(map.moonLightColor);
-      this.sceneSvc.moonSvc.lightShadow.set(map.moonLightShadow);
-      this.sceneSvc.moonSvc.bloomEnabled.set(map.moonBloomEnabled);
-      this.sceneSvc.moonSvc.bloom.set(map.moonBloomStrength);
-      this.worldSvc.buildFromTiles(map.tiles);
-      this.worldSvc.displayCanvasDecal(map.decalLayer ?? null);
-      if (map.decalLayers && map.decalLayers.length > 0) {
-        this.worldSvc.displayCanvasDecalLayers(map.decalLayers, map.decalMapEntries ?? []);
-      }
-      this._decalMapEntries = map.decalMapEntries;
-      this._missingDecalMap = map.missingDecalMap ?? false;
-      this.roadSvc.loadSegments(map.roadSegments ?? []);
-      await this.entitiesSvc.spawnObjects(map.objects);
-      this.entitiesSvc.spawnEntities(map.spawners);
-    } catch (err) {
-      console.warn(
-        "[ThreeService] Could not load default map, using fallback ground.",
-        err,
-      );
-      this.worldSvc.buildFallbackGround();
-    } finally {
-      this.loadingProgress.set(null);
-    }
+    this.worldSvc.buildFallbackGround();
 
     document.addEventListener("keydown", this._onDocKeyDown);
     this._inputSub = this.bridge.gameInput$.subscribe((evt) => {
@@ -179,20 +140,23 @@ export class ThreeService {
       async ({ GameApiService }) => {
         const api = this.injector.get(GameApiService);
 
-        // ── Phase 1: dry-run preload() on every script to collect the manifest ──
-        const manifest: Array<{ name: string; options?: LoadModelOptions }> =
-          [];
+        // Split scripts into priority and normal.
+        const priorityScripts = this.scripts.filter(s => s.priority === true);
+        const normalScripts   = this.scripts.filter(s => !s.priority);
+
+        // ── Phase 1: dry-run preload() collecting model/anim manifests and scene loads ──
+        const manifest: Array<{ name: string; options?: LoadModelOptions }> = [];
         const animManifest: Array<{ modelName: string; clipName: string }> = [];
         const seen = new Set<string>();
         const seenAnim = new Set<string>();
-        const preloadAPI: PreloadAPI = {
+        const sceneLoadPromises: Promise<LoadedScene>[] = [];
+        const three = this;
+
+        const makePreloadAPI = (): PreloadAPI => ({
           loadModel: (name, options?) => {
             const names = Array.isArray(name) ? name : [name];
             for (const n of names) {
-              if (!seen.has(n)) {
-                seen.add(n);
-                manifest.push({ name: n, options });
-              }
+              if (!seen.has(n)) { seen.add(n); manifest.push({ name: n, options }); }
             }
           },
           loadAnimation: (modelName, clipName) => {
@@ -206,8 +170,25 @@ export class ThreeService {
             }
           },
           camera: { create: (_name: string) => {} },
-        };
-        for (const s of this.scripts) s.preload?.(preloadAPI);
+          loadScene: (path: string): Promise<LoadedScene> => {
+            const p = three.mapLoader.load(path, (pct) =>
+              three.loadingProgress.set(pct),
+            ).then((map) => {
+              const scene: import("../../api/game-api.types").LoadedScene = { _data: map, path };
+              return scene;
+            });
+            sceneLoadPromises.push(p);
+            return p;
+          },
+        });
+
+        // Run priority scripts' preload first (may be async for scene loading).
+        const preloadAPI = makePreloadAPI();
+        for (const s of priorityScripts) await (s.preload?.(preloadAPI) ?? Promise.resolve());
+        // Wait for all scene loads initiated by priority scripts.
+        await Promise.all(sceneLoadPromises);
+        // Run normal scripts' preload (sync only — no scene loading expected here).
+        for (const s of normalScripts) s.preload?.(preloadAPI);
 
         // ── Phase 2: load all declared models in parallel, tracking progress ────
         if (manifest.length > 0) {
@@ -220,37 +201,32 @@ export class ThreeService {
               } catch (err) {
                 console.error(`[Preload] Failed to load '${entry.name}':`, err);
               }
-              this.loadingProgress.set(
-                Math.round((++done / manifest.length) * 100),
-              );
+              this.loadingProgress.set(Math.round((++done / manifest.length) * 100));
             }),
           );
           this.loadingProgress.set(null);
         }
 
-        // ── Phase 2.5: load declared animation clips (prop-first, registry fallback) ─
+        // ── Phase 2.5: load declared animation clips ─────────────────────────────
         if (animManifest.length > 0) {
           await Promise.all(
             animManifest.map(async ({ modelName, clipName }) => {
               try {
-                await this.entitiesSvc.loadAnimationForModel(
-                  modelName,
-                  clipName,
-                );
+                await this.entitiesSvc.loadAnimationForModel(modelName, clipName);
               } catch (err) {
-                console.error(
-                  `[Preload] Failed to load animation '${clipName}' for '${modelName}':`,
-                  err,
-                );
+                console.error(`[Preload] Failed to load animation '${clipName}' for '${modelName}':`, err);
               }
             }),
           );
         }
 
-        // ── Phase 3: API ready → call onLoad on all scripts ─────────────────────
+        // ── Phase 3: build script API and call onLoad ─────────────────────────────
         this.scriptAPI = api as GameScriptAPI;
         api.exposeOnWindow();
-        for (const s of this.scripts) this._runScript(s, () => s.onLoad?.(api));
+
+        // Priority scripts first, then normal.
+        for (const s of priorityScripts) await this._runScriptAsync(s, () => s.onLoad?.(api));
+        for (const s of normalScripts)   this._runScript(s, () => s.onLoad?.(api));
       },
     );
   }
@@ -331,6 +307,60 @@ export class ThreeService {
       };
     }
     return this._decalMapApi;
+  }
+
+  async _buildScene(map: import("../common/models/map.model").ParsedMap): Promise<void> {
+    this.sceneSvc.waterSvc.enabled.set(map.waterEnabled);
+    this.sceneSvc.fogSvc.enabled.set(map.fogEnabled);
+    this.sceneSvc.fogSvc.color.set(map.fogColor);
+    this.sceneSvc.fogSvc.distance.set(map.fogDistance);
+    this.sceneSvc.cloudSvc.enabled.set(map.cloudsEnabled);
+    this.sceneSvc.cloudSvc.coverage.set(map.cloudCoverage);
+    this.sceneSvc.cloudSvc.density.set(map.cloudDensity);
+    this.sceneSvc.cloudSvc.speed.set(map.cloudSpeed);
+    this.sceneSvc.moonSvc.enabled.set(map.moonEnabled);
+    this.sceneSvc.moonSvc.textureId.set(map.moonTextureId);
+    this.sceneSvc.moonSvc.elevation.set(map.moonElevation);
+    this.sceneSvc.moonSvc.azimuth.set(map.moonAzimuth);
+    this.sceneSvc.moonSvc.lightEnabled.set(map.moonLightEnabled);
+    this.sceneSvc.moonSvc.lightIntensity.set(map.moonLightIntensity);
+    this.sceneSvc.moonSvc.lightColor.set(map.moonLightColor);
+    this.sceneSvc.moonSvc.lightShadow.set(map.moonLightShadow);
+    this.sceneSvc.moonSvc.bloomEnabled.set(map.moonBloomEnabled);
+    this.sceneSvc.moonSvc.bloom.set(map.moonBloomStrength);
+    this.worldSvc.buildFromTiles(map.tiles);
+    this.worldSvc.displayCanvasDecal(map.decalLayer ?? null);
+    if (map.decalLayers && map.decalLayers.length > 0) {
+      this.worldSvc.displayCanvasDecalLayers(map.decalLayers, map.decalMapEntries ?? []);
+    }
+    this._decalMapEntries = map.decalMapEntries;
+    this._missingDecalMap = map.missingDecalMap ?? false;
+    this.roadSvc.loadSegments(map.roadSegments ?? []);
+    await this.entitiesSvc.spawnObjects(map.objects);
+    this.entitiesSvc.spawnEntities(map.spawners);
+  }
+
+  emitEvent(name: string, data?: unknown): void {
+    const handlers = this._eventBus.get(name);
+    if (handlers) for (const h of handlers) h(data);
+  }
+
+  onEvent(name: string, handler: (data: unknown) => void): () => void {
+    let set = this._eventBus.get(name);
+    if (!set) { set = new Set(); this._eventBus.set(name, set); }
+    set.add(handler);
+    return () => set!.delete(handler);
+  }
+
+  async loadSceneFromPath(path: string): Promise<import("../../api/game-api.types").LoadedScene> {
+    const map = await this.mapLoader.load(path, (pct) => this.loadingProgress.set(pct));
+    this.loadingProgress.set(null);
+    return { _data: map, path };
+  }
+
+  async applyScene(scene: import("../../api/game-api.types").LoadedScene): Promise<void> {
+    const map = scene._data as import("../common/models/map.model").ParsedMap;
+    await this._buildScene(map);
   }
 
   getSpawnEntries(): readonly SpawnEntry[] {
@@ -801,6 +831,18 @@ export class ThreeService {
       result.catch((err) =>
         console.error(`[GameScript:${script.constructor.name}]`, err),
       );
+    }
+  }
+
+  private async _runScriptAsync(
+    s: GameScript,
+    fn: () => void | Promise<void>,
+  ): Promise<void> {
+    try {
+      await fn();
+    } catch (err) {
+      const name = s.constructor?.name ?? "unknown";
+      console.error(`[Script:${name}]`, err);
     }
   }
 

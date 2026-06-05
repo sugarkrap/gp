@@ -206,6 +206,16 @@ export interface LoadModelOptions {
   rotation?: { x: number; y: number; z: number };
 }
 
+/**
+ * Opaque handle to a loaded scene. Returned by `preload.loadScene()` and
+ * `game.loadScene()`. Pass to `game.setScene()` to apply it to the world.
+ */
+export interface LoadedScene {
+  /** @internal */
+  readonly _data: unknown;
+  readonly path: string;
+}
+
 /** Local-space offset for a procedural camera attachment. */
 export interface ProceduralCameraOptions {
   /** Local position offset [x, y, z] in metres. Defaults to [0, 0, 0]. */
@@ -286,6 +296,12 @@ export interface PreloadAPI {
   ): void;
   /** Declare a named procedural camera. No-op in preload — wire it with attachModel/attachBone in onLoad. */
   camera: Pick<CameraAPI, 'create'>;
+  /**
+   * Start loading a map ZIP file. The returned Promise resolves to a
+   * `LoadedScene` handle that can be passed to `game.setScene()` in `onLoad()`.
+   * The engine awaits this before calling `onLoad()`.
+   */
+  loadScene(path: string): Promise<LoadedScene>;
 }
 
 /** API surface passed to each game script's update() callback. */
@@ -417,6 +433,30 @@ export interface GameScriptAPI {
    * game.setCollisionEnabled('Gate', 'BarrierWall', false); // open the gate
    */
   setCollisionEnabled(modelName: string, shapeName: string, enabled: boolean): void;
+  /**
+   * Load a map ZIP file at runtime. Returns a `LoadedScene` handle.
+   * Prefer `preload.loadScene()` for the initial scene — use this for
+   * dynamic scene changes after `onLoad()` has fired.
+   */
+  loadScene(path: string): Promise<LoadedScene>;
+  /**
+   * Apply a previously loaded scene to the world. Clears the current
+   * scene and rebuilds from the loaded map data.
+   */
+  setScene(scene: LoadedScene): Promise<void>;
+  /**
+   * Broadcast a named event to all scripts that are listening with `onEvent`.
+   * @param data Optional payload. Can be any value.
+   */
+  emitEvent(name: string, data?: unknown): void;
+  /**
+   * Subscribe to a named script event. Returns an unsubscribe function.
+   * @example
+   * const unsub = game.onEvent('door:open', (data) => console.log(data));
+   * // later:
+   * unsub();
+   */
+  onEvent(name: string, handler: (data: unknown) => void): () => void;
 
   /**
    * Retrieve a runtime sub-system by key.
@@ -511,11 +551,16 @@ export interface DecalMapAPI {
 /** Interface every game script must implement. */
 export interface GameScript {
   /**
+   * When true, this script's `preload()` and `onLoad()` run before all
+   * other scripts. Use for scene loaders that must complete first.
+   */
+  priority?: boolean;
+  /**
    * Declare resources needed before the game starts. Called once synchronously
    * as a dry-run — calls to `game.loadModel()` here are recorded, not executed.
    * The engine loads everything in parallel and tracks progress before `onLoad()` fires.
    */
-  preload?(api: PreloadAPI): void;
+  preload?(api: PreloadAPI): void | Promise<void>;
   /**
    * Called once after the map AND all preloaded resources are fully ready.
    * Use this for one-time setup: mounting cameras, setting follow-models, etc.

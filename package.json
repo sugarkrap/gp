@@ -15,6 +15,8 @@
     "electron:dev": "electron .",
     "electron:prod": "ELECTRON_PROD=1 electron .",
     "build:server": "node tools/build-server.mjs",
+    "build:game": "vite build --config vite.game.config.js",
+    "build:server-game": "node tools/build-server-game.mjs",
     "build:desktop": "pnpm build && pnpm build:server",
     "dist:desktop": "pnpm build:desktop && electron-builder",
     "dedup-objects": "node tools/dedup-objects.js",
