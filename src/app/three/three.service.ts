@@ -11,7 +11,7 @@ import type {
   FpsControllerAPI,
   DecalMapAPI,
 } from "../../api/game-api.types";
-import { UI } from "../../api/game-api.types";
+import { UI, type SpawnPropOptions } from "../../api/game-api.types";
 import { FpsController } from "./controller/fps-controller";
 import type { MountConfig } from "./controller/fps-controller";
 import { GameBridgeService } from "../../api/game-bridge.service";
@@ -63,6 +63,7 @@ export class ThreeService {
   private prevFrameTime = performance.now();
   private lastTime = performance.now();
   private frames = 0;
+  private _lastPositionSend = 0;
   private rafId = 0;
   private _prevCrouching = false;
   private _inputSub: Subscription | null = null;
@@ -369,8 +370,8 @@ export class ThreeService {
     return () => set!.delete(handler);
   }
 
-  async connectTo(url: string): Promise<void> {
-    return this.networkSvc.connectTo(url);
+  async connectTo(url: string, nickname?: string): Promise<{ playerId: string; players: string[] }> {
+    return this.networkSvc.connectTo(url, nickname);
   }
 
   disconnect(): void {
@@ -544,9 +545,43 @@ export class ThreeService {
     return true;
   }
 
+  private readonly _loadModelCache = new Map<string, Promise<void>>();
+
   /** Load a model from the asset registry by name into the live scene. */
   async loadModel(name: string, options?: LoadModelOptions): Promise<void> {
-    await this.entitiesSvc.spawnByName(name, options);
+    const cached = this._loadModelCache.get(name);
+    if (cached) return cached;
+    const promise = this.entitiesSvc.spawnByName(name, options);
+    this._loadModelCache.set(name, promise);
+    return promise;
+  }
+
+  /** Spawn an independent named instance; returns a unique ID for later reference. */
+  async spawnProp(name: string, options?: SpawnPropOptions): Promise<string> {
+    const propId = crypto.randomUUID();
+    await this.entitiesSvc.spawnByName(
+      name,
+      { position: options?.position, rotation: options?.rotation },
+      propId,
+    );
+    if (options?.scale !== undefined) {
+      const [x, y, z] = options.scale;
+      this.setModelScale(propId, x, y, z);
+    }
+    const reserved = new Set(['scale', 'position', 'rotation']);
+    for (const [nodePath, val] of Object.entries(options ?? {})) {
+      if (reserved.has(nodePath) || val == null) continue;
+      const nodeOpts = val as { visibility?: { visible: boolean; shadow: boolean } };
+      if (nodeOpts.visibility) {
+        this.setModelNodeVisibility(
+          propId,
+          nodePath,
+          nodeOpts.visibility.visible,
+          nodeOpts.visibility.shadow,
+        );
+      }
+    }
+    return propId;
   }
 
   /** Play a named animation clip on a spawned model. */
@@ -646,6 +681,12 @@ export class ThreeService {
     const eyePos = sp.position.clone();
     eyePos.y += this.fpsController.eyeHeight;
     this.fpsController.teleportTo(eyePos, sp.rotationY, 0);
+    const ry = sp.rotationY;
+    const halfY = ry / 2;
+    this.emitEvent("client:spawn", {
+      position: { x: sp.position.x, y: sp.position.y, z: sp.position.z },
+      rotation: { x: 0, y: Math.sin(halfY), z: 0, w: Math.cos(halfY) },
+    });
     return true;
   }
 
@@ -709,6 +750,16 @@ export class ThreeService {
       (x, z) => this.worldSvc.getFloorHeight(x, z),
       this.entitiesSvc.staticBounds,
     );
+
+    if (this.fpsController && this.networkSvc.isConnected && now - this._lastPositionSend >= 50) {
+      this._lastPositionSend = now;
+      const pos = this.fpsController.bodyPosition;
+      const hy = this.fpsController.heading / 2;
+      this.networkSvc.sendPosition({
+        position: { x: pos.x, y: pos.y, z: pos.z },
+        rotation: { x: 0, y: Math.sin(hy), z: 0, w: Math.cos(hy) },
+      });
+    }
 
     // Follow-model: keep the assigned model's heading in sync with the player.
     if (

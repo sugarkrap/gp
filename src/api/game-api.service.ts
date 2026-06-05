@@ -15,6 +15,7 @@ import type {
   PlayerProps,
   CameraTweenOptions,
   LoadModelOptions,
+  SpawnPropOptions,
   TweenOptions,
   AnimateOptions,
   SettingsTree,
@@ -23,6 +24,7 @@ import type {
   DecalCanvasEntry,
   DecalMapAPI,
   LoadedScene,
+  ConnectResult,
 } from "./game-api.types";
 
 /**
@@ -112,6 +114,10 @@ export class GameApiService {
     return this.animationSvc.loadModel(name, options);
   }
 
+  async spawnProp(name: string, options?: SpawnPropOptions): Promise<string> {
+    return this.threeSvc.spawnProp(name, options);
+  }
+
   wait(ms: number): Promise<void> {
     return this.tweenSvc.wait(ms);
   }
@@ -149,8 +155,10 @@ export class GameApiService {
     return this.threeSvc.onEvent(name, handler);
   }
 
-  async connectTo(url: string): Promise<void> {
-    return this.threeSvc.connectTo(url);
+  async connectTo(url: string, nickname?: string): Promise<ConnectResult> {
+    const result = await this.threeSvc.connectTo(url, nickname);
+    if (nickname) this.emitEvent('client:enteredName', nickname);
+    return result;
   }
 
   disconnect(): void {
@@ -214,6 +222,7 @@ export class GameApiService {
       camera:              this.camera,
       wait:                (ms: number) => this.wait(ms),
       loadModel:           (name: string, options?: LoadModelOptions) => this.loadModel(name, options),
+      spawnProp:           (name: string, options?: SpawnPropOptions) => this.spawnProp(name, options),
       animate:             (modelName: string, clipName: string, options?: boolean | AnimateOptions) =>
         this.animate(modelName, clipName, options),
       tween:               (from: number, to: number, options: TweenOptions, onUpdate: (v: number) => void) =>
@@ -225,7 +234,7 @@ export class GameApiService {
       setScene:            (scene: LoadedScene) => this.setScene(scene),
       emitEvent:           (name: string, data?: unknown) => this.emitEvent(name, data),
       onEvent:             (name: string, handler: (data: unknown) => void) => this.onEvent(name, handler),
-      connectTo:           (url: string) => this.connectTo(url),
+      connectTo:           (url: string, nickname?: string) => this.connectTo(url, nickname),
       disconnect:          () => this.disconnect(),
       server:              this.server,
     };

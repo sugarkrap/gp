@@ -1,7 +1,7 @@
 import { WebSocketServer, type WebSocket } from "ws";
 import { RTCPeerConnection } from "werift";
 import type { ServerScript, ServerAPI, ServerConfig } from "../src/server-api/server-api.types.js";
-import { serverScripts } from "../src/serverscripts/index.js";
+import { serverScripts } from "../src/server-api/server-loader.js";
 
 const scripts: ServerScript[] = serverScripts;
 
@@ -32,6 +32,35 @@ interface PlayerConn {
 }
 
 const players = new Map<string, PlayerConn>();
+
+// ── Dead reckoning ────────────────────────────────────────────────────────────
+
+interface DeadReckonState {
+  position:  { x: number; y: number; z: number };
+  velocity:  { x: number; y: number; z: number };
+  rotation:  { x: number; y: number; z: number; w: number };
+  timestamp: number;
+}
+
+const deadReckon = new Map<string, DeadReckonState>();
+
+function updateDeadReckon(
+  playerId: string,
+  pos: { x: number; y: number; z: number },
+  rot: { x: number; y: number; z: number; w: number },
+  ts: number,
+): void {
+  const prev = deadReckon.get(playerId);
+  const dt = prev ? (ts - prev.timestamp) / 1000 : 0;
+  const velocity = prev && dt > 0
+    ? {
+        x: (pos.x - prev.position.x) / dt,
+        y: (pos.y - prev.position.y) / dt,
+        z: (pos.z - prev.position.z) / dt,
+      }
+    : (prev?.velocity ?? { x: 0, y: 0, z: 0 });
+  deadReckon.set(playerId, { position: pos, velocity, rotation: rot, timestamp: ts });
+}
 
 function sendOnChannel(
   channel: import("werift").RTCDataChannel | null,
@@ -82,6 +111,16 @@ const serverApi: ServerAPI = {
     set.add(handler);
     return () => set!.delete(handler);
   },
+  predictPosition(playerId, atTime = Date.now()) {
+    const state = deadReckon.get(playerId);
+    if (!state) return null;
+    const dt = Math.min((atTime - state.timestamp) / 1000, 1);
+    return {
+      x: state.position.x + state.velocity.x * dt,
+      y: state.position.y + state.velocity.y * dt,
+      z: state.position.z + state.velocity.z * dt,
+    };
+  },
 };
 
 // ── Signaling (WebSocket) ─────────────────────────────────────────────────────
@@ -120,6 +159,7 @@ wss.on("connection", (ws: WebSocket) => {
         if (state === "disconnected" || state === "failed" || state === "closed") {
           if (conn && players.has(conn.id)) {
             players.delete(conn.id);
+            deadReckon.delete(conn.id);
             broadcastPlayerList();
             const player = { id: conn.id, name: conn.name };
             for (const s of scripts) await s.onPlayerDisconnect?.(player, serverApi);
@@ -139,9 +179,12 @@ wss.on("connection", (ws: WebSocket) => {
               const transform = JSON.parse(raw as string) as {
                 position: { x: number; y: number; z: number };
                 rotation: { x: number; y: number; z: number; w: number };
+                timestamp?: number;
               };
+              const ts = transform.timestamp ?? Date.now();
+              updateDeadReckon(readyConns.id, transform.position, transform.rotation, ts);
               const player = { id: readyConns.id, name: readyConns.name };
-              for (const s of scripts) await s.onPlayerMove?.(player, transform, serverApi);
+              for (const s of scripts) await s.onPlayerMove?.(player, { ...transform, timestamp: ts }, serverApi);
             } catch {}
           };
 
@@ -160,8 +203,9 @@ wss.on("connection", (ws: WebSocket) => {
             try {
               const msg = JSON.parse(raw as string) as { type: string; data?: unknown };
               const player = { id: readyConns.id, name: readyConns.name };
-              if (msg.type === "spawn") {
-                for (const s of scripts) await s.onPlayerSpawn?.(player, serverApi);
+              if (msg.type === "client:spawn") {
+                const transform = msg.data as import("../src/server-api/server-api.types.js").Transform;
+                for (const s of scripts) await s.onPlayerSpawn?.(player, transform, serverApi);
               }
               // Route all client:* events to the server event bus.
               const handlers = serverEventBus.get(msg.type);

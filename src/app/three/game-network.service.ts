@@ -14,6 +14,7 @@ export class GameNetworkService {
   private _positionChannel: RTCDataChannel    | null = null;
   private _connected = false;
   private _players: string[] = [];
+  private _selfId: string | null = null;
 
   /**
    * Called by ThreeService each time a message arrives from the server.
@@ -24,12 +25,13 @@ export class GameNetworkService {
 
   get isConnected(): boolean            { return this._connected; }
   get players():     readonly string[]  { return this._players; }
+  get selfId():      string | null      { return this._selfId; }
 
-  /** Connect to a game server. Resolves once both data channels are open. */
-  async connectTo(url: string): Promise<void> {
+  /** Connect to a game server. Resolves once both data channels are open and the initial player list arrives. */
+  async connectTo(url: string, nickname?: string): Promise<{ playerId: string; players: string[] }> {
     if (this._connected) this.disconnect();
 
-    return new Promise<void>((resolve, reject) => {
+    return new Promise<{ playerId: string; players: string[] }>((resolve, reject) => {
       const ws = new WebSocket(url);
       this._ws = ws;
 
@@ -52,10 +54,13 @@ export class GameNetworkService {
 
       let eventsReady   = false;
       let positionReady = false;
+      let playersReady  = false;
+      let assignedId    = "";
       const checkReady  = () => {
-        if (eventsReady && positionReady) {
+        if (eventsReady && positionReady && playersReady) {
           this._connected = true;
-          resolve();
+          this._selfId = assignedId;
+          resolve({ playerId: assignedId, players: [...this._players] });
         }
       };
 
@@ -65,9 +70,9 @@ export class GameNetworkService {
       eventsChannel.onmessage = ({ data: raw }) => {
         try {
           const msg = JSON.parse(raw as string) as { type: string; data: unknown };
-          // Keep the player list up-to-date automatically.
           if (msg.type === "server:players") {
             this._players = (msg.data as string[]) ?? [];
+            if (!playersReady) { playersReady = true; checkReady(); }
           }
           this.onServerMessage?.(msg.type, msg.data);
         } catch {}
@@ -85,6 +90,8 @@ export class GameNetworkService {
         if (s === "disconnected" || s === "failed" || s === "closed") {
           this._connected = false;
           this._players   = [];
+          this._selfId    = null;
+          this.onServerMessage?.("server:connectionLost", null);
         }
       };
 
@@ -95,12 +102,13 @@ export class GameNetworkService {
       ws.onopen = async () => {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
-        ws.send(JSON.stringify({ type: "offer", sdp: offer }));
+        ws.send(JSON.stringify({ type: "offer", sdp: offer, name: nickname }));
       };
 
       ws.onmessage = async ({ data: raw }) => {
         const msg = JSON.parse(raw as string) as Record<string, unknown>;
         if (msg["type"] === "answer") {
+          assignedId = (msg["id"] as string) ?? "";
           await pc.setRemoteDescription(
             msg["sdp"] as RTCSessionDescriptionInit,
           );
@@ -126,6 +134,7 @@ export class GameNetworkService {
     this._ws?.close();
     this._connected       = false;
     this._players         = [];
+    this._selfId          = null;
     this._pc              = null;
     this._ws              = null;
     this._eventsChannel   = null;
@@ -145,7 +154,7 @@ export class GameNetworkService {
     rotation: { x: number; y: number; z: number; w: number };
   }): void {
     if (this._positionChannel?.readyState === "open") {
-      this._positionChannel.send(JSON.stringify(data));
+      this._positionChannel.send(JSON.stringify({ ...data, timestamp: Date.now() }));
     }
   }
 }

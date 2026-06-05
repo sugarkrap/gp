@@ -1,0 +1,88 @@
+import type {
+   ServerScript,
+   ServerAPI,
+   PlayerInfo,
+   Transform,
+} from '../server-api/server-api.types';
+
+interface PlayerData {
+   info: PlayerInfo;
+   transform: Transform;
+}
+
+export class MainServerScript implements ServerScript {
+   players = new Map<string, Partial<PlayerData>>();
+   async init(server: ServerAPI): Promise<void> {
+      server.onEvent('client:enteredName', (data, playerId) => {
+         console.log(`Player ${playerId} set their name to: ${data}`);
+      });
+
+      server.onEvent<Transform>('client:enteredGame', (transform, playerId) => {
+         console.log(
+            `Player ${playerId} entered the game with data:`,
+            transform,
+         );
+         this.players.set(playerId, { transform });
+
+         server.emitEvent(
+            'server:spawn',
+            {
+               player: {
+                  id: playerId,
+                  name: this.players.get(playerId)?.info?.name,
+               },
+               transform,
+            },
+            playerId,
+         );
+      });
+   }
+
+   async onPlayerConnect(
+      _player: PlayerInfo,
+      server: ServerAPI,
+   ): Promise<void> {
+      console.log(
+         `Player connected: ${_player.id} (${_player.name ?? 'Unnamed'})`,
+      );
+      this.players.set(_player.id, { info: _player });
+      server.emitEvent('server:onPlayerConnect', _player);
+   }
+
+   async onPlayerDisconnect(
+      _player: PlayerInfo,
+      _api: ServerAPI,
+   ): Promise<void> {
+      console.log(
+         `Player disconnected: ${_player.id} (${_player.name ?? 'Unnamed'})`,
+      );
+   }
+
+   async onPlayerSpawn(
+      _player: PlayerInfo,
+      _transform: Transform,
+      server: ServerAPI,
+   ): Promise<void> {
+      console.log(
+         `Player spawned: ${_player.id} (${_player.name ?? 'Unnamed'}) at`,
+         _transform.position,
+      );
+      server.emitEvent('server:spawn', {
+         player: _player,
+         transform: _transform,
+      });
+   }
+
+   async onPlayerMove(
+      player: PlayerInfo,
+      transform: {
+         position: { x: number; y: number; z: number };
+         rotation: { x: number; y: number; z: number; w: number };
+      },
+      server: ServerAPI,
+   ): Promise<void> {
+      // console.log(`Player moved: ${_player.id} (${_player.name ?? "Unnamed"})`, transform);
+   }
+}
+
+export default MainServerScript;

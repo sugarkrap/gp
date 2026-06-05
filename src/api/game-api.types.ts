@@ -225,6 +225,34 @@ export interface LoadModelOptions {
   rotation?: { x: number; y: number; z: number };
 }
 
+type _SpawnPropNodeOptions = {
+  visibility?: { visible: boolean; shadow: boolean };
+};
+
+/**
+ * Options for `game.spawnProp()`. Top-level keys `scale`, `position`, and
+ * `rotation` control placement; any other string key is treated as a node/bone
+ * path relative to the model with per-node overrides.
+ */
+export type SpawnPropOptions = {
+  scale?: [number, number, number];
+  position?: { x: number; y: number; z: number };
+  rotation?: { x: number; y: number; z: number };
+  [nodePath: string]:
+    | _SpawnPropNodeOptions
+    | [number, number, number]
+    | { x: number; y: number; z: number }
+    | undefined;
+};
+
+/** Resolved value of `game.connectTo()`. */
+export interface ConnectResult {
+  /** The player ID assigned to this client by the server. */
+  playerId: string;
+  /** IDs of all players already connected at the moment of joining. */
+  players: string[];
+}
+
 /**
  * Opaque handle to a loaded scene. Returned by `preload.loadScene()` and
  * `game.loadScene()`. Pass to `game.setScene()` to apply it to the world.
@@ -391,6 +419,24 @@ export interface GameScriptAPI {
     options?: LoadModelOptions,
   ): Promise<void>;
   /**
+   * Spawn a new independent instance of a model. Unlike `loadModel`, each call
+   * creates a separate object. Returns a unique ID that can be used to animate,
+   * move, or remove the spawned prop.
+   *
+   * Extra keys beyond `scale`, `position`, and `rotation` are treated as
+   * node/bone paths relative to the model root with per-node overrides.
+   *
+   * @example
+   * const id = await game.spawnProp('Rose FBX', {
+   *   scale: [1, 1, 1],
+   *   'J_Bip_C_Head': { visibility: { visible: true, shadow: true } },
+   * });
+   */
+  spawnProp(
+    name: _ModelName,
+    options?: SpawnPropOptions,
+  ): Promise<string>;
+  /**
    * Play a named animation clip on a spawned model.
    * Stops any currently playing animation on that model first.
    *
@@ -491,17 +537,18 @@ export interface GameScriptAPI {
    * // later:
    * unsub();
    */
-  onEvent(name: string, handler: (data: unknown) => void): () => void;
+  onEvent<T = unknown>(name: string, handler: (data: T) => void): () => void;
   /**
    * Open a WebRTC connection to a game server.
    * The server's signaling WebSocket URL, e.g. `'ws://localhost:3002'`.
-   * Resolves once both data channels are open and ready.
+   * Resolves with the assigned player ID once both data channels are open and ready.
+   * If `nickname` is provided it is sent with the connection offer and a
+   * `client:enteredName` event is emitted automatically after connecting.
    *
    * @example
-   * await game.connectTo('ws://localhost:3002');
-   * game.emitEvent('client:enteredName', playerName);
+   * const { playerId, players } = await game.connectTo('ws://localhost:3002', 'george');
    */
-  connectTo(url: string): Promise<void>;
+  connectTo(url: string, nickname?: string): Promise<ConnectResult>;
   /** Close the WebRTC connection to the server. */
   disconnect(): void;
   /** True when a WebRTC connection to the server is active. */

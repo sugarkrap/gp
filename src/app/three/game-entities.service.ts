@@ -886,6 +886,7 @@ export class GameEntitiesService {
       position?: { x: number; y: number; z: number };
       rotation?: { x: number; y: number; z: number };
     },
+    instanceId?: string,
   ): Promise<void> {
     const def = this.registry.objects().find((o) => o.name === name);
     if (!def) {
@@ -895,7 +896,8 @@ export class GameEntitiesService {
     }
     const pos = options?.position ?? { x: 0, y: 0, z: 0 };
     const rot = options?.rotation ?? { x: 0, y: 0, z: 0 };
-    const spawnId = `script_${name}_${Date.now()}`;
+    const spawnId = instanceId ?? `script_${name}_${Date.now()}`;
+    const spawnName = instanceId ?? name;
     // Mark this id so spawnObjects skips registering its collision bounds.
     this._scriptSpawnIds.add(spawnId);
     await this.spawnObjects([
@@ -905,7 +907,7 @@ export class GameEntitiesService {
         type: def.type,
         category: def.category,
         kind: def.kind,
-        name,
+        name: spawnName,
         position: pos,
         rotation: rot,
         color: def.defaultColor ?? "#ffffff",
