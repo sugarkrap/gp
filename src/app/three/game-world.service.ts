@@ -218,7 +218,7 @@ export class GameWorldService {
     const cz = (minZ + maxZ) / 2;
     const pos = geo.attributes["position"] as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
-      pos.setY(i, this.getFloorHeight(pos.getX(i) + cx, pos.getZ(i) + cz) + 0.02);
+      pos.setY(i, this.getFloorHeight(pos.getX(i) + cx, pos.getZ(i) + cz) + 0.001);
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
@@ -323,7 +323,7 @@ export class GameWorldService {
       const cx = (minX + maxX) / 2; const cz = (minZ + maxZ) / 2;
       const posAttr = geo.attributes["position"] as THREE.BufferAttribute;
       for (let i = 0; i < posAttr.count; i++) {
-        posAttr.setY(i, this.getFloorHeight(posAttr.getX(i) + cx, posAttr.getZ(i) + cz) + 0.02);
+        posAttr.setY(i, this.getFloorHeight(posAttr.getX(i) + cx, posAttr.getZ(i) + cz) + 0.001);
       }
       posAttr.needsUpdate = true;
 
