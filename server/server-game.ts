@@ -15,6 +15,10 @@ const config: ServerConfig = scripts.reduce<ServerConfig>((acc, s) => {
 const PORT = config.port ?? 3002;
 const TITLE = config.title ?? "Game Server";
 
+// ── Server-side event bus ─────────────────────────────────────────────────────
+
+const serverEventBus = new Map<string, Set<(data: unknown, playerId: string) => void>>();
+
 // ── Player registry ───────────────────────────────────────────────────────────
 
 interface PlayerConn {
@@ -39,6 +43,14 @@ function sendOnChannel(
   }
 }
 
+/** Broadcast the current player list to all connected clients. */
+function broadcastPlayerList(): void {
+  const ids = Array.from(players.keys());
+  for (const conn of players.values()) {
+    sendOnChannel(conn.eventsChannel, "server:players", ids);
+  }
+}
+
 const serverApi: ServerAPI = {
   get port()  { return PORT; },
   get title() { return TITLE; },
@@ -55,6 +67,20 @@ const serverApi: ServerAPI = {
     console.log(`[server-game] Kick ${playerId}${reason ? `: ${reason}` : ""}`);
     conn.pc.close();
     players.delete(playerId);
+  },
+  emitEvent(event, data?, targetPlayerId?) {
+    if (targetPlayerId) {
+      const conn = players.get(targetPlayerId);
+      if (conn) sendOnChannel(conn.eventsChannel, event, data);
+    } else {
+      for (const conn of players.values()) sendOnChannel(conn.eventsChannel, event, data);
+    }
+  },
+  onEvent(event, handler) {
+    let set = serverEventBus.get(event);
+    if (!set) { set = new Set(); serverEventBus.set(event, set); }
+    set.add(handler);
+    return () => set!.delete(handler);
   },
 };
 
@@ -94,6 +120,7 @@ wss.on("connection", (ws: WebSocket) => {
         if (state === "disconnected" || state === "failed" || state === "closed") {
           if (conn && players.has(conn.id)) {
             players.delete(conn.id);
+            broadcastPlayerList();
             const player = { id: conn.id, name: conn.name };
             for (const s of scripts) await s.onPlayerDisconnect?.(player, serverApi);
           }
@@ -121,9 +148,11 @@ wss.on("connection", (ws: WebSocket) => {
           readyConns.eventsChannel = channel;
 
           channel.onopen = async () => {
-            // Fire onPlayerConnect once the reliable channel is open.
+            // Fire onPlayerConnect once the reliable channel is open, then
+            // push the updated player list to all clients.
             const player = { id: readyConns.id, name: readyConns.name };
             for (const s of scripts) await s.onPlayerConnect?.(player, serverApi);
+            broadcastPlayerList();
           };
 
           channel.onmessage = async ({ data: raw }) => {
@@ -132,6 +161,11 @@ wss.on("connection", (ws: WebSocket) => {
               const player = { id: readyConns.id, name: readyConns.name };
               if (msg.type === "spawn") {
                 for (const s of scripts) await s.onPlayerSpawn?.(player, serverApi);
+              }
+              // Route all client:* events to the server event bus.
+              const handlers = serverEventBus.get(msg.type);
+              if (handlers) {
+                for (const h of handlers) h(msg.data, readyConns.id);
               }
             } catch {}
           };

@@ -16,6 +16,29 @@ export interface ServerAPI {
   sendTo(playerId: string, event: string, data: unknown): void;
   /** Disconnect a player with an optional reason. */
   kick(playerId: string, reason?: string): void;
+  /**
+   * Push an event to all clients (or one client) over the reliable events channel.
+   * Use `'server:'` prefix so clients can listen with `game.onEvent('server:...')`.
+   *
+   * @example
+   * serverApi.emitEvent('server:nicknameBroadcast', name);            // all clients
+   * serverApi.emitEvent('server:welcome', 'Hello!', player.id);      // one client
+   */
+  emitEvent(event: string, data?: unknown, targetPlayerId?: string): void;
+  /**
+   * Listen for events sent by clients via `game.emitEvent('client:...')`.
+   * The handler receives the payload and the sending player's ID.
+   * Returns an unsubscribe function.
+   *
+   * @example
+   * serverApi.onEvent('client:enteredName', (name, playerId) => {
+   *   serverApi.emitEvent('server:nicknameBroadcast', { playerId, name });
+   * });
+   */
+  onEvent(
+    event: string,
+    handler: (data: unknown, playerId: string) => void,
+  ): () => void;
 }
 
 /** Configuration for the game server. Merged across all server scripts. */

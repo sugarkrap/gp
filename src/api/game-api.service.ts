@@ -149,6 +149,29 @@ export class GameApiService {
     return this.threeSvc.onEvent(name, handler);
   }
 
+  async connectTo(url: string): Promise<void> {
+    return this.threeSvc.connectTo(url);
+  }
+
+  disconnect(): void {
+    this.threeSvc.disconnect();
+  }
+
+  get isConnected(): boolean {
+    return this.threeSvc.isConnected;
+  }
+
+  private _serverState: { readonly players: readonly string[] } | null = null;
+  get server(): { readonly players: readonly string[] } {
+    if (!this._serverState) {
+      const svc = this.threeSvc;
+      this._serverState = {
+        get players(): readonly string[] { return svc.getServerPlayers(); },
+      };
+    }
+    return this._serverState;
+  }
+
   /**
    * Set one or more runtime settings.
    * Positional form takes a full dotted key; object form accepts dotted keys or
@@ -202,7 +225,16 @@ export class GameApiService {
       setScene:            (scene: LoadedScene) => this.setScene(scene),
       emitEvent:           (name: string, data?: unknown) => this.emitEvent(name, data),
       onEvent:             (name: string, handler: (data: unknown) => void) => this.onEvent(name, handler),
+      connectTo:           (url: string) => this.connectTo(url),
+      disconnect:          () => this.disconnect(),
+      server:              this.server,
     };
+    // isConnected must be a live getter so it reflects the current connection state.
+    Object.defineProperty(
+      (window as unknown as Record<string, unknown>)["game"],
+      "isConnected",
+      { get: () => this.isConnected, enumerable: true },
+    );
   }
 
   // ── private routing ───────────────────────────────────────────────────────

@@ -445,18 +445,49 @@ export interface GameScriptAPI {
    */
   setScene(scene: LoadedScene): Promise<void>;
   /**
-   * Broadcast a named event to all scripts that are listening with `onEvent`.
-   * @param data Optional payload. Can be any value.
+   * Broadcast a named event to all local scripts listening with `onEvent`.
+   * If the name starts with `'client:'` and the client is connected to a server,
+   * the event is also forwarded to the server over the reliable data channel,
+   * where server scripts can listen with `serverApi.onEvent('client:...')`.
+   *
+   * @example
+   * game.emitEvent('door:open', { doorId: 'front' });     // local only
+   * game.emitEvent('client:enteredName', 'John');          // local + server
    */
   emitEvent(name: string, data?: unknown): void;
   /**
-   * Subscribe to a named script event. Returns an unsubscribe function.
+   * Subscribe to a named event. Returns an unsubscribe function.
+   * Prefix rules:
+   *   - `'server:*'` — fired when the server broadcasts that event name.
+   *   - any other name — fired by local `emitEvent()` calls.
+   *
    * @example
-   * const unsub = game.onEvent('door:open', (data) => console.log(data));
+   * const unsub = game.onEvent('server:nicknameBroadcast', (name) => {
+   *   console.log('server broadcast name:', name);
+   * });
    * // later:
    * unsub();
    */
   onEvent(name: string, handler: (data: unknown) => void): () => void;
+  /**
+   * Open a WebRTC connection to a game server.
+   * The server's signaling WebSocket URL, e.g. `'ws://localhost:3002'`.
+   * Resolves once both data channels are open and ready.
+   *
+   * @example
+   * await game.connectTo('ws://localhost:3002');
+   * game.emitEvent('client:enteredName', playerName);
+   */
+  connectTo(url: string): Promise<void>;
+  /** Close the WebRTC connection to the server. */
+  disconnect(): void;
+  /** True when a WebRTC connection to the server is active. */
+  readonly isConnected: boolean;
+  /** Live state of the server connection. */
+  readonly server: {
+    /** IDs of all players currently connected, as broadcast by the server. */
+    readonly players: readonly string[];
+  };
 
   /**
    * Retrieve a runtime sub-system by key.

@@ -22,6 +22,7 @@ import type { SpawnEntry, EntityEntry } from "./game-entities.service";
 import { ModelVisibilityService } from "./model-visibility.service";
 import { DebugRaycastService } from "./debug-raycast.service";
 import { RoadService } from "./world/road.service";
+import { GameNetworkService } from "./game-network.service";
 
 export type { SpawnEntry, EntityEntry };
 
@@ -35,7 +36,8 @@ export class ThreeService {
   private readonly bridge = inject(GameBridgeService);
   private readonly modelVis = inject(ModelVisibilityService);
   private readonly debugSvc = inject(DebugRaycastService);
-  private readonly roadSvc = inject(RoadService);
+  private readonly roadSvc    = inject(RoadService);
+  private readonly networkSvc = inject(GameNetworkService);
 
   readonly fps = signal<number | null>(null);
   readonly loadingProgress = signal<number | null>(null);
@@ -116,6 +118,9 @@ export class ThreeService {
 
   async init(canvas: HTMLCanvasElement): Promise<void> {
     this.disposeAll();
+
+    // Route server messages into the local event bus.
+    this.networkSvc.onServerMessage = (type, data) => this._emitLocal(type, data);
 
     await this.sceneSvc.init(canvas);
 
@@ -340,9 +345,21 @@ export class ThreeService {
     this.entitiesSvc.spawnEntities(map.spawners);
   }
 
-  emitEvent(name: string, data?: unknown): void {
+  /** Fire event on the local bus only (used for incoming server messages). */
+  private _emitLocal(name: string, data?: unknown): void {
     const handlers = this._eventBus.get(name);
     if (handlers) for (const h of handlers) h(data);
+  }
+
+  /**
+   * Broadcast an event. If the name starts with `'client:'` and the client is
+   * connected to a server, the event is also forwarded over the events channel.
+   */
+  emitEvent(name: string, data?: unknown): void {
+    if (name.startsWith("client:") && this.networkSvc.isConnected) {
+      this.networkSvc.sendEvent(name, data);
+    }
+    this._emitLocal(name, data);
   }
 
   onEvent(name: string, handler: (data: unknown) => void): () => void {
@@ -350,6 +367,22 @@ export class ThreeService {
     if (!set) { set = new Set(); this._eventBus.set(name, set); }
     set.add(handler);
     return () => set!.delete(handler);
+  }
+
+  async connectTo(url: string): Promise<void> {
+    return this.networkSvc.connectTo(url);
+  }
+
+  disconnect(): void {
+    this.networkSvc.disconnect();
+  }
+
+  get isConnected(): boolean {
+    return this.networkSvc.isConnected;
+  }
+
+  getServerPlayers(): readonly string[] {
+    return this.networkSvc.players;
   }
 
   async loadSceneFromPath(path: string): Promise<import("../../api/game-api.types").LoadedScene> {
