@@ -5,13 +5,15 @@ import {
   AfterViewInit,
   OnDestroy,
   HostListener,
-  signal,
   computed,
   effect,
   inject,
   input,
   output,
+  signal,
 } from "@angular/core";
+import { ToastService } from "../../../shared/toast/toast.service";
+import { ToastComponent } from "../../../shared/toast/toast.component";
 import * as THREE from "three";
 import { LoadingOverlayComponent } from "../../../shared/loading-overlay/loading-overlay.component";
 import { PreviewDialogComponent } from "../preview-dialog/preview-dialog.component";
@@ -65,6 +67,7 @@ import { AssetRegistryService } from "../../../../common/services/asset-registry
     BoneMatchDialogComponent,
     PropCamerasComponent,
     PropCollisionsComponent,
+    ToastComponent,
   ],
   templateUrl: "./terrain-editor.component.html",
   styleUrl: "./terrain-editor.component.css",
@@ -146,9 +149,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   contextMenuY = signal(0);
   contextMenuTargetId = signal<string | null>(null);
 
-  // Temporary save status message
-  readonly saveStatus = signal<string | null>(null);
-  private saveStatusTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly toastSvc = inject(ToastService);
   private _decalPaintInterval: ReturnType<typeof setInterval> | null = null;
   private _lastMousePos = { x: 0, y: 0 };
   readonly availableLods = computed(() => {
@@ -987,6 +988,19 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.paintSvc.paintBrushType.set(type);
   }
 
+  /** Called when a decal-group texture is selected in the toolbar. */
+  onDecalTextureSelected(texId: string): void {
+    const tex = this.assetRegistry.decalTextures().find((t) => t.id === texId);
+    if (tex?.url) {
+      void this.sculpt.loadDecalOutline(tex.url);
+    }
+  }
+
+  /** Called when a non-decal texture is selected — resets the decal brush shape. */
+  onRegularTextureSelected(): void {
+    this.sculpt.clearDecalOutline();
+  }
+
   clearTerrain(): void {
     this.objectsSvc.disposeAllPlaced();
     this.paintSvc.clearTerrain();
@@ -1400,12 +1414,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   showSaveStatus(message: string, durationMs = 2500): void {
-    if (this.saveStatusTimer) clearTimeout(this.saveStatusTimer);
-    this.saveStatus.set(message);
-    this.saveStatusTimer = setTimeout(
-      () => this.saveStatus.set(null),
-      durationMs,
-    );
+    this.toastSvc.show(message, durationMs);
   }
 
   saveScene(): void {

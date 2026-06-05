@@ -18,12 +18,20 @@ export class TerrainSculptService {
 
   private brushRing: THREE.Mesh | null = null;
 
+  /**
+   * When a decal-group texture is active, this holds its outline points
+   * (normalized −1…1 in X/Y). The brush ring is rendered as this polygon.
+   * Null = use normal round/square shape.
+   */
+  decalOutlinePoints: THREE.Vector2[] | null = null;
+
   // ─── Brush Ring ──────────────────────────────────────────────────────────────
 
   showBrushRing(point: THREE.Vector3): void {
     const radius = this.brushSize() * (this.grid.SIZE / this.grid.currentSegments);
     const shape = this.brushShape();
-    const geoKey = `${radius}-${shape}`;
+    const outlineKey = this.decalOutlinePoints ? `decal-${this.decalOutlinePoints.length}` : "";
+    const geoKey = `${radius}-${shape}-${outlineKey}`;
 
     if (!this.brushRing) {
       const mat = new THREE.MeshBasicMaterial({
@@ -51,6 +59,22 @@ export class TerrainSculptService {
 
   private buildBrushCursorGeometry(radius: number, shape: BrushShape): THREE.BufferGeometry {
     const thickness = Math.max(0.08, radius * 0.04);
+
+    // Custom decal polygon outline.
+    if (this.decalOutlinePoints && this.decalOutlinePoints.length >= 3) {
+      const pts = this.decalOutlinePoints;
+      const outer = new THREE.Shape();
+      outer.moveTo(pts[0].x * radius, pts[0].y * radius);
+      for (let i = 1; i < pts.length; i++) outer.lineTo(pts[i].x * radius, pts[i].y * radius);
+      outer.closePath();
+      const inner = new THREE.Path();
+      inner.moveTo(pts[0].x * (radius - thickness), pts[0].y * (radius - thickness));
+      for (let i = 1; i < pts.length; i++) inner.lineTo(pts[i].x * (radius - thickness), pts[i].y * (radius - thickness));
+      inner.closePath();
+      outer.holes.push(inner);
+      return new THREE.ShapeGeometry(outer);
+    }
+
     if (shape === "square") {
       const s = new THREE.Shape();
       s.moveTo(-radius, -radius); s.lineTo(radius, -radius); s.lineTo(radius, radius); s.lineTo(-radius, radius); s.lineTo(-radius, -radius);
@@ -61,6 +85,88 @@ export class TerrainSculptService {
       return new THREE.ShapeGeometry(s);
     }
     return new THREE.RingGeometry(radius - thickness, radius, 48);
+  }
+
+  /**
+   * Extract a normalized polygon outline from the non-transparent region of a
+   * decal image URL. Points are in [-1,1] space. Simplified to ~16 points max.
+   */
+  async loadDecalOutline(imageUrl: string): Promise<void> {
+    try {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("Failed to load decal image"));
+        img.src = imageUrl;
+      });
+
+      const SIZE = 64;
+      const canvas = document.createElement("canvas");
+      canvas.width = SIZE; canvas.height = SIZE;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0, SIZE, SIZE);
+      const data = ctx.getImageData(0, 0, SIZE, SIZE).data;
+
+      // Find bounding box of non-transparent pixels.
+      let minX = SIZE, maxX = 0, minY = SIZE, maxY = 0;
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          const a = data[(y * SIZE + x) * 4 + 3];
+          if (a > 16) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+
+      if (minX > maxX || minY > maxY) { this.decalOutlinePoints = null; return; }
+
+      // Build a convex-hull-like polygon by sampling the boundary at 16 angles.
+      const N = 16;
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      const pts: THREE.Vector2[] = [];
+      for (let i = 0; i < N; i++) {
+        const angle = (i / N) * Math.PI * 2;
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        // Walk outward from center to find the farthest opaque pixel in this direction.
+        let bestR = 0;
+        const maxR = Math.max(SIZE, SIZE);
+        for (let r = 1; r < maxR; r++) {
+          const px = Math.round(cx + dx * r);
+          const py = Math.round(cy + dy * r);
+          if (px < 0 || px >= SIZE || py < 0 || py >= SIZE) break;
+          const a = data[(py * SIZE + px) * 4 + 3];
+          if (a > 16) bestR = r;
+        }
+        if (bestR > 0) {
+          // Normalize to [-1, 1] based on the max half-extent.
+          const halfW = (maxX - minX) / 2 + 1;
+          const halfH = (maxY - minY) / 2 + 1;
+          const half = Math.max(halfW, halfH);
+          pts.push(new THREE.Vector2((dx * bestR) / half, (dy * bestR) / half));
+        } else {
+          // Fall back to the bounding circle at this angle.
+          pts.push(new THREE.Vector2(dx, dy));
+        }
+      }
+      this.decalOutlinePoints = pts;
+      // Invalidate brush ring so it redraws with new shape.
+      if (this.brushRing) {
+        this.brushRing.userData["geoKey"] = "";
+      }
+    } catch {
+      this.decalOutlinePoints = null;
+    }
+  }
+
+  clearDecalOutline(): void {
+    this.decalOutlinePoints = null;
+    if (this.brushRing) this.brushRing.userData["geoKey"] = "";
   }
 
   // ─── Sculpt ──────────────────────────────────────────────────────────────────

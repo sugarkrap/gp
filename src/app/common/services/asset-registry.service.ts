@@ -81,6 +81,7 @@ export class AssetRegistryService {
     this.loadFileTextures();
     this.loadModelObjects();
     this.loadAnimations();
+    this.loadDecalTextures();
   }
 
   /** Load user-defined paint colors persisted in localStorage. */
@@ -146,6 +147,33 @@ export class AssetRegistryService {
       if (fresh.length) this.textures.update((list) => [...list, ...fresh]);
     } catch (err) {
       console.warn("[AssetRegistry] Could not sync textures:", err);
+    }
+  }
+
+  // ── Decal Textures (distinct registry) ──────────────────────────────────────
+
+  /** Decal textures from assets/decals/ — separate from the main texture registry. */
+  readonly decalTextures = signal<GameTexture[]>([]);
+
+  private loadDecalTextures(): void {
+    fetch("/api/decals")
+      .then((r) => r.json())
+      .then((data: { decals: GameTexture[] }) => {
+        this.decalTextures.set(data.decals ?? []);
+      })
+      .catch((err) =>
+        console.warn("[AssetRegistry] Could not load decal textures:", err),
+      );
+  }
+
+  /** Re-scan decals folder and refresh the registry. */
+  async syncDecalTextures(): Promise<void> {
+    try {
+      const r = await fetch("/api/decals");
+      const data = (await r.json()) as { decals: GameTexture[] };
+      this.decalTextures.set(data.decals ?? []);
+    } catch (err) {
+      console.warn("[AssetRegistry] Could not sync decal textures:", err);
     }
   }
 

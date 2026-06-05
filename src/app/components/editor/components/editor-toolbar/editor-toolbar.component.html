@@ -59,6 +59,31 @@
             <p class="hint">No image textures.<br>Add .gltf-style texture sets under assets/textures.</p>
           }
 
+          <div class="section-header-row" style="margin-top:8px">
+            <p class="sub-header" style="margin:0">Decals</p>
+            <button
+              class="refresh-btn"
+              [disabled]="decalSyncing()"
+              title="Refresh decal textures"
+              (click)="refreshDecalTextures()"
+            >{{ decalSyncing() ? '⏳' : '↺' }}</button>
+          </div>
+          @if (decalTextures().length) {
+            <div class="swatch-grid">
+              @for (tex of decalTextures(); track tex.id) {
+                <button
+                  class="swatch"
+                  [class.active]="selectedTextureId() === tex.id"
+                  [style.background]="'url(' + tex.url + ') center/cover no-repeat'"
+                  [title]="tex.name"
+                  (click)="onDecalTextureClick(tex)"
+                ></button>
+              }
+            </div>
+          } @else {
+            <p class="hint">No decal textures.<br>Add PNG sets under assets/decals/.</p>
+          }
+
           @if (!selectedTextureId()) {
             <p class="hint">Select a texture above</p>
           }
@@ -67,6 +92,7 @@
             <button
               class="mode-btn"
               [class.active]="paintBrushType() === 'paint'"
+              [disabled]="decalGroupActive()"
               (click)="paintBrushTypeChange.emit('paint')"
             >Paint</button>
             <button
@@ -99,6 +125,7 @@
             [canUndo]="canUndo()"
             [canRedo]="canRedo()"
             [paintBrushType]="paintBrushType()"
+            [decalGroupActive]="decalGroupActive()"
             (brushSizeChange)="brushSizeChange.emit($event)"
             (brushStrengthChange)="brushStrengthChange.emit($event)"
             (brushShapeChange)="brushShapeChange.emit($event)"

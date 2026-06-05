@@ -129,4 +129,19 @@ export interface ParsedMap {
   roadSegments?: import("./road.model").RoadSegment[];
   /** Map of object id -> blob URL for baked models. Created at load time. */
   bakedModelUrls?: Record<string, string>;
+  /**
+   * Pre-computed decalMap entries (one per canvas decal layer).
+   * Absent in old maps — editor shows "Map data updated" and regenerates on save.
+   */
+  decalMapEntries?: DecalMapEntry[];
+  /** True when the loaded zip was missing decalMap.json (old map). */
+  missingDecalMap?: boolean;
+}
+
+export interface DecalMapEntry {
+  id: string;
+  /** World-space center of this canvas layer. */
+  position: { x: number; y: number; z: number };
+  /** Display layer name (e.g. "Layer 1"). */
+  layer: string;
 }

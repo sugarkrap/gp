@@ -1,0 +1,5 @@
+@for (msg of toastSvc.messages(); track msg.id) {
+  <div class="toast-message" (click)="toastSvc.dismiss(msg.id)">
+    {{ msg.text }}
+  </div>
+}

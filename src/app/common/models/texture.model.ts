@@ -15,4 +15,6 @@ export interface GameTexture {
   editorGenerated?: boolean;
   /** True if this is a user-defined custom color (persisted in localStorage) */
   custom?: boolean;
+  /** True if this texture comes from the decals folder (distinct registry) */
+  isDecal?: boolean;
 }

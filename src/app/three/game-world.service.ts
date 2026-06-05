@@ -1,9 +1,17 @@
 import { Injectable, inject } from "@angular/core";
+
+export interface DecalCanvasEntry {
+  id: string;
+  position: import("three").Vector3;
+  context: CanvasRenderingContext2D;
+  layer: string;
+}
+
 import * as THREE from "three";
 import { GameSceneService } from "./game-scene.service";
 import { AssetRegistryService } from "../common/services/asset-registry.service";
 import { GraphicsService } from "./world/graphics.service";
-import type { ParsedMap, ParsedMapTile } from "../common/models/map.model";
+import type { ParsedMap, ParsedMapTile, DecalMapEntry } from "../common/models/map.model";
 import type { GameTexture } from "../common/models/texture.model";
 
 @Injectable({ providedIn: "root" })
@@ -16,6 +24,13 @@ export class GameWorldService {
   private mapTilesData: ParsedMapTile[] = [];
   private decalMesh: THREE.Mesh | null = null;
   private readonly texCache = new Map<string, THREE.Texture>();
+
+  /** Canvas contexts for decal layers, keyed by layer id. */
+  private _decalCanvasEntries: DecalCanvasEntry[] = [];
+
+  getDecalCanvasEntries(): DecalCanvasEntry[] {
+    return this._decalCanvasEntries;
+  }
   private readonly matMaps = new WeakMap<
     THREE.MeshStandardMaterial,
     { normalMap: THREE.Texture | null; roughnessMap: THREE.Texture | null }
@@ -261,6 +276,75 @@ export class GameWorldService {
     };
     img.src = dataUrl;
     return tex;
+  }
+
+  /**
+   * Load all canvas decal layers from the map and build runtime canvas contexts.
+   * Entries are accessible via getDecalCanvasEntries() for game.get('decalMap.canvas').
+   */
+  displayCanvasDecalLayers(
+    layers: ParsedMap["decalLayers"],
+    entries: DecalMapEntry[],
+  ): void {
+    this._decalCanvasEntries = [];
+    if (!layers || layers.length === 0) return;
+
+    const decalScale = this.gfxSvc.decalScale();
+    const dim = Math.round(2048 * decalScale);
+
+    for (const dl of layers) {
+      const entryMeta = entries.find((e) => e.id === dl.id) ?? {
+        id: dl.id,
+        position: { x: (dl.minX + dl.maxX) / 2, y: 0, z: (dl.minZ + dl.maxZ) / 2 },
+        layer: `Layer ${dl.layerIndex + 1}`,
+      };
+
+      const canvas = document.createElement("canvas");
+      canvas.width = dim; canvas.height = dim;
+      const ctx = canvas.getContext("2d")!;
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      if (dl.imageData) {
+        const img = new Image();
+        img.onload = () => { ctx.drawImage(img, 0, 0, dim, dim); tex.needsUpdate = true; };
+        img.src = dl.imageData;
+      }
+
+      // Build terrain-conforming decal mesh for this layer.
+      const { minX, maxX, minZ, maxZ } = dl;
+      const W = maxX - minX; const H = maxZ - minZ;
+      const t0 = this.mapTilesData[0];
+      const density = t0 ? t0.segments / t0.size : 1;
+      const segsX = Math.max(1, Math.min(256, Math.round(W * density)));
+      const segsZ = Math.max(1, Math.min(256, Math.round(H * density)));
+      const geo = new THREE.PlaneGeometry(W, H, segsX, segsZ);
+      geo.rotateX(-Math.PI / 2);
+      const cx = (minX + maxX) / 2; const cz = (minZ + maxZ) / 2;
+      const posAttr = geo.attributes["position"] as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        posAttr.setY(i, this.getFloorHeight(posAttr.getX(i) + cx, posAttr.getZ(i) + cz) + 0.02);
+      }
+      posAttr.needsUpdate = true;
+
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex, transparent: true, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -2 - dl.layerIndex,
+        roughness: 0.85, metalness: 0,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(cx, 0, cz);
+      mesh.renderOrder = dl.layerIndex + 1;
+      mesh.receiveShadow = true;
+      this.sceneSvc.scene.add(mesh);
+
+      this._decalCanvasEntries.push({
+        id: entryMeta.id,
+        position: new THREE.Vector3(entryMeta.position.x, entryMeta.position.y, entryMeta.position.z),
+        context: ctx,
+        layer: entryMeta.layer,
+      });
+    }
   }
 
   private clearDecalMesh(): void {

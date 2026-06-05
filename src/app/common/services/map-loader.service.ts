@@ -4,6 +4,7 @@ import type {
   ParsedMapTile,
   ParsedMapObject,
   ParsedMapSpawner,
+  DecalMapEntry,
 } from "../models/map.model";
 
 /** Loads and parses map ZIP files produced by the terrain editor. */
@@ -294,6 +295,16 @@ export class MapLoaderService {
 
     report(100);
 
+    // ── decalMap.json ────────────────────────────────────────────────────────
+    const decalMapJsonStr = await zip.file("decalMap.json")?.async("string");
+    let decalMapEntries: DecalMapEntry[] | undefined;
+    let missingDecalMap = false;
+    if (decalMapJsonStr) {
+      decalMapEntries = JSON.parse(decalMapJsonStr) as DecalMapEntry[];
+    } else {
+      missingDecalMap = true;
+    }
+
     // For maps saved with the old bake-on-scale system: extract baked GLBs and
     // replace modelUrl with a blob URL so the correct pre-scaled mesh loads.
     const bakedModelUrls: Record<string, string> = {};
@@ -349,6 +360,8 @@ export class MapLoaderService {
         styleId: (s as { styleId?: string }).styleId ?? "generated",
       })),
       bakedModelUrls,
+      decalMapEntries,
+      missingDecalMap,
     };
   }
 

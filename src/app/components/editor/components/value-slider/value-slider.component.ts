@@ -18,6 +18,7 @@ export class ValueSliderComponent {
   step = input<number>(0.05);
   /** Decimal places shown in the readout (and used to round wheel steps). */
   decimals = input<number>(1);
+  disabled = input<boolean>(false);
 
   valueChange = output<number>();
 
@@ -27,11 +28,13 @@ export class ValueSliderComponent {
   }
 
   onInput(e: Event): void {
+    if (this.disabled()) return;
     this.valueChange.emit(+(e.target as HTMLInputElement).value);
   }
 
   onWheel(e: WheelEvent): void {
     e.preventDefault();
+    if (this.disabled()) return;
     const dir = e.deltaY < 0 ? 1 : -1;
     this.valueChange.emit(this.clamp(this.value() + dir * this.step()));
   }

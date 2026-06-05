@@ -7,6 +7,7 @@ import {
   output,
   signal,
 } from "@angular/core";
+import type { GameTexture } from "../../../../common/models/texture.model";
 import { RouterLink } from "@angular/router";
 import { AssetRegistryService } from "../../../../common/services/asset-registry.service";
 import { ModelPreviewService } from "../../../../three/model-preview.service";
@@ -54,6 +55,8 @@ export class EditorToolbarComponent {
   readonly imageTextures = computed(() =>
     this.registry.textures().filter((t) => !!t.url),
   );
+  /** Decal textures from the decals folder — distinct registry. */
+  readonly decalTextures = computed(() => this.registry.decalTextures());
 
   activeTool = input.required<EditorTool>();
   viewMode = input<"scene" | "prop">("scene");
@@ -76,6 +79,8 @@ export class EditorToolbarComponent {
   roadStyleChange = output<string>();
   propToolChange = output<string | null>();
   textureSelect = output<string>();
+  /** Emitted when a texture from the Decals group is selected. */
+  decalTextureSelect = output<string>();
   objectSelect = output<string>();
   segmentsChange = output<number>();
   addDecalLayerClick = output<void>();
@@ -152,6 +157,14 @@ export class EditorToolbarComponent {
   });
 
   textureSyncing = signal(false);
+  decalSyncing = signal(false);
+
+  /** True when the currently-selected texture comes from the Decals group. */
+  readonly decalGroupActive = computed(() => {
+    const id = this.selectedTextureId();
+    if (!id) return false;
+    return this.decalTextures().some((t) => t.id === id);
+  });
 
   constructor() {
     // Auto-generate previews (models + primitives) when spawn panel opens.
@@ -176,6 +189,11 @@ export class EditorToolbarComponent {
       void this.registry
         .syncTextures()
         .finally(() => this.textureSyncing.set(false));
+      // Also refresh decals on paint panel open.
+      this.decalSyncing.set(true);
+      void this.registry
+        .syncDecalTextures()
+        .finally(() => this.decalSyncing.set(false));
     });
   }
 
@@ -184,6 +202,21 @@ export class EditorToolbarComponent {
     await this.registry
       .syncTextures()
       .finally(() => this.textureSyncing.set(false));
+  }
+
+  async refreshDecalTextures(): Promise<void> {
+    this.decalSyncing.set(true);
+    await this.registry
+      .syncDecalTextures()
+      .finally(() => this.decalSyncing.set(false));
+  }
+
+  onDecalTextureClick(tex: GameTexture): void {
+    this.decalTextureSelect.emit(tex.id);
+    // Auto-switch to decal mode if currently in paint mode.
+    if (this.paintBrushType() === "paint") {
+      this.paintBrushTypeChange.emit("decal");
+    }
   }
 
   getPreviewUrl(obj: GameObject): string {

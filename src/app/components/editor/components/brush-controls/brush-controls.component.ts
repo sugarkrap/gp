@@ -24,6 +24,8 @@ export class BrushControlsComponent {
   canRedo = input<boolean>(false);
   /** When set to "decal", shows the Add Layer button. */
   paintBrushType = input<PaintBrushType | null>(null);
+  /** When true, Strength slider and Round/Square shape buttons are disabled (decal-group selected). */
+  decalGroupActive = input<boolean>(false);
 
   brushModeChange = output<BrushMode>();
   brushSizeChange = output<number>();

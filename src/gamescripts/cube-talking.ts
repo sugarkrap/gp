@@ -23,7 +23,7 @@ export class CubeTalkingScript implements GameScript {
     // While interaction is active, the conversation component owns the UI state.
     if (this._interacting) return;
 
-    const obj = game.getFacingObject(2);
+    const obj = game.get('fps.controller').getFacingObject(2);
     const currentName = obj?.name ?? null;
 
     // Only emit when the facing target changes to avoid flooding the bridge.

@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from "@angular/core";
+import { ToastService } from "../../../../shared/toast/toast.service";
 import * as THREE from "three";
 import { AssetRegistryService } from "../../../../../common/services/asset-registry.service";
 import { MapLoaderService } from "../../../../../common/services/map-loader.service";
@@ -19,6 +20,7 @@ import { FogService } from "../../../../../three/world/fog.service";
 import { CloudService } from "../../../../../three/world/cloud.service";
 import { MoonService } from "../../../../../three/world/moon.service";
 import type { PlacedObject } from "../terrain.types";
+import type { DecalMapEntry } from "../../../../../common/models/map.model";
 
 /** Encode a canvas to a PNG Blob (async — avoids the synchronous toDataURL stall). */
 function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -41,6 +43,7 @@ export class TerrainSaveService {
   private readonly roadSvc = inject(TerrainRoadService);
   private readonly registry = inject(AssetRegistryService);
   private readonly mapLoader = inject(MapLoaderService);
+  private readonly toastSvc = inject(ToastService);
   private readonly waterSvc = inject(WaterService);
   private readonly fogSvc = inject(FogService);
   private readonly cloudSvc = inject(CloudService);
@@ -430,6 +433,11 @@ export class TerrainSaveService {
     this.spawnersService.refreshSpawnerList();
 
     this.sceneService.hasChanges.set(false);
+
+    if (map.missingDecalMap) {
+      this.toastSvc.show("Map data updated");
+      this.sceneService.hasChanges.set(true);
+    }
   }
 
   async saveMesh(mapName: string): Promise<void> {
@@ -621,6 +629,18 @@ export class TerrainSaveService {
         2,
       ),
     );
+
+    // Generate decalMap.json — one entry per canvas decal layer.
+    const decalMapEntries: DecalMapEntry[] = decalLayerRecords.map((rec, i) => ({
+      id: rec.id,
+      position: {
+        x: parseFloat(((rec.minX + rec.maxX) / 2).toFixed(3)),
+        y: 0,
+        z: parseFloat(((rec.minZ + rec.maxZ) / 2).toFixed(3)),
+      },
+      layer: `Layer ${i + 1}`,
+    }));
+    zip.file("decalMap.json", JSON.stringify(decalMapEntries, null, 2));
 
     const buffer = await zip.generateAsync({
       type: "arraybuffer",

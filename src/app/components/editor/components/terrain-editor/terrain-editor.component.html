@@ -98,9 +98,7 @@
       </div>
     }
 
-    @if (saveStatus()) {
-      <div class="save-status">{{ saveStatus() }}</div>
-    }
+    <app-toast />
 
     @if (arrowTipVisible()) {
       <div class="arrow-tip" [style.left.px]="arrowTipX()" [style.top.px]="arrowTipY()">

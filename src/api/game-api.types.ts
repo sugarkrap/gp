@@ -416,6 +416,48 @@ export interface GameScriptAPI {
    * game.setCollisionEnabled('Gate', 'BarrierWall', false); // open the gate
    */
   setCollisionEnabled(modelName: string, shapeName: string, enabled: boolean): void;
+
+  /**
+   * Retrieve a runtime sub-system by key.
+   *
+   * - `'fps.controller'` — returns the `FpsControllerAPI` singleton exposed by
+   *   the FPS controller. Provides `getFacingObject()` and `getFacingDecalContext()`.
+   * - `'decalMap.canvas'` — returns an array of canvas entries (one per painted
+   *   decal layer). Throws if the map was saved without `decalMap.json`.
+   */
+  get(key: 'fps.controller'): FpsControllerAPI;
+  get(key: 'decalMap.canvas'): DecalCanvasEntry[];
+  get(key: string): unknown;
+}
+
+/**
+ * Canvas context entry returned by `game.get('decalMap.canvas')`.
+ * One entry per canvas decal layer painted in the editor.
+ */
+export interface DecalCanvasEntry {
+  id: string;
+  position: { x: number; y: number; z: number };
+  context: CanvasRenderingContext2D;
+  layer: string;
+}
+
+/**
+ * Singleton API exposed by the FPS controller.
+ * Retrieve with `game.get('fps.controller')`.
+ */
+export interface FpsControllerAPI {
+  /**
+   * Raycast forward from the camera and return the first spawned object
+   * within `distance` metres, or null if none.
+   */
+  getFacingObject(distance?: number): SceneObject | null;
+  /**
+   * Raycast forward from the camera and return the decal canvas context
+   * for the decal layer closest to the hit point, within `distance` metres.
+   * Returns null if no decal layer is found.
+   * Throws if the map has no decalMap.json (old map format).
+   */
+  getFacingDecalContext(distance?: number): DecalCanvasEntry | null;
 }
 
 /** Interface every game script must implement. */

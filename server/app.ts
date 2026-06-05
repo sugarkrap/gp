@@ -3,6 +3,7 @@ import cors from "cors";
 import { mapsRouter } from "./routes/maps.route.js";
 import { objectsRouter } from "./routes/objects.route.js";
 import { texturesRouter } from "./routes/textures.route.js";
+import { decalsRouter } from "./routes/decals.route.js";
 import { toolsRouter } from "./routes/tools.route.js";
 import { animationsRouter } from "./routes/animations.route.js";
 import { propAnimationsRouter } from "./routes/prop-animations.route.js";
@@ -44,6 +45,7 @@ export function createApiApp(): express.Express {
   app.use("/api/maps", mapsRouter);
   app.use("/api/objects", objectsRouter);
   app.use("/api/textures", texturesRouter);
+  app.use("/api/decals", decalsRouter);
   app.use("/api/tools", toolsRouter);
   app.use("/api/animations", animationsRouter);
   app.use("/api/prop-animations", propAnimationsRouter);

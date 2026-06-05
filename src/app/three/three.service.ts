@@ -7,6 +7,7 @@ import type {
   GameScriptAPI,
   PreloadAPI,
   LoadModelOptions,
+  FpsControllerAPI,
 } from "../../api/game-api.types";
 import { UI } from "../../api/game-api.types";
 import { FpsController } from "./controller/fps-controller";
@@ -40,6 +41,9 @@ export class ThreeService {
   readonly isMounted = signal(false);
 
   private fpsController: FpsController | null = null;
+  private _decalMapEntries: import("../common/models/map.model").DecalMapEntry[] | undefined;
+  private _missingDecalMap = false;
+  private _controllerApi: FpsControllerAPI | null = null;
   private readonly scripts: GameScript[] = Object.values(
     import.meta.glob<{ default: new () => GameScript }>(
       "../../gamescripts/*.ts",
@@ -143,6 +147,11 @@ export class ThreeService {
       this.sceneSvc.moonSvc.bloom.set(map.moonBloomStrength);
       this.worldSvc.buildFromTiles(map.tiles);
       this.worldSvc.displayCanvasDecal(map.decalLayer ?? null);
+      if (map.decalLayers && map.decalLayers.length > 0) {
+        this.worldSvc.displayCanvasDecalLayers(map.decalLayers, map.decalMapEntries ?? []);
+      }
+      this._decalMapEntries = map.decalMapEntries;
+      this._missingDecalMap = map.missingDecalMap ?? false;
       this.roadSvc.loadSegments(map.roadSegments ?? []);
       await this.entitiesSvc.spawnObjects(map.objects);
       this.entitiesSvc.spawnEntities(map.spawners);
@@ -246,6 +255,52 @@ export class ThreeService {
 
   getCameraRef(): THREE.PerspectiveCamera {
     return this.sceneSvc.camera;
+  }
+
+  /** Returns true if the map was loaded without a decalMap.json (old format). */
+  isMissingDecalMap(): boolean {
+    return this._missingDecalMap;
+  }
+
+  /** Returns the decal canvas entries built from the loaded map. */
+  getDecalCanvasEntries(): import("../three/game-world.service").DecalCanvasEntry[] {
+    return this.worldSvc.getDecalCanvasEntries();
+  }
+
+  /**
+   * Returns the FPS controller API singleton — created once after the controller
+   * is initialized, then cached.
+   */
+  getControllerApi(objectQuerySvc: { getFacingObject(distance?: number): import("../../api/game-api.types").SceneObject | null }): FpsControllerAPI {
+    if (!this._controllerApi) {
+      const three = this;
+      this._controllerApi = {
+        getFacingObject: (distance = 2) => objectQuerySvc.getFacingObject(distance),
+        getFacingDecalContext: (distance = 2) => {
+          if (three._missingDecalMap) {
+            throw new Error("[game.get] Map is missing decalMap.json — re-save the map in the editor first.");
+          }
+          const camera = three.sceneSvc.camera;
+          const entries = three.worldSvc.getDecalCanvasEntries();
+          if (!entries.length) return null;
+          const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+          const ray = new THREE.Ray(camera.position, dir);
+          const hitPt = new THREE.Vector3();
+          ray.at(distance, hitPt);
+          // Return entry whose canvas layer center is closest to the hit point (XZ only).
+          let best: import("../three/game-world.service").DecalCanvasEntry | null = null;
+          let bestDist = Infinity;
+          for (const e of entries) {
+            const dx = e.position.x - hitPt.x;
+            const dz = e.position.z - hitPt.z;
+            const d = dx * dx + dz * dz;
+            if (d < bestDist) { bestDist = d; best = e; }
+          }
+          return best;
+        },
+      };
+    }
+    return this._controllerApi;
   }
 
   getSpawnEntries(): readonly SpawnEntry[] {

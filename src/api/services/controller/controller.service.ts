@@ -1,6 +1,8 @@
 import { Injectable, inject } from "@angular/core";
 import { ThreeService } from "../../../app/three/three.service";
-import type { SettingValue } from "../../game-api.types";
+import type { SettingValue, FpsControllerAPI } from "../../game-api.types";
+import type { DecalCanvasEntry } from "../../../app/three/game-world.service";
+import type { ObjectQueryService } from "../object-query/object-query.service";
 
 @Injectable({ providedIn: "root" })
 export class ControllerService {
@@ -8,6 +10,19 @@ export class ControllerService {
 
   freeze(): void   { this.three.freezeController(); }
   unfreeze(): void { this.three.unfreezeController(); }
+
+  isMissingDecalMap(): boolean {
+    return this.three.isMissingDecalMap();
+  }
+
+  getDecalCanvasEntries(): DecalCanvasEntry[] {
+    return this.three.getDecalCanvasEntries();
+  }
+
+  getControllerApi(objectQuerySvc: ObjectQueryService): FpsControllerAPI {
+    return this.three.getControllerApi(objectQuerySvc);
+  }
+
 
   disableCrouchCamera(): void { this.three.disableCrouchCamera(); }
   enableCrouchCamera(): void  { this.three.enableCrouchCamera(); }

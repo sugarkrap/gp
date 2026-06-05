@@ -18,6 +18,8 @@ import type {
   AnimateOptions,
   SettingsTree,
   SettingValue,
+  FpsControllerAPI,
+  DecalCanvasEntry,
 } from "./game-api.types";
 
 /**
@@ -61,6 +63,23 @@ export class GameApiService {
 
   getFacingObject(distance = 2): SceneObject | null {
     return this.objectQuerySvc.getFacingObject(distance);
+  }
+
+  get(key: 'fps.controller'): FpsControllerAPI;
+  get(key: 'decalMap.canvas'): DecalCanvasEntry[];
+  get(key: string): unknown {
+    switch (key) {
+      case 'fps.controller':
+        return this.controllerSvc.getControllerApi(this.objectQuerySvc);
+      case 'decalMap.canvas': {
+        if (this.controllerSvc.isMissingDecalMap()) {
+          throw new Error("[game.get] Map is missing decalMap.json — re-save the map in the editor first.");
+        }
+        return this.controllerSvc.getDecalCanvasEntries();
+      }
+      default:
+        throw new Error(`[game.get] Unknown key '${key}'.`);
+    }
   }
 
   output(event: UI, payload: unknown): void {
@@ -140,6 +159,7 @@ export class GameApiService {
       getObjectByID:       (id: string) => this.getObjectByID(id),
       getObjectByName:     (name: string) => this.getObjectByName(name),
       getFacingObject:     (distance?: number) => this.getFacingObject(distance),
+      get:                 (key: string) => this.get(key),
       output:              (event: UI, payload: unknown) => this.output(event, payload),
       set:                 (
         keyOrSettings: string | SettingsTree,

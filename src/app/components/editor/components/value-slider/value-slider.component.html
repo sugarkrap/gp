@@ -1,4 +1,4 @@
-<label class="slider-row">
+<label class="slider-row" [class.disabled]="disabled()">
   @if (label()) { <span class="slider-label">{{ label() }}</span> }
   <input
     type="range"
@@ -6,6 +6,7 @@
     [max]="max()"
     [step]="step()"
     [value]="value()"
+    [disabled]="disabled()"
     (input)="onInput($event)"
     (wheel)="onWheel($event)"
   />
