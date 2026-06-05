@@ -147,7 +147,8 @@ export class TerrainDecalService {
   }
 
   paintDecalAt(clientX: number, clientY: number, texId: string): void {
-    const tex = this.registry.textures().find((t) => t.id === texId);
+    const tex = this.registry.textures().find((t) => t.id === texId)
+      ?? this.registry.decalTextures().find((t) => t.id === texId);
     if (!tex) return;
 
     this.scene.setMouseCoords(clientX, clientY);
@@ -170,7 +171,8 @@ export class TerrainDecalService {
     brushSizeSegments: number,
     brushStrength: number,
   ): void {
-    const tex = this.registry.textures().find((t) => t.id === texId);
+    const tex = this.registry.textures().find((t) => t.id === texId)
+      ?? this.registry.decalTextures().find((t) => t.id === texId);
     if (!tex) return;
 
     this.scene.setMouseCoords(clientX, clientY);
@@ -458,7 +460,8 @@ export class TerrainDecalService {
   }
 
   preloadTextureImages(texId: string): void {
-    const tex = this.registry.textures().find((t) => t.id === texId);
+    const tex = this.registry.textures().find((t) => t.id === texId)
+      ?? this.registry.decalTextures().find((t) => t.id === texId);
     if (!tex) return;
     if (tex.url) this.getOrLoadImage(tex.url);
     if (tex.normalUrl) this.getOrLoadImage(tex.normalUrl);
