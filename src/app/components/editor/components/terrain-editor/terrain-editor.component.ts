@@ -1562,13 +1562,16 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
           const isImage = !!this.gridSvc.registry.textures().find(t => t.id === texId)?.url;
           this.paintSvc.resetDecalStroke();
           if (brushType === "decal") {
-            // Stamp immediately on first click, then throttle to 10 FPS.
             this.paintSvc.paintDecal(e, texId);
-            this._lastMousePos.x = e.clientX;
-            this._lastMousePos.y = e.clientY;
-            this._decalPaintInterval = setInterval(() => {
-              this.paintSvc.paintDecalAt(this._lastMousePos.x, this._lastMousePos.y, texId);
-            }, 100);
+            const isDecalGroupTex = this.gridSvc.registry.decalTextures().some(t => t.id === texId);
+            if (!isDecalGroupTex) {
+              // Non-decal-group canvas paint: throttle to 10 FPS while dragging.
+              this._lastMousePos.x = e.clientX;
+              this._lastMousePos.y = e.clientY;
+              this._decalPaintInterval = setInterval(() => {
+                this.paintSvc.paintDecalAt(this._lastMousePos.x, this._lastMousePos.y, texId);
+              }, 100);
+            }
           } else if (isImage) {
             this.paintSvc.paintTexture(e, texId);
           } else {
@@ -1620,7 +1623,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       if (brushType === "erase") {
         this.paintSvc.eraseAt(e);
       } else if (brushType !== "decal") {
-        // Decal painting is handled by the interval; skip here.
+        // Decal stamps are applied only on click (mousedown); skip on drag.
         const texId = this.selectedTextureId();
         if (!texId) return;
         const isImage = !!this.gridSvc.registry.textures().find(t => t.id === texId)?.url;

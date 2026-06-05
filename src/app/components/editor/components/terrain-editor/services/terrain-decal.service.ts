@@ -237,20 +237,25 @@ export class TerrainDecalService {
       dabCtx.globalCompositeOperation = "source-over";
 
       if (sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0) {
-        const texWorldSize = this.grid.SIZE / 4;
-        const texPixelSize = (texWorldSize / (maxX - minX)) * W;
-        const scale = texPixelSize / sourceImg.naturalWidth;
-        let pattern = this._patternCache.get(sourceImg.src);
-        if (!pattern) {
-          pattern = dabCtx.createPattern(sourceImg, "repeat")!;
-          if (pattern) this._patternCache.set(sourceImg.src, pattern);
-        }
-        if (pattern) {
-          const ox = ((cx - r) % texPixelSize + texPixelSize) % texPixelSize;
-          const oy = ((cy - r) % texPixelSize + texPixelSize) % texPixelSize;
-          pattern.setTransform(new DOMMatrix([scale, 0, 0, scale, -ox, -oy]));
-          dabCtx.fillStyle = pattern;
-          dabCtx.fillRect(0, 0, dabSize, dabSize);
+        if (tex.isDecal) {
+          // Stamp the decal image once, scaled to fill the brush dab — no tiling.
+          dabCtx.drawImage(sourceImg, 0, 0, dabSize, dabSize);
+        } else {
+          const texWorldSize = this.grid.SIZE / 4;
+          const texPixelSize = (texWorldSize / (maxX - minX)) * W;
+          const scale = texPixelSize / sourceImg.naturalWidth;
+          let pattern = this._patternCache.get(sourceImg.src);
+          if (!pattern) {
+            pattern = dabCtx.createPattern(sourceImg, "repeat")!;
+            if (pattern) this._patternCache.set(sourceImg.src, pattern);
+          }
+          if (pattern) {
+            const ox = ((cx - r) % texPixelSize + texPixelSize) % texPixelSize;
+            const oy = ((cy - r) % texPixelSize + texPixelSize) % texPixelSize;
+            pattern.setTransform(new DOMMatrix([scale, 0, 0, scale, -ox, -oy]));
+            dabCtx.fillStyle = pattern;
+            dabCtx.fillRect(0, 0, dabSize, dabSize);
+          }
         }
       } else if (flatColor) {
         dabCtx.fillStyle = flatColor;
