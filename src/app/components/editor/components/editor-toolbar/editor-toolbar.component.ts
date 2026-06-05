@@ -18,7 +18,7 @@ import { PropAnimationService } from "../terrain-editor/services/prop-animation.
 import { BoundsService } from "../terrain-editor/services/bounds.service";
 import { PropCamerasService } from "../terrain-editor/services/prop-cameras.service";
 import { EditorTool } from "../../editor.types";
-import { BrushMode, BrushShape } from "../terrain-editor/terrain.types";
+import { BrushMode, BrushShape, PaintBrushType } from "../terrain-editor/terrain.types";
 import {
   GameObject,
   GameObjectCategory,
@@ -66,7 +66,7 @@ export class EditorToolbarComponent {
   brushSize = input<number>(4);
   brushStrength = input<number>(0.5);
   brushShape = input<BrushShape>("round");
-  decalMode = input<boolean>(false);
+  paintBrushType = input<PaintBrushType>("paint");
   canUndo = input<boolean>(false);
   canRedo = input<boolean>(false);
   roadActivePieceId = input<string>("straight");
@@ -78,11 +78,12 @@ export class EditorToolbarComponent {
   textureSelect = output<string>();
   objectSelect = output<string>();
   segmentsChange = output<number>();
+  addDecalLayerClick = output<void>();
   brushModeChange = output<BrushMode>();
   brushSizeChange = output<number>();
   brushStrengthChange = output<number>();
   brushShapeChange = output<BrushShape>();
-  decalModeChange = output<boolean>();
+  paintBrushTypeChange = output<PaintBrushType>();
   undoClick = output<void>();
   redoClick = output<void>();
   fillAll = output<void>();

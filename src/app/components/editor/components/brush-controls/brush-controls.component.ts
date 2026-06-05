@@ -1,5 +1,5 @@
 import { Component, input, output } from "@angular/core";
-import { BrushMode, BrushShape } from "../terrain-editor/terrain.types";
+import { BrushMode, BrushShape, PaintBrushType } from "../terrain-editor/terrain.types";
 import { ValueSliderComponent } from "../value-slider/value-slider.component";
 
 /**
@@ -22,6 +22,8 @@ export class BrushControlsComponent {
   brushShape = input<BrushShape>("round");
   canUndo = input<boolean>(false);
   canRedo = input<boolean>(false);
+  /** When set to "decal", shows the Add Layer button. */
+  paintBrushType = input<PaintBrushType | null>(null);
 
   brushModeChange = output<BrushMode>();
   brushSizeChange = output<number>();
@@ -29,6 +31,7 @@ export class BrushControlsComponent {
   brushShapeChange = output<BrushShape>();
   undo = output<void>();
   redo = output<void>();
+  addDecalLayer = output<void>();
 
   readonly brushModes: { id: BrushMode; label: string }[] = [
     { id: "raise",   label: "▲ Raise" },

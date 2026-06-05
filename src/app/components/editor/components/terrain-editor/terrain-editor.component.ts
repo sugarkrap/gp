@@ -18,7 +18,7 @@ import { PreviewDialogComponent } from "../preview-dialog/preview-dialog.compone
 import { ContextMenuComponent } from "../../../shared/context-menu/context-menu.component";
 import type { ContextMenuItem } from "../../../shared/context-menu/context-menu.component";
 import { EditorTool } from "../../editor.types";
-import type { BrushMode, BrushShape, GizmoMode } from "./terrain.types";
+import type { BrushMode, BrushShape, GizmoMode, PaintBrushType } from "./terrain.types";
 import type { GameObject } from "../../../../common/models/game-object.model";
 import { TerrainSceneService } from "./services/terrain-scene.service";
 import { TerrainGridService } from "./services/terrain-grid.service";
@@ -106,7 +106,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   // inputs from parent
   activeTool = input<EditorTool>("sculpt");
   selectedTextureId = input<string | null>(null);
-  decalMode = input<boolean>(false);
+  paintBrushType = input<PaintBrushType>("paint");
   selectedObjectId = input<string | null>(null);
   currentMapName = input<string | null>(null);
   propActiveTool = input<string | null>(null);
@@ -983,8 +983,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.sculpt.brushShape.set(shape);
   }
 
-  setDecalMode(mode: boolean): void {
-    this.paintSvc.decalMode.set(mode);
+  setPaintBrushType(type: PaintBrushType): void {
+    this.paintSvc.paintBrushType.set(type);
   }
 
   clearTerrain(): void {
@@ -1306,6 +1306,24 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.historySvc.pushSnapshot();
   }
 
+  // ─── Decal layers ────────────────────────────────────────────────────────────
+
+  addDecalLayer(): void {
+    this.decalSvc.addDecalLayer();
+  }
+
+  selectDecalLayer(id: string): void {
+    this.decalSvc.activeLayerId.set(id);
+  }
+
+  setDecalLayerIndex(change: { id: string; index: number }): void {
+    this.decalSvc.setDecalLayerIndex(change.id, change.index);
+  }
+
+  deleteDecalLayer(id: string): void {
+    this.decalSvc.deleteDecalLayerById(id);
+  }
+
   // ─── Spawners ────────────────────────────────────────────────────────────────
 
   selectSpawner(id: string | null): void {
@@ -1526,22 +1544,27 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.isPainting = true;
       if (tool === "sculpt") this.sculpt.sculpt(e);
       else if (tool === "paint") {
-        const texId = this.selectedTextureId();
-        if (!texId) return;
-        const isImage = !!this.gridSvc.registry.textures().find(t => t.id === texId)?.url;
-        this.paintSvc.resetDecalStroke();
-        if (this.paintSvc.decalMode()) {
-          // Stamp immediately on first click, then throttle to 10 FPS.
-          this.paintSvc.paintDecal(e, texId);
-          this._lastMousePos.x = e.clientX;
-          this._lastMousePos.y = e.clientY;
-          this._decalPaintInterval = setInterval(() => {
-            this.paintSvc.paintDecalAt(this._lastMousePos.x, this._lastMousePos.y, texId);
-          }, 100);
-        } else if (isImage) {
-          this.paintSvc.paintTexture(e, texId);
+        const brushType = this.paintSvc.paintBrushType();
+        if (brushType === "erase") {
+          this.paintSvc.eraseAt(e);
         } else {
-          this.paintSvc.paintColors(e, texId);
+          const texId = this.selectedTextureId();
+          if (!texId) return;
+          const isImage = !!this.gridSvc.registry.textures().find(t => t.id === texId)?.url;
+          this.paintSvc.resetDecalStroke();
+          if (brushType === "decal") {
+            // Stamp immediately on first click, then throttle to 10 FPS.
+            this.paintSvc.paintDecal(e, texId);
+            this._lastMousePos.x = e.clientX;
+            this._lastMousePos.y = e.clientY;
+            this._decalPaintInterval = setInterval(() => {
+              this.paintSvc.paintDecalAt(this._lastMousePos.x, this._lastMousePos.y, texId);
+            }, 100);
+          } else if (isImage) {
+            this.paintSvc.paintTexture(e, texId);
+          } else {
+            this.paintSvc.paintColors(e, texId);
+          }
         }
       }
     }
@@ -1584,11 +1607,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     const tool = this.activeTool();
     if (tool === "sculpt") this.sculpt.sculpt(e);
     else if (tool === "paint") {
-      const texId = this.selectedTextureId();
-      if (!texId) return;
-      const isImage = !!this.gridSvc.registry.textures().find(t => t.id === texId)?.url;
-      // Decal painting is handled by the interval; skip here.
-      if (!this.paintSvc.decalMode()) {
+      const brushType = this.paintSvc.paintBrushType();
+      if (brushType === "erase") {
+        this.paintSvc.eraseAt(e);
+      } else if (brushType !== "decal") {
+        // Decal painting is handled by the interval; skip here.
+        const texId = this.selectedTextureId();
+        if (!texId) return;
+        const isImage = !!this.gridSvc.registry.textures().find(t => t.id === texId)?.url;
         if (isImage) this.paintSvc.paintTexture(e, texId);
         else this.paintSvc.paintColors(e, texId);
       }
@@ -1834,6 +1860,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         this.deleteSelected();
       } else if (this.spawnersSvc.selectedSpawnerId()) {
         this.deleteSelectedSpawner();
+      } else if (this.decalSvc.activeLayerId() && this.paintSvc.paintBrushType() === 'decal') {
+        const layerId = this.decalSvc.activeLayerId();
+        if (layerId) this.decalSvc.deleteDecalLayerById(layerId);
       }
     }
     this.keys.add(e.code);

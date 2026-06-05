@@ -90,6 +90,12 @@
   cursor: default;
 }
 
+.add-layer-btn {
+  background: #d4d0c8;
+  color: #003366;
+  font-weight: bold;
+}
+
 app-value-slider {
   display: block;
   padding: 2px 5px;

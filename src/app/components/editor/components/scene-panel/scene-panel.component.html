@@ -58,11 +58,38 @@
       }
     </div>
 
+    <!-- Decals -->
+    <div class="tree-section">
+      <button class="tree-header" (click)="decalsOpen.set(!decalsOpen())">
+        <span class="chevron" [class.open]="decalsOpen()">▶</span>
+        <span class="section-title">Decals</span>
+        <span class="count">{{ decalLayers().length }}</span>
+      </button>
+      @if (decalsOpen()) {
+        <div class="tree-items">
+          @if (decalLayers().length === 0) {
+            <span class="tree-empty">No decal layers</span>
+          }
+          @for (layer of sortedDecalLayers(); track layer.id) {
+            <button
+              class="tree-item"
+              [class.selected]="selectedDecalLayerId() === layer.id"
+              (click)="selectDecalLayerId.emit(layer.id)"
+            >
+              <span class="item-name">Layer {{ layer.layerIndex }}</span>
+              <span class="item-tag">y+{{ layer.layerIndex + 1 }}</span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+
   </div>
 
   <!-- Properties -->
   @let obj = selectedObject();
   @let spw = selectedSpawner();
+  @let decalLayer = selectedDecalLayer();
   @let count = selectedCount();
   @if (count > 1) {
     <div class="props-divider"></div>
@@ -70,6 +97,17 @@
       <p class="props-title">{{ count }} objects selected</p>
       <p class="props-subtitle">Ctrl+Click to add/remove</p>
       <button class="del-btn" (click)="deleteObject.emit()">🗑 Delete All</button>
+    </div>
+  } @else if (decalLayer && !obj && !spw) {
+    <div class="props-divider"></div>
+    <div class="props">
+      <p class="props-title">Layer {{ decalLayer.layerIndex }}</p>
+      <p class="props-subtitle">Decal layer · y+{{ decalLayer.layerIndex + 1 }}</p>
+      <div class="row">
+        <span class="row-label">Layer #</span>
+        <input type="number" min="0" step="1" [value]="decalLayer.layerIndex" (change)="onDecalLayerIndex($event, decalLayer.id)">
+      </div>
+      <button class="del-btn" (click)="deleteDecalLayer.emit(decalLayer.id)">🗑 Delete</button>
     </div>
   } @else if (obj || spw) {
     <div class="props-divider"></div>
