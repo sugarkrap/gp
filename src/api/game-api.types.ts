@@ -504,7 +504,7 @@ export interface DecalMapAPI {
       position: { x: number; y: number; z: number };
       quaternion: { x: number; y: number; z: number; w: number };
     },
-    options?: { strength?: number; size?: number },
+    options?: { strength?: number; size?: number; distanceLimit?: number },
   ): CanvasRenderingContext2D[];
 }
 

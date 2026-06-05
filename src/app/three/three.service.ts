@@ -319,12 +319,13 @@ export class ThreeService {
         get: (layerName) =>
           three.worldSvc.getDecalCanvasEntries().filter(e => e.layer === layerName),
         apply: (layerName, brush, options = {}) => {
-          const { strength = 1, size = 1 } = options;
+          const { strength = 1, size = 1, distanceLimit } = options;
           const q = new THREE.Quaternion(brush.quaternion.x, brush.quaternion.y, brush.quaternion.z, brush.quaternion.w);
           const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
           const origin = new THREE.Vector3(brush.position.x, brush.position.y, brush.position.z);
           const worldPt = three.worldSvc.raycastTerrain(origin, dir);
           if (!worldPt) return [];
+          if (distanceLimit !== undefined && origin.distanceTo(worldPt) > distanceLimit) return [];
           return three.worldSvc.eraseDecalLayer(layerName, worldPt.x, worldPt.z, size, strength);
         },
       };
