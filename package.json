@@ -17,6 +17,7 @@
     "build:server": "node tools/build-server.mjs",
     "build:game": "vite build --config vite.game.config.js",
     "build:server-game": "node tools/build-server-game.mjs",
+    "server-game:dev": "tsx watch server/server-game.ts",
     "build:desktop": "pnpm build && pnpm build:server",
     "dist:desktop": "pnpm build:desktop && electron-builder",
     "dedup-objects": "node tools/dedup-objects.js",
@@ -47,6 +48,8 @@
     "multer": "^2.1.1",
     "rxjs": "^7.8.2",
     "three": "^0.184.0",
+    "werift": "^0.23.0",
+    "ws": "^8.21.0",
     "zone.js": "^0.16.2"
   },
   "devDependencies": {
@@ -58,6 +61,7 @@
     "@types/express": "^5.0.6",
     "@types/jszip": "^3.4.1",
     "@types/multer": "^2.1.0",
+    "@types/ws": "^8.18.1",
     "electron": "^42.3.0",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.27.3",

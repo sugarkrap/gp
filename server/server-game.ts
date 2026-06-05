@@ -1,4 +1,5 @@
-import express from "express";
+import { WebSocketServer, type WebSocket } from "ws";
+import { RTCPeerConnection } from "werift";
 import type { ServerScript, ServerAPI, ServerConfig } from "../src/server-api/server-api.types.js";
 import { serverScripts } from "../src/serverscripts/index.js";
 
@@ -14,73 +15,150 @@ const config: ServerConfig = scripts.reduce<ServerConfig>((acc, s) => {
 const PORT = config.port ?? 3002;
 const TITLE = config.title ?? "Game Server";
 
-// Simple in-memory player registry.
-const players = new Map<string, { id: string; name?: string }>();
+// ── Player registry ───────────────────────────────────────────────────────────
 
-// Stub WebSocket-based send (replace with real WS library as needed).
-const send = (_playerId: string, _event: string, _data: unknown): void => {
-  // TODO: wire up real transport (WebSocket, Socket.IO, etc.)
-};
+interface PlayerConn {
+  id: string;
+  name?: string;
+  pc: RTCPeerConnection;
+  /** Reliable, ordered — game events (spawn, chat, pickups, etc.). */
+  eventsChannel:   import("werift").RTCDataChannel | null;
+  /** Unreliable, unordered — high-frequency position updates. */
+  positionChannel: import("werift").RTCDataChannel | null;
+}
+
+const players = new Map<string, PlayerConn>();
+
+function sendOnChannel(
+  channel: import("werift").RTCDataChannel | null,
+  event: string,
+  data: unknown,
+): void {
+  if (channel?.readyState === "open") {
+    channel.send(JSON.stringify({ type: event, data }));
+  }
+}
 
 const serverApi: ServerAPI = {
-  get port() { return PORT; },
+  get port()  { return PORT; },
   get title() { return TITLE; },
   broadcast(event, data) {
-    for (const id of players.keys()) send(id, event, data);
+    for (const conn of players.values()) sendOnChannel(conn.eventsChannel, event, data);
   },
   sendTo(playerId, event, data) {
-    send(playerId, event, data);
+    const conn = players.get(playerId);
+    if (conn) sendOnChannel(conn.eventsChannel, event, data);
   },
   kick(playerId, reason) {
-    console.log(`[server-game] Kick player ${playerId}${reason ? `: ${reason}` : ""}`);
+    const conn = players.get(playerId);
+    if (!conn) return;
+    console.log(`[server-game] Kick ${playerId}${reason ? `: ${reason}` : ""}`);
+    conn.pc.close();
     players.delete(playerId);
   },
 };
 
-const app = express();
-app.use(express.json());
+// ── Signaling (WebSocket) ─────────────────────────────────────────────────────
 
-// ── Player connect / disconnect hooks ─────────────────────────────────────────
+const wss = new WebSocketServer({ port: PORT });
 
-app.post("/player/connect", async (req, res) => {
-  const { id, name } = req.body as { id: string; name?: string };
-  players.set(id, { id, name });
-  for (const s of scripts) await s.onPlayerConnect?.({ id, name }, serverApi);
-  res.json({ ok: true });
-});
+wss.on("connection", (ws: WebSocket) => {
+  let conn: PlayerConn | null = null;
 
-app.post("/player/disconnect", async (req, res) => {
-  const { id } = req.body as { id: string };
-  const player = players.get(id) ?? { id };
-  players.delete(id);
-  for (const s of scripts) await s.onPlayerDisconnect?.(player, serverApi);
-  res.json({ ok: true });
-});
+  ws.on("message", async (raw) => {
+    let msg: Record<string, unknown>;
+    try { msg = JSON.parse(raw.toString()); }
+    catch { return; }
 
-app.post("/player/spawn", async (req, res) => {
-  const { id } = req.body as { id: string };
-  const player = players.get(id) ?? { id };
-  for (const s of scripts) await s.onPlayerSpawn?.(player, serverApi);
-  res.json({ ok: true });
-});
+    // ── Offer: client initiates a new WebRTC connection ───────────────────────
+    if (msg["type"] === "offer") {
+      const id   = typeof msg["id"]   === "string" ? msg["id"]   : crypto.randomUUID();
+      const name = typeof msg["name"] === "string" ? msg["name"] : undefined;
+      const sdp  = msg["sdp"] as { type: string; sdp: string };
 
-app.post("/player/move", async (req, res) => {
-  const { id, position } = req.body as {
-    id: string;
-    position: { x: number; y: number; z: number };
-  };
-  const player = players.get(id) ?? { id };
-  for (const s of scripts) await s.onPlayerMove?.(player, position, serverApi);
-  res.json({ ok: true });
+      const pc = new RTCPeerConnection({
+        iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+      });
+
+      conn = { id, name, pc, eventsChannel: null, positionChannel: null };
+      players.set(id, conn);
+
+      // Forward ICE candidates to the client over the signaling socket.
+      pc.onicecandidate = ({ candidate }) => {
+        if (candidate) ws.send(JSON.stringify({ type: "ice", candidate }));
+      };
+
+      // Connection lifecycle.
+      pc.onconnectionstatechange = async () => {
+        const state = pc.connectionState;
+        if (state === "disconnected" || state === "failed" || state === "closed") {
+          if (conn && players.has(conn.id)) {
+            players.delete(conn.id);
+            const player = { id: conn.id, name: conn.name };
+            for (const s of scripts) await s.onPlayerDisconnect?.(player, serverApi);
+          }
+        }
+      };
+
+      // Data channels opened by the client.
+      pc.ondatachannel = ({ channel }) => {
+        if (!conn) return;
+        const readyConns = conn;
+
+        if (channel.label === "position") {
+          readyConns.positionChannel = channel;
+          channel.onmessage = async ({ data: raw }) => {
+            try {
+              const pos = JSON.parse(raw as string) as {
+                x: number; y: number; z: number;
+              };
+              const player = { id: readyConns.id, name: readyConns.name };
+              for (const s of scripts) await s.onPlayerMove?.(player, pos, serverApi);
+            } catch {}
+          };
+
+        } else if (channel.label === "events") {
+          readyConns.eventsChannel = channel;
+
+          channel.onopen = async () => {
+            // Fire onPlayerConnect once the reliable channel is open.
+            const player = { id: readyConns.id, name: readyConns.name };
+            for (const s of scripts) await s.onPlayerConnect?.(player, serverApi);
+          };
+
+          channel.onmessage = async ({ data: raw }) => {
+            try {
+              const msg = JSON.parse(raw as string) as { type: string; data?: unknown };
+              const player = { id: readyConns.id, name: readyConns.name };
+              if (msg.type === "spawn") {
+                for (const s of scripts) await s.onPlayerSpawn?.(player, serverApi);
+              }
+            } catch {}
+          };
+        }
+      };
+
+      await pc.setRemoteDescription({ type: sdp.type as RTCSdpType, sdp: sdp.sdp });
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      ws.send(JSON.stringify({ type: "answer", id, sdp: answer }));
+
+    // ── ICE: trickle candidate from client ────────────────────────────────────
+    } else if (msg["type"] === "ice" && conn) {
+      await conn.pc.addIceCandidate(msg["candidate"] as RTCIceCandidateInit);
+    }
+  });
+
+  ws.on("close", () => {
+    if (conn) conn.pc.close();
+  });
 });
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 
 async function start() {
   for (const s of scripts) await s.init?.(serverApi);
-  app.listen(PORT, () => {
-    console.log(`[server-game] "${TITLE}" listening on port ${PORT}`);
-  });
+  console.log(`[server-game] "${TITLE}" signaling on ws://localhost:${PORT}`);
 }
 
 start().catch(console.error);
