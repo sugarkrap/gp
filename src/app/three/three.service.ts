@@ -287,7 +287,8 @@ export class ThreeService {
           objectQuerySvc.getFacingObject(minDistOrMax, maxDist),
         getFacingDecalContext: (minDistOrMax = 2, maxDist?: number) => {
           if (three._missingDecalMap) {
-            throw new Error("[game.get] Map is missing decalMap.json — re-save the map in the editor first.");
+            console.warn("[game.get] getFacingDecalContext: map is missing decalMap.json — re-save the map in the editor first.");
+            return null;
           }
           const far = maxDist !== undefined ? maxDist : minDistOrMax;
           const camera = three.sceneSvc.camera;

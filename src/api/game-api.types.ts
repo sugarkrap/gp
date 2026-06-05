@@ -441,6 +441,8 @@ export interface DecalCanvasEntry {
   position: { x: number; y: number; z: number };
   context: CanvasRenderingContext2D;
   layer: string;
+  /** Call after drawing on `context` to push the changes to the GPU texture. */
+  markDirty(): void;
 }
 
 /**

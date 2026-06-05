@@ -8,6 +8,8 @@ export interface DecalCanvasEntry {
   canvas: HTMLCanvasElement;
   texture: import("three").CanvasTexture;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** Call after drawing on `context` to push the changes to the GPU texture. */
+  markDirty(): void;
 }
 
 import * as THREE from "three";
@@ -350,6 +352,7 @@ export class GameWorldService {
         canvas,
         texture: tex,
         bounds: { minX: dl.minX, maxX: dl.maxX, minZ: dl.minZ, maxZ: dl.maxZ },
+        markDirty(): void { tex.needsUpdate = true; },
       });
     }
   }
