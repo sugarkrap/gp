@@ -560,6 +560,7 @@ export class ThreeService {
           easing?: string;
           blend?: boolean;
           immediate?: boolean;
+          exclude?: string[];
         },
   ): void {
     this.entitiesSvc.playAnimation(modelName, clipName, options as never);
