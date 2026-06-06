@@ -16,6 +16,7 @@ import type {
   CameraTweenOptions,
   LoadModelOptions,
   SpawnPropOptions,
+  SpawnedProp,
   TweenOptions,
   AnimateOptions,
   SettingsTree,
@@ -114,7 +115,7 @@ export class GameApiService {
     return this.animationSvc.loadModel(name, options);
   }
 
-  async spawnProp(name: string, options?: SpawnPropOptions): Promise<string> {
+  async spawnProp(name: string, options?: SpawnPropOptions): Promise<SpawnedProp> {
     return this.threeSvc.spawnProp(name, options);
   }
 

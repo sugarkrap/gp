@@ -245,6 +245,24 @@ export type SpawnPropOptions = {
     | undefined;
 };
 
+/**
+ * A spawned prop instance returned by `game.spawnProp()`.
+ * Provides live read/write access to its transform and keeps
+ * collision bounds in sync with the scene.
+ */
+export interface SpawnedProp {
+  /** Unique instance ID. */
+  readonly id: string;
+  /** Current world position. */
+  readonly position: { x: number; y: number; z: number };
+  /** Current Euler rotation in radians. */
+  readonly rotation: { x: number; y: number; z: number };
+  /** Update a transform property and rebuild collision bounds. */
+  set(key: "position", value: { x: number; y: number; z: number }): void;
+  set(key: "rotation", value: { x: number; y: number; z: number }): void;
+  set(key: "scale", value: [number, number, number]): void;
+}
+
 /** Resolved value of `game.connectTo()`. */
 export interface ConnectResult {
   /** The player ID assigned to this client by the server. */
@@ -420,8 +438,8 @@ export interface GameScriptAPI {
   ): Promise<void>;
   /**
    * Spawn a new independent instance of a model. Unlike `loadModel`, each call
-   * creates a separate object. Returns a unique ID that can be used to animate,
-   * move, or remove the spawned prop.
+   * creates a separate object. Returns a `SpawnedProp` with live transform
+   * getters and setters; collision bounds are automatically kept in sync.
    *
    * Extra keys beyond `scale`, `position`, and `rotation` are treated as
    * node/bone paths relative to the model root with per-node overrides.
@@ -435,17 +453,13 @@ export interface GameScriptAPI {
   spawnProp(
     name: _ModelName,
     options?: SpawnPropOptions,
-  ): Promise<string>;
-  /**
-   * Play a named animation clip on a spawned model.
-   * Stops any currently playing animation on that model first.
-   *
-   * @example
-   * game.animate('Rose FBX', 'Rose Idle');
-   */
+  ): Promise<SpawnedProp>;
   /**
    * Play a named animation clip on a spawned model, optionally blending from
    * the current animation.
+   *
+   * `target` can be a model display name or a prop instance ID returned by
+   * `game.spawnProp()`.
    *
    * - `options` omitted or `false` → hard cut (stops current immediately)
    * - `options: true` → cross-fade with a 300 ms linear transition
@@ -458,10 +472,18 @@ export interface GameScriptAPI {
    * game.animate('Rose FBX', 'Rose Run', { duration: 400, easing: 'bezier' });
    * game.animate('Rose FBX', 'Wave Arm', { blend: true });              // layer on top
    * game.animate('Rose FBX', 'T-Pose', { immediate: true });           // snap, no tween
+   * // animate a specific prop instance
+   * const prop = await game.spawnProp('Rose FBX');
+   * game.animate(prop.id, 'Rose Idle');
    */
   animate<M extends _ModelName>(
     modelName: M,
     clipName: _AnimationClipsFor<M>,
+    options?: boolean | AnimateOptions,
+  ): void;
+  animate(
+    propId: string,
+    clipName: string,
     options?: boolean | AnimateOptions,
   ): void;
   /**
@@ -593,6 +615,12 @@ export interface DecalCanvasEntry {
 export interface FpsControllerAPI {
   /** Read a live property from the FPS camera. */
   get(key: "position"): { x: number; y: number; z: number };
+  /** Ground-level model position (eye position minus eye height). */
+  get(key: "model.position"): { x: number; y: number; z: number };
+  /** Alias for `model.position` — the ground-level body position. */
+  get(key: "body.position"): { x: number; y: number; z: number };
+  /** Body Euler rotation in radians (`{x, y, z}`). Only the Y axis changes. */
+  get(key: "body.rotation"): { x: number; y: number; z: number };
   get(key: "quaternion"): { x: number; y: number; z: number; w: number };
   get(key: string): unknown;
   /** Raycast forward from the camera; return first object within `maxDist` metres. */

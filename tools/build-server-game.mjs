@@ -22,14 +22,14 @@ const tsSpecifierResolver = {
 
 await build({
   entryPoints: [path.join(ROOT, "server", "server-game.ts")],
-  outfile: path.join(ROOT, "build", "server-game.cjs"),
+  outfile: path.join(ROOT, "build", "server-game.mjs"),
   bundle: true,
   platform: "node",
-  format: "cjs",
+  format: "esm",
   target: "node20",
   packages: "external",
   plugins: [tsSpecifierResolver],
   logLevel: "info",
 });
 
-console.log("[build-server-game] wrote build/server-game.cjs");
+console.log("[build-server-game] wrote build/server-game.mjs");

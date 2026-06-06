@@ -67,6 +67,13 @@ export class GameNetworkService {
       eventsChannel.onopen = () => { eventsReady = true; checkReady(); };
       positionChannel.onopen = () => { positionReady = true; checkReady(); };
 
+      positionChannel.onmessage = ({ data: raw }) => {
+        try {
+          const msg = JSON.parse(raw as string) as { type: string; data: unknown };
+          this.onServerMessage?.(msg.type, msg.data);
+        } catch {}
+      };
+
       eventsChannel.onmessage = ({ data: raw }) => {
         try {
           const msg = JSON.parse(raw as string) as { type: string; data: unknown };

@@ -12,6 +12,7 @@ tools/import/mat
 uploads
 
 dist/
+dist-game/
 
 # Electron desktop build artifacts
 build/

@@ -15,6 +15,9 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist-game',
+    rollupOptions: {
+      input: resolve(__dirname, 'index.game.html'),
+    },
   },
   publicDir: 'assets',
 });

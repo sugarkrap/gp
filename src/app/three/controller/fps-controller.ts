@@ -249,6 +249,14 @@ export class FpsController {
     return this._mount ? this._mount.modelRoot.position : this.position;
   }
 
+  /**
+   * The body's Y rotation in radians: model root rotation when mounted,
+   * camera yaw (heading) when free-roaming.
+   */
+  get bodyRotation(): number {
+    return this._mount ? this._mount.modelRoot.rotation.y : this.yaw;
+  }
+
   freeze(): void {
     this.frozen = true;
     if (document.pointerLockElement === this.domElement)

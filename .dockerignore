@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-game
+build
+release
+.turbo
+.vscode
+.claude
+uploads
+.git
+*.md
+!README.md

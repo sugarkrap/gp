@@ -11,7 +11,7 @@ import type {
   FpsControllerAPI,
   DecalMapAPI,
 } from "../../api/game-api.types";
-import { UI, type SpawnPropOptions } from "../../api/game-api.types";
+import { UI, type SpawnPropOptions, type SpawnedProp } from "../../api/game-api.types";
 import { FpsController } from "./controller/fps-controller";
 import type { MountConfig } from "./controller/fps-controller";
 import { GameBridgeService } from "../../api/game-bridge.service";
@@ -262,8 +262,14 @@ export class ThreeService {
         get: (key: string) => {
           const camera = three.sceneSvc.camera;
           if (key === 'position') return camera.position.clone();
+          if (key === 'model.position') return three.fpsController?.bodyPosition.clone() ?? camera.position.clone();
+          if (key === 'body.position') return three.fpsController?.bodyPosition.clone() ?? camera.position.clone();
+          if (key === 'body.rotation') {
+            const y = three.fpsController?.bodyRotation ?? 0;
+            return { x: 0, y, z: 0 };
+          }
           if (key === 'quaternion') return camera.quaternion.clone();
-          throw new Error(`[fps.controller.get] Unknown key '${key}'. Known: 'position', 'quaternion'.`);
+          throw new Error(`[fps.controller.get] Unknown key '${key}'. Known: 'position', 'model.position', 'body.position', 'body.rotation', 'quaternion'.`);
         },
         getFacingObject: (minDistOrMax = 2, maxDist?: number) =>
           objectQuerySvc.getFacingObject(minDistOrMax, maxDist),
@@ -556,13 +562,14 @@ export class ThreeService {
     return promise;
   }
 
-  /** Spawn an independent named instance; returns a unique ID for later reference. */
-  async spawnProp(name: string, options?: SpawnPropOptions): Promise<string> {
+  /** Spawn an independent named instance; returns a rich prop object. */
+  async spawnProp(name: string, options?: SpawnPropOptions): Promise<SpawnedProp> {
     const propId = crypto.randomUUID();
     await this.entitiesSvc.spawnByName(
       name,
       { position: options?.position, rotation: options?.rotation },
       propId,
+      true,
     );
     if (options?.scale !== undefined) {
       const [x, y, z] = options.scale;
@@ -581,12 +588,54 @@ export class ThreeService {
         );
       }
     }
-    return propId;
+    return this._makeSpawnedProp(propId);
   }
 
-  /** Play a named animation clip on a spawned model. */
+  private _makeSpawnedProp(spawnId: string): SpawnedProp {
+    const three = this;
+    return {
+      get id() {
+        return spawnId;
+      },
+      get position() {
+        const g = three.entitiesSvc.spawnEntries.find((e) => e.id === spawnId)?.group;
+        if (!g) return { x: 0, y: 0, z: 0 };
+        return { x: g.position.x, y: g.position.y, z: g.position.z };
+      },
+      get rotation() {
+        const g = three.entitiesSvc.spawnEntries.find((e) => e.id === spawnId)?.group;
+        if (!g) return { x: 0, y: 0, z: 0 };
+        return { x: g.rotation.x, y: g.rotation.y, z: g.rotation.z };
+      },
+      set(key: 'position' | 'rotation' | 'scale', value: unknown): void {
+        const entry = three.entitiesSvc.spawnEntries.find((e) => e.id === spawnId);
+        const g = entry?.group;
+        if (!g) {
+          console.warn(`[SpawnedProp] Cannot set '${key}' — prop '${spawnId}' not found.`);
+          return;
+        }
+        if (key === 'position') {
+          const v = value as { x: number; y: number; z: number };
+          g.position.set(v.x, v.y, v.z);
+        } else if (key === 'rotation') {
+          const v = value as { x: number; y: number; z: number };
+          g.rotation.set(v.x, v.y, v.z);
+        } else if (key === 'scale') {
+          const v = value as [number, number, number];
+          g.scale.set(v[0], v[1], v[2]);
+        }
+        g.updateWorldMatrix(true, false);
+        three.entitiesSvc.updateStaticBounds(spawnId);
+      },
+    };
+  }
+
+  /**
+   * Play a named animation clip on a spawned model.
+   * `target` can be a model display name or a prop instance ID.
+   */
   playAnimation(
-    modelName: string,
+    target: string,
     clipName: string,
     options?:
       | boolean
@@ -598,7 +647,7 @@ export class ThreeService {
           exclude?: string[];
         },
   ): void {
-    this.entitiesSvc.playAnimation(modelName, clipName, options as never);
+    this.entitiesSvc.playAnimation(target, clipName, options as never);
   }
 
   /** Dismount the player camera and return to free-roaming FPS. */

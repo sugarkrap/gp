@@ -185,6 +185,22 @@ wss.on("connection", (ws: WebSocket) => {
               updateDeadReckon(readyConns.id, transform.position, transform.rotation, ts);
               const player = { id: readyConns.id, name: readyConns.name };
               for (const s of scripts) await s.onPlayerMove?.(player, { ...transform, timestamp: ts }, serverApi);
+
+              // Broadcast predicted position to all other clients over the UDP channel.
+              const predicted = serverApi.predictPosition(readyConns.id, Date.now());
+              if (predicted) {
+                const state = deadReckon.get(readyConns.id);
+                const payload = {
+                  playerId: readyConns.id,
+                  position: predicted,
+                  rotation: state?.rotation ?? transform.rotation,
+                };
+                for (const conn of players.values()) {
+                  if (conn.id !== readyConns.id) {
+                    sendOnChannel(conn.positionChannel, "server:onPlayerMove", payload);
+                  }
+                }
+              }
             } catch {}
           };
 

@@ -41,6 +41,8 @@ interface StaticBoundEntry {
   modelName: string;
   /** Collision shape name (from `BoundingShape.name`), or empty for auto-AABB fallback. */
   shapeName: string;
+  /** Spawn ID for props whose bounds are updated at runtime. */
+  spawnId?: string;
 }
 
 /**
@@ -92,6 +94,8 @@ export interface SpawnEntry {
   _invMatrixWorld?: THREE.Matrix4;
   /** Cheap fingerprint to detect matrix changes for cache invalidation. */
   _matrixHash?: number;
+  /** Raw collision data so bounds can be rebaked when the prop moves. */
+  collisionData?: CollisionFile;
 }
 
 /** Metadata + Three.js group for a spawner entity. */
@@ -339,17 +343,20 @@ export class GameEntitiesService {
                     // in getFacingObject when the stored AABB was much larger than
                     // the visible mesh.
                     const entry = this._spawnEntries.find((e) => e.id === obj.id);
-                    if (entry && data?.boxes?.length) {
-                      const shapeBbox = this._bboxFromShapes(data.boxes);
-                      if (shapeBbox && !shapeBbox.isEmpty()) {
-                        entry.localBbox = shapeBbox;
-                        this._cacheInvMatrix(entry);
+                    if (entry) {
+                      entry.collisionData = data ?? undefined;
+                      if (data?.boxes?.length) {
+                        const shapeBbox = this._bboxFromShapes(data.boxes);
+                        if (shapeBbox && !shapeBbox.isEmpty()) {
+                          entry.localBbox = shapeBbox;
+                          this._cacheInvMatrix(entry);
+                        }
                       }
                     }
                     // Only add static collision bounds for map objects, not
                     // script-spawned character models that follow the player.
                     if (!this._scriptSpawnIds.has(obj.id)) {
-                      this._pushStaticBounds(data, root.matrixWorld, obj.name);
+                      this._pushStaticBounds(data, root.matrixWorld, obj.name, obj.id);
                     }
                     // Always register camera mounts (needed for game.set('camera', ...)).
                     if (data?.cameras?.length) {
@@ -647,6 +654,11 @@ export class GameEntitiesService {
     return this._spawnEntries.find((e) => e.name === name)?.group ?? null;
   }
 
+  /** Find a spawned group by its unique instance ID (prop ID). */
+  findGroupById(id: string): THREE.Group | null {
+    return this._spawnEntries.find((e) => e.id === id)?.group ?? null;
+  }
+
   /** Find a named bone (or any Object3D) within a spawned model's hierarchy. */
   findBone(modelName: string, boneName: string): THREE.Object3D | null {
     const group = this.findGroupByName(modelName);
@@ -655,29 +667,39 @@ export class GameEntitiesService {
 
   /**
    * Play a named animation clip on a spawned model.
+   * `target` can be a model display name or a prop instance ID.
    * Stops all currently playing actions on that model first.
    * Throws if the model or clip is not found.
    */
   playAnimation(
-    modelName: string,
+    target: string,
     clipName: string,
     options?:
       | boolean
       | { duration?: number; easing?: EasingType; blend?: boolean; immediate?: boolean; exclude?: string[] },
   ): void {
-    const group = this.findGroupByName(modelName);
+    let group = this.findGroupById(target);
+    let resolvedName = target;
     if (!group) {
-      throw new Error(`[animate] Model '${modelName}' not found in the scene.`);
+      group = this.findGroupByName(target);
+      if (group) {
+        resolvedName = this._spawnEntries.find((e) => e.group === group)?.name ?? target;
+      }
+    } else {
+      resolvedName = this._spawnEntries.find((e) => e.id === target)?.name ?? target;
+    }
+    if (!group) {
+      throw new Error(`[animate] No prop or model '${target}' found in the scene.`);
     }
     const clips = group.userData["clips"] as THREE.AnimationClip[] | undefined;
     if (!clips?.length) {
-      throw new Error(`[animate] Model '${modelName}' has no animations.`);
+      throw new Error(`[animate] '${resolvedName}' has no animations.`);
     }
     const clip = clips.find((c) => c.name === clipName);
     if (!clip) {
       const available = clips.map((c) => `'${c.name}'`).join(", ");
       throw new Error(
-        `[animate] Clip '${clipName}' not found on '${modelName}'. Available: ${available}`,
+        `[animate] Clip '${clipName}' not found on '${resolvedName}'. Available: ${available}`,
       );
     }
 
@@ -887,6 +909,7 @@ export class GameEntitiesService {
       rotation?: { x: number; y: number; z: number };
     },
     instanceId?: string,
+    withCollision = false,
   ): Promise<void> {
     const def = this.registry.objects().find((o) => o.name === name);
     if (!def) {
@@ -898,8 +921,11 @@ export class GameEntitiesService {
     const rot = options?.rotation ?? { x: 0, y: 0, z: 0 };
     const spawnId = instanceId ?? `script_${name}_${Date.now()}`;
     const spawnName = instanceId ?? name;
-    // Mark this id so spawnObjects skips registering its collision bounds.
-    this._scriptSpawnIds.add(spawnId);
+    // Mark this id so spawnObjects skips registering its collision bounds
+    // unless the caller explicitly requested collision (e.g. spawnProp).
+    if (!withCollision) {
+      this._scriptSpawnIds.add(spawnId);
+    }
     await this.spawnObjects([
       {
         id: spawnId,
@@ -942,6 +968,7 @@ export class GameEntitiesService {
     data: CollisionFile | null,
     modelMatrix: THREE.Matrix4,
     modelName: string,
+    spawnId?: string,
   ): void {
     if (!data) return;
     const shapes = data.boxes;
@@ -957,6 +984,7 @@ export class GameEntitiesService {
           enabled: s.enabled !== false,
           modelName,
           shapeName: s.name ?? "",
+          spawnId,
         });
       }
     } else if (data.bounds) {
@@ -967,10 +995,35 @@ export class GameEntitiesService {
           enabled: true,
           modelName,
           shapeName: "",
+          spawnId,
         });
       }
     }
     this._staticBoundsCache = null;
+  }
+
+  /**
+   * Re-bake world-space collision bounds for a spawned prop after its
+   * transform has changed. Removes the old shapes and pushes new ones.
+   */
+  updateStaticBounds(spawnId: string): void {
+    const entry = this._spawnEntries.find((e) => e.id === spawnId);
+    if (!entry || !entry.collisionData) return;
+
+    // Remove old bounds belonging to this spawn.
+    this._staticBoundEntries = this._staticBoundEntries.filter(
+      (e) => e.spawnId !== spawnId,
+    );
+    this._staticBoundsCache = null;
+
+    // Recompute world matrix and push updated bounds.
+    entry.group.updateWorldMatrix(true, false);
+    this._pushStaticBounds(
+      entry.collisionData,
+      entry.group.matrixWorld,
+      entry.name,
+      spawnId,
+    );
   }
 
   private _localBboxFromGroup(root: THREE.Group): THREE.Box3 {

@@ -1,3 +1,4 @@
+import { AnimateOptions } from '../api/game-api.types';
 import type {
    ServerScript,
    ServerAPI,
@@ -5,13 +6,29 @@ import type {
    Transform,
 } from '../server-api/server-api.types';
 
+export interface PlayerAnimation {
+   animation: string;
+   options?: AnimateOptions;
+}
 interface PlayerData {
    info: PlayerInfo;
    transform: Transform;
+   animation?: PlayerAnimation;
 }
 
 export class MainServerScript implements ServerScript {
    players = new Map<string, Partial<PlayerData>>();
+   private preparePlayersSpawnList() {
+      const list: Record<string, PlayerData> = {};
+      console.log(this.players);
+      for (const [id, data] of this.players.entries()) {
+         if (data.transform) {
+            list[id] = data as PlayerData;
+         }
+      }
+      return list;
+   }
+
    async init(server: ServerAPI): Promise<void> {
       server.onEvent('client:enteredName', (data, playerId) => {
          console.log(`Player ${playerId} set their name to: ${data}`);
@@ -24,18 +41,16 @@ export class MainServerScript implements ServerScript {
          );
          this.players.set(playerId, { transform });
 
-         server.emitEvent(
-            'server:spawn',
-            {
-               player: {
-                  id: playerId,
-                  name: this.players.get(playerId)?.info?.name,
-               },
-               transform,
-            },
-            playerId,
-         );
+         server.emitEvent('server:spawn', this.preparePlayersSpawnList());
       });
+
+      server.onEvent<PlayerAnimation>(
+         'client:animationChange',
+         (data, playerId) => {
+            console.log(`Player ${playerId} changed animation:`, data);
+            server.emitEvent('server:animationChange', { playerId, ...data });
+         },
+      );
    }
 
    async onPlayerConnect(
@@ -46,7 +61,6 @@ export class MainServerScript implements ServerScript {
          `Player connected: ${_player.id} (${_player.name ?? 'Unnamed'})`,
       );
       this.players.set(_player.id, { info: _player });
-      server.emitEvent('server:onPlayerConnect', _player);
    }
 
    async onPlayerDisconnect(
@@ -56,21 +70,7 @@ export class MainServerScript implements ServerScript {
       console.log(
          `Player disconnected: ${_player.id} (${_player.name ?? 'Unnamed'})`,
       );
-   }
-
-   async onPlayerSpawn(
-      _player: PlayerInfo,
-      _transform: Transform,
-      server: ServerAPI,
-   ): Promise<void> {
-      console.log(
-         `Player spawned: ${_player.id} (${_player.name ?? 'Unnamed'}) at`,
-         _transform.position,
-      );
-      server.emitEvent('server:spawn', {
-         player: _player,
-         transform: _transform,
-      });
+      this.players.delete(_player.id);
    }
 
    async onPlayerMove(
@@ -81,7 +81,10 @@ export class MainServerScript implements ServerScript {
       },
       server: ServerAPI,
    ): Promise<void> {
-      // console.log(`Player moved: ${_player.id} (${_player.name ?? "Unnamed"})`, transform);
+      this.players.set(player.id, {
+         ...this.players.get(player.id),
+         transform,
+      });
    }
 }
 
