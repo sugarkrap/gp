@@ -258,6 +258,12 @@
           title="Camera mounts"
           (click)="propToolChange.emit(propActiveTool() === 'cameras' ? null : 'cameras')"
         >📷</button>
+        <button
+          class="tool-btn"
+          [class.active]="propActiveTool() === 'mounting'"
+          title="Prop mounting"
+          (click)="propToolChange.emit(propActiveTool() === 'mounting' ? null : 'mounting')"
+        >⚓</button>
       </div>
       @if (!selectedHasRig() && propActiveTool() !== 'bounding') {
         <p class="hint">Select a rigged model to enable animation, or use Bounding for any model.</p>
@@ -288,6 +294,36 @@
             [disable]="['scale']"
             (modeChange)="camerasSvc.gizmoMode.set($event)"
           />
+        </div>
+      }
+      @if (propActiveTool() === 'mounting') {
+        <p class="section-label">Mount Gizmo</p>
+        <div class="section">
+          <app-gizmo-selector
+            [mode]="mountsSvc.gizmoMode()"
+            [disable]="['scale']"
+            (modeChange)="mountsSvc.gizmoMode.set($event)"
+          />
+        </div>
+        <p class="section-label">Preview</p>
+        <div class="section preview-section">
+          <app-select
+            class="preview-select"
+            [options]="previewModelOptions()"
+            [value]="mountsSvc.previewModelDefId() ?? ''"
+            placeholder="— Model —"
+            (valueChange)="onPreviewModelChange($event)"
+          />
+          <app-select
+            class="preview-select"
+            [options]="previewMountOptions()"
+            [value]="mountsSvc.previewMountId() ?? ''"
+            placeholder="— Mount —"
+            (valueChange)="onPreviewMountChange($event)"
+          />
+          @if (mountsSvc.previewLoading()) {
+            <span class="preview-loader">⟳</span>
+          }
         </div>
       }
     }

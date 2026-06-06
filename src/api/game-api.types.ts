@@ -1,27 +1,28 @@
-import type { EasingType as _EasingType } from "../app/common/models/prop-animation.model";
-import type { ControllerEvent as _ControllerEvent } from "../app/three/controller/controller-event";
+import type { EasingType as _EasingType } from '../app/common/models/prop-animation.model';
+import type { ControllerEvent as _ControllerEvent } from '../app/three/controller/controller-event';
 import type {
-  ModelName as _ModelName,
-  AnimationClipsFor as _AnimationClipsFor,
-  CameraPath as _CameraPath,
-} from "./generated-asset-types";
+   ModelName as _ModelName,
+   AnimationClipsFor as _AnimationClipsFor,
+   CameraPath as _CameraPath,
+} from './generated-asset-types';
 
-export type { EasingType } from "../app/common/models/prop-animation.model";
+export type { EasingType } from '../app/common/models/prop-animation.model';
 export type {
-  ControllerEvent,
-  ControllerMouseState,
-} from "../app/three/controller/controller-event";
+   ControllerEvent,
+   ControllerMouseState,
+} from '../app/three/controller/controller-event';
 export {
-  CONTROLLER_EVENT_TYPE,
-  PLAYER_ACTION,
-} from "../app/three/controller/controller-event";
+   CONTROLLER_EVENT_TYPE,
+   PLAYER_ACTION,
+} from '../app/three/controller/controller-event';
 export type {
-  ModelName,
-  RegistryClip,
-  PropAnimationClipMap,
-  AnimationClipsFor,
-  CameraPath,
-} from "./generated-asset-types";
+   ModelName,
+   RegistryClip,
+   PropAnimationClipMap,
+   AnimationClipsFor,
+   CameraPath,
+} from './generated-asset-types';
+export { ModelIcon } from './generated-asset-types';
 
 /**
  * Interpolation curve for tweens. Matches the easing types used by
@@ -30,91 +31,99 @@ export type {
 
 /** Options for `game.tween()`. */
 export interface TweenOptions {
-  /** Duration in milliseconds. */
-  duration: number;
-  /** Interpolation curve. Defaults to `'linear'`. */
-  easing?: _EasingType;
+   /** Duration in milliseconds. */
+   duration: number;
+   /** Interpolation curve. Defaults to `'linear'`. */
+   easing?: _EasingType;
 }
 
 /** Options for `game.animate()`. */
 export interface AnimateOptions {
-  /** Duration in ms for a cross-fade from the current animation. Omit for a hard cut. */
-  duration?: number;
-  /** Interpolation curve for the transition. Defaults to `'linear'`. */
-  easing?: _EasingType;
-  /**
-   * Snap straight to the clip with no cross-fade, overriding `duration`/`easing`.
-   * Intended for poses, where you want the target stance set instantly.
-   */
-  immediate?: boolean;
-  /**
-   * Layer this clip on top of whatever is already playing instead of replacing it.
-   * Bones only present in the new clip are driven exclusively by it; bones that
-   * appear in multiple playing clips are averaged by the AnimationMixer. This lets
-   * e.g. a walk cycle on the legs and a wave on the arm run simultaneously.
-   * Only supported for prop animations (JSON clips). Calling `animate()` again
-   * without `blend` performs a hard cut that clears all layered clips.
-   */
-  blend?: boolean;
-  /**
-   * Bone names to strip from this clip before it is applied.
-   * Tracks for any bone in this list are excluded, so those bones remain driven
-   * by whatever was playing before (or hold their default pose).
-   *
-   * Useful for blending partial animations — e.g. a full-body walk cycle with
-   * a separate arm animation layered on top, while keeping hand bones from the
-   * walk from overriding a held-item pose:
-   *
-   * @example
-   * // Walk animation, but don't let it move the hand bones.
-   * game.animate('Rose FBX', 'Android Walk', {
-   *   exclude: ['J_Bip_L_Hand', 'J_Bip_R_Hand'],
-   * });
-   * // Layer the arm animation on top.
-   * game.animate('Rose FBX', 'HoldItem', { blend: true });
-   */
-  exclude?: string[];
+   /** Duration in ms for a cross-fade from the current animation. Omit for a hard cut. */
+   duration?: number;
+   /** Interpolation curve for the transition. Defaults to `'linear'`. */
+   easing?: _EasingType;
+   /**
+    * Snap straight to the clip with no cross-fade, overriding `duration`/`easing`.
+    * Intended for poses, where you want the target stance set instantly.
+    */
+   immediate?: boolean;
+   /**
+    * Layer this clip on top of whatever is already playing instead of replacing it.
+    * Bones only present in the new clip are driven exclusively by it; bones that
+    * appear in multiple playing clips are averaged by the AnimationMixer. This lets
+    * e.g. a walk cycle on the legs and a wave on the arm run simultaneously.
+    * Only supported for prop animations (JSON clips). Calling `animate()` again
+    * without `blend` performs a hard cut that clears all layered clips.
+    */
+   blend?: boolean;
+   /**
+    * Bone names to strip from this clip before it is applied.
+    * Tracks for any bone in this list are excluded, so those bones remain driven
+    * by whatever was playing before (or hold their default pose).
+    *
+    * Useful for blending partial animations — e.g. a full-body walk cycle with
+    * a separate arm animation layered on top, while keeping hand bones from the
+    * walk from overriding a held-item pose:
+    *
+    * @example
+    * // Walk animation, but don't let it move the hand bones.
+    * game.animate('Rose FBX', 'Android Walk', {
+    *   exclude: ['J_Bip_L_Hand', 'J_Bip_R_Hand'],
+    * });
+    * // Layer the arm animation on top.
+    * game.animate('Rose FBX', 'HoldItem', { blend: true });
+    */
+   exclude?: string[];
 }
 
 /** A scene object as returned by the game API. */
 export interface SceneObject {
-  id: string;
-  name: string;
-  type: string;
-  position: { x: number; y: number; z: number };
-  rotation: { x: number; y: number; z: number };
-  color: string;
+   id: string;
+   name: string;
+   type: string;
+   position: { x: number; y: number; z: number };
+   rotation: { x: number; y: number; z: number };
+   color: string;
 }
 
 /** UI event types that game scripts can emit. */
 export enum UI {
-  CONVERSATION = "conversation",
-  CROSSHAIR = "crosshair",
-  CROUCH = "crouch",
-  LOADING = "loading",
+   CONVERSATION = 'conversation',
+   CROSSHAIR = 'crosshair',
+   CROUCH = 'crouch',
+   LOADING = 'loading',
+   INVENTORY = 'inventory',
+}
+
+/** Actions sent alongside `UI.INVENTORY` events. */
+export enum InventoryAction {
+   CHANGE_ITEM = 'change_item',
+   EQUIP_LANTERN = 'equip_lantern',
+   UNEQUIP_LANTERN = 'unequip_lantern',
 }
 
 /** Identifiers for available conversations. */
 export enum CONVERSATION {
-  DUMMY_CUBE = "dummy_cube",
+   DUMMY_CUBE = 'dummy_cube',
 }
 
 /** Actions that UI components can send back to game scripts. */
 export enum GameInput {
-  CLOSE = "close",
-  SELECT = "select",
+   CLOSE = 'close',
+   SELECT = 'select',
 }
 
 /** A payload-typed input event sent from UI to game scripts. */
 export interface GameInputEvent {
-  action: GameInput;
-  payload?: unknown;
+   action: GameInput;
+   payload?: unknown;
 }
 
 /** A payload-typed output event emitted by a game script. */
 export interface GameOutputEvent {
-  event: UI;
-  payload: unknown;
+   event: UI;
+   payload: unknown;
 }
 
 /**
@@ -128,8 +137,8 @@ export interface GameOutputEvent {
  *   Pass `null` to dismount.
  */
 export type PlayerProps = {
-  "fps.controller.model": _ModelName | null;
-  camera: _CameraPath | null;
+   'fps.controller.model': _ModelName | null;
+   camera: _CameraPath | null;
 };
 
 /**
@@ -151,25 +160,25 @@ export type PlayerProps = {
  * during the transition; `rotation: true` also lerps the view direction.
  */
 export interface CameraTweenOptions {
-  position?: boolean;
-  rotation?: boolean;
-  /** Tween duration in milliseconds. Defaults to 500ms when omitted. */
-  duration?: number;
+   position?: boolean;
+   rotation?: boolean;
+   /** Tween duration in milliseconds. Defaults to 500ms when omitted. */
+   duration?: number;
 }
 
 export interface PlayerAPI {
-  set(key: "fps.controller.model", modelName: _ModelName | null): void;
-  /**
-   * Switch the active camera.
-   * @param tween  `true`  = tween both position and rotation (legacy shorthand).
-   *               Object  = fine-grained: `{ position?: boolean, rotation?: boolean }`.
-   */
-  set(
-    key: "camera",
-    path: _CameraPath | null,
-    options?: { tween?: CameraTweenOptions | boolean } | boolean,
-  ): void;
-  set(props: Partial<PlayerProps>): void;
+   set(key: 'fps.controller.model', modelName: _ModelName | null): void;
+   /**
+    * Switch the active camera.
+    * @param tween  `true`  = tween both position and rotation (legacy shorthand).
+    *               Object  = fine-grained: `{ position?: boolean, rotation?: boolean }`.
+    */
+   set(
+      key: 'camera',
+      path: _CameraPath | null,
+      options?: { tween?: CameraTweenOptions | boolean } | boolean,
+   ): void;
+   set(props: Partial<PlayerProps>): void;
 }
 
 /** A value assignable via `game.set(...)`. */
@@ -182,8 +191,8 @@ export type SettingValue = string | number | boolean | null | number[];
  * game.set({ model: { 'Rose FBX': { scale: [0.5, 0.5, 0.5] } } });
  */
 export interface ModelRootSettings {
-  /** Per-axis scale applied to the model's root group. */
-  scale?: [number, number, number];
+   /** Per-axis scale applied to the model's root group. */
+   scale?: [number, number, number];
 }
 
 /**
@@ -198,7 +207,7 @@ export interface ModelRootSettings {
  * the bone and the shadow can't be kept — target the head *mesh* instead.
  */
 export interface ModelNodeSettings {
-  visibility?: { visible?: boolean; shadow?: boolean } | boolean;
+   visibility?: { visible?: boolean; shadow?: boolean } | boolean;
 }
 
 /**
@@ -216,59 +225,108 @@ export interface ModelNodeSettings {
  * `'fps.controller.crouch.cooldown'`.
  */
 export interface SettingsTree {
-  [key: string]: SettingValue | SettingsTree;
+   [key: string]: SettingValue | SettingsTree;
 }
 
 /** Options for placing a model loaded via `loadModel()` or `PreloadAPI.loadModel()`. */
 export interface LoadModelOptions {
-  position?: { x: number; y: number; z: number };
-  rotation?: { x: number; y: number; z: number };
+   position?: { x: number; y: number; z: number };
+   rotation?: { x: number; y: number; z: number };
 }
 
 type _SpawnPropNodeOptions = {
-  visibility?: { visible: boolean; shadow: boolean };
+   visibility?: { visible: boolean; shadow: boolean };
 };
 
 /**
- * Options for `game.spawnProp()`. Top-level keys `scale`, `position`, and
+ * Options for `game.prop.spawn()`. Top-level keys `scale`, `position`, and
  * `rotation` control placement; any other string key is treated as a node/bone
  * path relative to the model with per-node overrides.
  */
 export type SpawnPropOptions = {
-  scale?: [number, number, number];
-  position?: { x: number; y: number; z: number };
-  rotation?: { x: number; y: number; z: number };
-  [nodePath: string]:
-    | _SpawnPropNodeOptions
-    | [number, number, number]
-    | { x: number; y: number; z: number }
-    | undefined;
+   scale?: [number, number, number];
+   position?: { x: number; y: number; z: number };
+   rotation?: { x: number; y: number; z: number };
+   [nodePath: string]:
+      | _SpawnPropNodeOptions
+      | [number, number, number]
+      | { x: number; y: number; z: number }
+      | undefined;
 };
 
 /**
- * A spawned prop instance returned by `game.spawnProp()`.
+ * Options for mounting one prop onto another model or prop.
+ */
+export interface PropMountOptions {
+   /** Name of a mount point authored in the prop-mounting tool on the target model. */
+   targetMountPointName?: string;
+   /** Name of a bone on the target model to parent to. */
+   targetBoneToMount?: string;
+   /** Local position offset applied on top of the mount point / bone origin. */
+   position?: [number, number, number] | { x: number; y: number; z: number };
+   /** Local rotation offset applied on top of the mount point / bone origin.
+    *  Can be a quaternion array [x, y, z, w], a quaternion object {x, y, z, w},
+    *  or Euler angles {x, y, z} in radians. */
+   rotation?:
+      | [number, number, number, number]
+      | { x: number; y: number; z: number; w: number }
+      | { x: number; y: number; z: number };
+}
+
+/**
+ * API namespace for prop operations at runtime.
+ */
+export interface PropAPI {
+   /**
+    * Spawn a new independent instance of a model. Unlike `loadModel`, each call
+    * creates a separate object. Returns a `SpawnedProp` with live transform
+    * getters and setters; collision bounds are automatically kept in sync.
+    */
+   spawn(name: _ModelName, options?: SpawnPropOptions): Promise<SpawnedProp>;
+   /**
+    * Mount a spawned prop onto another model or prop.
+    *
+    * `propThatWillBeMountedNameOrId` can be a model display name or a prop ID.
+    * `targetModelNameOrPropId` can be a model display name or a prop ID.
+    *
+    * If `targetMountPointName` is given, the prop snaps to that mount point.
+    * If `targetBoneToMount` is given, the prop parents to that bone.
+    * If neither is given, the prop mounts to the target's origin.
+    * `position` and `rotation` apply additional local offsets.
+    */
+   mountTo(
+      propThatWillBeMountedNameOrId: string,
+      targetModelNameOrPropId: string,
+      options?: PropMountOptions,
+   ): void;
+}
+
+/**
+ * A spawned prop instance returned by `game.prop.spawn()`.
  * Provides live read/write access to its transform and keeps
  * collision bounds in sync with the scene.
  */
 export interface SpawnedProp {
-  /** Unique instance ID. */
-  readonly id: string;
-  /** Current world position. */
-  readonly position: { x: number; y: number; z: number };
-  /** Current Euler rotation in radians. */
-  readonly rotation: { x: number; y: number; z: number };
-  /** Update a transform property and rebuild collision bounds. */
-  set(key: "position", value: { x: number; y: number; z: number }): void;
-  set(key: "rotation", value: { x: number; y: number; z: number }): void;
-  set(key: "scale", value: [number, number, number]): void;
+   /** Unique instance ID. */
+   readonly id: string;
+   /** Current world position. */
+   readonly position: { x: number; y: number; z: number };
+   /** Current Euler rotation in radians. */
+   readonly rotation: { x: number; y: number; z: number };
+   /** Update a transform property and rebuild collision bounds. */
+   set(key: 'position', value: { x: number; y: number; z: number }): void;
+   set(key: 'rotation', value: { x: number; y: number; z: number }): void;
+   set(key: 'scale', value: [number, number, number]): void;
+   /** Shorthand for `game.prop.mountTo(this.id, target, options)`. */
+   mountTo(target: string, options?: PropMountOptions): void;
 }
 
 /** Resolved value of `game.connectTo()`. */
 export interface ConnectResult {
-  /** The player ID assigned to this client by the server. */
-  playerId: string;
-  /** IDs of all players already connected at the moment of joining. */
-  players: string[];
+   /** The player ID assigned to this client by the server. */
+   playerId: string;
+   /** IDs of all players already connected at the moment of joining. */
+   players: string[];
 }
 
 /**
@@ -276,22 +334,22 @@ export interface ConnectResult {
  * `game.loadScene()`. Pass to `game.setScene()` to apply it to the world.
  */
 export interface LoadedScene {
-  /** @internal */
-  readonly _data: unknown;
-  readonly path: string;
+   /** @internal */
+   readonly _data: unknown;
+   readonly path: string;
 }
 
 /** Local-space offset for a procedural camera attachment. */
 export interface ProceduralCameraOptions {
-  /** Local position offset [x, y, z] in metres. Defaults to [0, 0, 0]. */
-  position?: [number, number, number];
-  /** Local Euler rotation [x, y, z] in degrees. Defaults to [0, 0, 0]. Ignored when `quaternion` is provided. */
-  rotation?: [number, number, number];
-  /**
-   * Local orientation quaternion [x, y, z, w]. When provided, takes precedence over `rotation`.
-   * Use this to pass a quaternion directly from a `.collision.json` camera entry.
-   */
-  quaternion?: [number, number, number, number];
+   /** Local position offset [x, y, z] in metres. Defaults to [0, 0, 0]. */
+   position?: [number, number, number];
+   /** Local Euler rotation [x, y, z] in degrees. Defaults to [0, 0, 0]. Ignored when `quaternion` is provided. */
+   rotation?: [number, number, number];
+   /**
+    * Local orientation quaternion [x, y, z, w]. When provided, takes precedence over `rotation`.
+    * Use this to pass a quaternion directly from a `.collision.json` camera entry.
+    */
+   quaternion?: [number, number, number, number];
 }
 
 /**
@@ -299,41 +357,41 @@ export interface ProceduralCameraOptions {
  * to models or bones. Use `game.set('camera', name)` to activate.
  */
 export interface CameraAPI {
-  /**
-   * Declare a named camera. Safe to call in `preload()` — no-op there;
-   * the camera is fully wired when `attachModel` or `attachBone` is called.
-   */
-  create(name: string): void;
-  /**
-   * Attach a camera to a model's root. The camera follows the model;
-   * WASD and gravity drive the model each frame.
-   *
-   * @example
-   * game.camera.attachModel('cam', 'Rose FBX', { position: [0, 1.6, 0] });
-   */
-  attachModel(
-    name: string,
-    modelName: string,
-    options?: ProceduralCameraOptions,
-  ): void;
-  /**
-   * Attach a camera to a specific bone (read-only: the bone is driven by
-   * animation, not by the player controller). Player can still mouse-look.
-   *
-   * @example
-   * game.camera.attachBone('cam', 'Rose FBX/J_Bip_C_Head', { position: [0, 0.1, 0] });
-   */
-  attachBone(
-    name: string,
-    bonePath: string,
-    options?: ProceduralCameraOptions,
-  ): void;
-  /**
-   * Remove a procedural camera. If it is currently active, the player is
-   * dismounted first. The config holds no GPU resources so no disposal is
-   * needed beyond removing the reference.
-   */
-  destroy(name: string): void;
+   /**
+    * Declare a named camera. Safe to call in `preload()` — no-op there;
+    * the camera is fully wired when `attachModel` or `attachBone` is called.
+    */
+   create(name: string): void;
+   /**
+    * Attach a camera to a model's root. The camera follows the model;
+    * WASD and gravity drive the model each frame.
+    *
+    * @example
+    * game.camera.attachModel('cam', 'Rose FBX', { position: [0, 1.6, 0] });
+    */
+   attachModel(
+      name: string,
+      modelName: string,
+      options?: ProceduralCameraOptions,
+   ): void;
+   /**
+    * Attach a camera to a specific bone (read-only: the bone is driven by
+    * animation, not by the player controller). Player can still mouse-look.
+    *
+    * @example
+    * game.camera.attachBone('cam', 'Rose FBX/J_Bip_C_Head', { position: [0, 0.1, 0] });
+    */
+   attachBone(
+      name: string,
+      bonePath: string,
+      options?: ProceduralCameraOptions,
+   ): void;
+   /**
+    * Remove a procedural camera. If it is currently active, the player is
+    * dismounted first. The config holds no GPU resources so no disposal is
+    * needed beyond removing the reference.
+    */
+   destroy(name: string): void;
 }
 
 /**
@@ -342,257 +400,241 @@ export interface CameraAPI {
  * executed immediately.
  */
 export interface PreloadAPI {
-  /** Declare a model (or list of models) that must be loaded before `onLoad()` fires. */
-  loadModel(name: _ModelName | _ModelName[], options?: LoadModelOptions): void;
-  /**
-   * Declare an animation clip (or list of clips) that must be loaded and
-   * retargeted onto a model before `onLoad()` fires. The model must also be
-   * declared with `loadModel()`.
-   *
-   * @example
-   * preload(api) {
-   *   game.loadModel('Rose FBX');
-   *   game.loadAnimation('Rose FBX', ['Rose Idle', 'Rose Walking', 'Sneaky crouch']);
-   * }
-   */
-  loadAnimation<M extends _ModelName>(
-    modelName: M,
-    clipName: _AnimationClipsFor<M> | _AnimationClipsFor<M>[],
-  ): void;
-  /** Declare a named procedural camera. No-op in preload — wire it with attachModel/attachBone in onLoad. */
-  camera: Pick<CameraAPI, "create">;
-  /**
-   * Start loading a map ZIP file. The returned Promise resolves to a
-   * `LoadedScene` handle that can be passed to `game.setScene()` in `onLoad()`.
-   * The engine awaits this before calling `onLoad()`.
-   */
-  loadScene(path: string): Promise<LoadedScene>;
+   /** Declare a model (or list of models) that must be loaded before `onLoad()` fires. */
+   loadModel(name: _ModelName | _ModelName[], options?: LoadModelOptions): void;
+   /**
+    * Declare an animation clip (or list of clips) that must be loaded and
+    * retargeted onto a model before `onLoad()` fires. The model must also be
+    * declared with `loadModel()`.
+    *
+    * @example
+    * preload(api) {
+    *   game.loadModel('Rose FBX');
+    *   game.loadAnimation('Rose FBX', ['Rose Idle', 'Rose Walking', 'Sneaky crouch']);
+    * }
+    */
+   loadAnimation<M extends _ModelName>(
+      modelName: M,
+      clipName: _AnimationClipsFor<M> | _AnimationClipsFor<M>[],
+   ): void;
+   /** Declare a named procedural camera. No-op in preload — wire it with attachModel/attachBone in onLoad. */
+   camera: Pick<CameraAPI, 'create'>;
+   /**
+    * Start loading a map ZIP file. The returned Promise resolves to a
+    * `LoadedScene` handle that can be passed to `game.setScene()` in `onLoad()`.
+    * The engine awaits this before calling `onLoad()`.
+    */
+   loadScene(path: string): Promise<LoadedScene>;
 }
 
 /** API surface passed to each game script's update() callback. */
 export interface GameScriptAPI {
-  getObjectByID(id: string): SceneObject | null;
-  getObjectByName(name: string): SceneObject | null;
-  getFacingObject(maxDist?: number): SceneObject | null;
-  getFacingObject(minDist: number, maxDist: number): SceneObject | null;
-  output(event: UI, payload: unknown): void;
-  /**
-   * Set one or more runtime settings: the player model, the active camera, or
-   * a controller tunable. Mirrors `game.player.set` and subsumes it.
-   *
-   * @example
-   * game.set('fps.controller.crouch.cooldown', 500); // min ms between crouch toggles
-   * game.set('camera', 'Rose FBX/head', { tween: { position: true } });
-   * game.set({
-   *   'fps.controller': { model: 'Rose FBX', 'crouch.cooldown': 500 },
-   *   camera: 'Rose FBX/head',
-   *   model: { 'Rose FBX/J_Bip_C_Head': { visibility: { visible: false, shadow: true } } },
-   * });
-   */
-  set(key: "fps.controller.model", value: _ModelName | null): void;
-  set(
-    key: "camera",
-    value: _CameraPath | string | null,
-    options?: { tween?: CameraTweenOptions | boolean } | boolean,
-  ): void;
-  set(
-    key: "camera.fov",
-    value: number,
-    options?: { tween?: CameraTweenOptions | boolean } | boolean,
-  ): void;
-  set(key: "fps.controller.crouch.cooldown", value: number): void;
-  set(key: "fps.controller.speed", value: number): void;
-  set(key: "fps.controller.crouch.speedMultiplier", value: number): void;
-  set(settings: SettingsTree): void;
-  freezeController(): void;
-  unfreezeController(): void;
-  /** Suppress the automatic camera-Y offset that mirrors the eye-height drop
-   *  during crouch. Call this when a mounted script manages camera position
-   *  manually (e.g. a cinematic crouch or a ledge-hang animation).
-   *  Re-enable with `enableCrouchCamera()`. */
-  disableCrouchCamera(): void;
-  /** Re-enable the automatic crouch camera offset (default behaviour). */
-  enableCrouchCamera(): void;
-  /** Control the player avatar and camera mount. */
-  player: PlayerAPI;
-  /** Create and attach procedural cameras at runtime. */
-  camera: CameraAPI;
-  /**
-   * Async delay. Use with `await` inside an `async` script method.
-   *
-   * @example
-   * async update(api) {
-   *   game.player.set('camera', 'intro');
-   *   await game.wait(2000);
-   *   game.player.set('camera', null);
-   * }
-   */
-  wait(ms: number): Promise<void>;
-  /**
-   * Dynamically load a model (or list of models) at runtime (after the preload phase).
-   * For upfront loading prefer declaring it in `preload()` instead.
-   */
-  loadModel(
-    name: _ModelName | _ModelName[],
-    options?: LoadModelOptions,
-  ): Promise<void>;
-  /**
-   * Spawn a new independent instance of a model. Unlike `loadModel`, each call
-   * creates a separate object. Returns a `SpawnedProp` with live transform
-   * getters and setters; collision bounds are automatically kept in sync.
-   *
-   * Extra keys beyond `scale`, `position`, and `rotation` are treated as
-   * node/bone paths relative to the model root with per-node overrides.
-   *
-   * @example
-   * const id = await game.spawnProp('Rose FBX', {
-   *   scale: [1, 1, 1],
-   *   'J_Bip_C_Head': { visibility: { visible: true, shadow: true } },
-   * });
-   */
-  spawnProp(
-    name: _ModelName,
-    options?: SpawnPropOptions,
-  ): Promise<SpawnedProp>;
-  /**
-   * Play a named animation clip on a spawned model, optionally blending from
-   * the current animation.
-   *
-   * `target` can be a model display name or a prop instance ID returned by
-   * `game.spawnProp()`.
-   *
-   * - `options` omitted or `false` → hard cut (stops current immediately)
-   * - `options: true` → cross-fade with a 300 ms linear transition
-   * - `options: { duration, easing? }` → cross-fade with custom curve
-   * - `options: { blend: true }` → layer on top of the current clip per-bone
-   *
-   * @example
-   * game.animate('Rose FBX', 'Rose Idle');                              // hard cut
-   * game.animate('Rose FBX', 'Rose Run', true);                         // 300ms linear
-   * game.animate('Rose FBX', 'Rose Run', { duration: 400, easing: 'bezier' });
-   * game.animate('Rose FBX', 'Wave Arm', { blend: true });              // layer on top
-   * game.animate('Rose FBX', 'T-Pose', { immediate: true });           // snap, no tween
-   * // animate a specific prop instance
-   * const prop = await game.spawnProp('Rose FBX');
-   * game.animate(prop.id, 'Rose Idle');
-   */
-  animate<M extends _ModelName>(
-    modelName: M,
-    clipName: _AnimationClipsFor<M>,
-    options?: boolean | AnimateOptions,
-  ): void;
-  animate(
-    propId: string,
-    clipName: string,
-    options?: boolean | AnimateOptions,
-  ): void;
-  /**
-   * Animate a numeric value from `from` to `to` over `options.duration` ms,
-   * calling `onUpdate` every frame with the current interpolated value.
-   * Returns a Promise that resolves when the tween completes.
-   *
-   * Uses the same easing curves as the prop-animation editor.
-   *
-   * @example
-   * // fade in a UI element
-   * await game.tween(0, 1, { duration: 400, easing: 'bezier' }, v => setOpacity(v));
-   *
-   * @example
-   * // slide model from y=0 to y=2
-   * await game.tween(0, 2, { duration: 600, easing: 'easeOut' }, v => {
-   *   const obj = game.getObjectByName('Platform');
-   *   if (obj) obj.position.y = v;
-   * });
-   */
-  tween(
-    from: number,
-    to: number,
-    options: TweenOptions,
-    onUpdate: (value: number) => void,
-  ): Promise<void>;
-  /**
-   * Enable or disable a named collision shape on a scene object at runtime.
-   * Overrides the default enabled state stored in the collision file.
-   * `modelName` is the scene object's display name; `shapeName` is the name
-   * given to the shape in the bounds editor.
-   *
-   * @example
-   * game.setCollisionEnabled('Gate', 'BarrierWall', false); // open the gate
-   */
-  setCollisionEnabled(
-    modelName: string,
-    shapeName: string,
-    enabled: boolean,
-  ): void;
-  /**
-   * Load a map ZIP file at runtime. Returns a `LoadedScene` handle.
-   * Prefer `preload.loadScene()` for the initial scene — use this for
-   * dynamic scene changes after `onLoad()` has fired.
-   */
-  loadScene(path: string): Promise<LoadedScene>;
-  /**
-   * Apply a previously loaded scene to the world. Clears the current
-   * scene and rebuilds from the loaded map data.
-   */
-  setScene(scene: LoadedScene): Promise<void>;
-  /**
-   * Broadcast a named event to all local scripts listening with `onEvent`.
-   * If the name starts with `'client:'` and the client is connected to a server,
-   * the event is also forwarded to the server over the reliable data channel,
-   * where server scripts can listen with `serverApi.onEvent('client:...')`.
-   *
-   * @example
-   * game.emitEvent('door:open', { doorId: 'front' });     // local only
-   * game.emitEvent('client:enteredName', 'John');          // local + server
-   */
-  emitEvent(name: string, data?: unknown): void;
-  /**
-   * Subscribe to a named event. Returns an unsubscribe function.
-   * Prefix rules:
-   *   - `'server:*'` — fired when the server broadcasts that event name.
-   *   - any other name — fired by local `emitEvent()` calls.
-   *
-   * @example
-   * const unsub = game.onEvent('server:nicknameBroadcast', (name) => {
-   *   console.log('server broadcast name:', name);
-   * });
-   * // later:
-   * unsub();
-   */
-  onEvent<T = unknown>(name: string, handler: (data: T) => void): () => void;
-  /**
-   * Open a WebRTC connection to a game server.
-   * The server's signaling WebSocket URL, e.g. `'ws://localhost:3002'`.
-   * Resolves with the assigned player ID once both data channels are open and ready.
-   * If `nickname` is provided it is sent with the connection offer and a
-   * `client:enteredName` event is emitted automatically after connecting.
-   *
-   * @example
-   * const { playerId, players } = await game.connectTo('ws://localhost:3002', 'george');
-   */
-  connectTo(url: string, nickname?: string): Promise<ConnectResult>;
-  /** Close the WebRTC connection to the server. */
-  disconnect(): void;
-  /** True when a WebRTC connection to the server is active. */
-  readonly isConnected: boolean;
-  /** Live state of the server connection. */
-  readonly server: {
-    /** IDs of all players currently connected, as broadcast by the server. */
-    readonly players: readonly string[];
-  };
+   getObjectByID(id: string): SceneObject | null;
+   getObjectByName(name: string): SceneObject | null;
+   getFacingObject(maxDist?: number): SceneObject | null;
+   getFacingObject(minDist: number, maxDist: number): SceneObject | null;
+   output(event: UI, payload: unknown): void;
+   /**
+    * Set one or more runtime settings: the player model, the active camera, or
+    * a controller tunable. Mirrors `game.player.set` and subsumes it.
+    *
+    * @example
+    * game.set('fps.controller.crouch.cooldown', 500); // min ms between crouch toggles
+    * game.set('camera', 'Rose FBX/head', { tween: { position: true } });
+    * game.set({
+    *   'fps.controller': { model: 'Rose FBX', 'crouch.cooldown': 500 },
+    *   camera: 'Rose FBX/head',
+    *   model: { 'Rose FBX/J_Bip_C_Head': { visibility: { visible: false, shadow: true } } },
+    * });
+    */
+   set(key: 'fps.controller.model', value: _ModelName | null): void;
+   set(
+      key: 'camera',
+      value: _CameraPath | string | null,
+      options?: { tween?: CameraTweenOptions | boolean } | boolean,
+   ): void;
+   set(
+      key: 'camera.fov',
+      value: number,
+      options?: { tween?: CameraTweenOptions | boolean } | boolean,
+   ): void;
+   set(key: 'fps.controller.crouch.cooldown', value: number): void;
+   set(key: 'fps.controller.speed', value: number): void;
+   set(key: 'fps.controller.crouch.speedMultiplier', value: number): void;
+   set(settings: SettingsTree): void;
+   freezeController(): void;
+   unfreezeController(): void;
+   /** Suppress the automatic camera-Y offset that mirrors the eye-height drop
+    *  during crouch. Call this when a mounted script manages camera position
+    *  manually (e.g. a cinematic crouch or a ledge-hang animation).
+    *  Re-enable with `enableCrouchCamera()`. */
+   disableCrouchCamera(): void;
+   /** Re-enable the automatic crouch camera offset (default behaviour). */
+   enableCrouchCamera(): void;
+   /** Control the player avatar and camera mount. */
+   player: PlayerAPI;
+   /** Create and attach procedural cameras at runtime. */
+   camera: CameraAPI;
+   /**
+    * Async delay. Use with `await` inside an `async` script method.
+    *
+    * @example
+    * async update(api) {
+    *   game.player.set('camera', 'intro');
+    *   await game.wait(2000);
+    *   game.player.set('camera', null);
+    * }
+    */
+   wait(ms: number): Promise<void>;
+   /**
+    * Dynamically load a model (or list of models) at runtime (after the preload phase).
+    * For upfront loading prefer declaring it in `preload()` instead.
+    */
+   loadModel(
+      name: _ModelName | _ModelName[],
+      options?: LoadModelOptions,
+   ): Promise<void>;
+   /** Spawn and mount props at runtime. */
+   prop: PropAPI;
+   /**
+    * Play a named animation clip on a spawned model, optionally blending from
+    * the current animation.
+    *
+    * `target` can be a model display name or a prop instance ID returned by
+    * `game.prop.spawn()`.
+    *
+    * - `options` omitted or `false` → hard cut (stops current immediately)
+    * - `options: true` → cross-fade with a 300 ms linear transition
+    * - `options: { duration, easing? }` → cross-fade with custom curve
+    * - `options: { blend: true }` → layer on top of the current clip per-bone
+    *
+    * @example
+    * game.animate('Rose FBX', 'Rose Idle');                              // hard cut
+    * game.animate('Rose FBX', 'Rose Run', true);                         // 300ms linear
+    * game.animate('Rose FBX', 'Rose Run', { duration: 400, easing: 'bezier' });
+    * game.animate('Rose FBX', 'Wave Arm', { blend: true });              // layer on top
+    * game.animate('Rose FBX', 'T-Pose', { immediate: true });           // snap, no tween
+    * // animate a specific prop instance
+    * const prop = await game.prop.spawn('Rose FBX');
+    * game.animate(prop.id, 'Rose Idle');
+    */
+   animate<M extends _ModelName>(
+      modelName: M,
+      clipName: _AnimationClipsFor<M>,
+      options?: boolean | AnimateOptions,
+   ): void;
+   animate(
+      propId: string,
+      clipName: string,
+      options?: boolean | AnimateOptions,
+   ): void;
+   /**
+    * Animate a numeric value from `from` to `to` over `options.duration` ms,
+    * calling `onUpdate` every frame with the current interpolated value.
+    * Returns a Promise that resolves when the tween completes.
+    *
+    * Uses the same easing curves as the prop-animation editor.
+    *
+    * @example
+    * // fade in a UI element
+    * await game.tween(0, 1, { duration: 400, easing: 'bezier' }, v => setOpacity(v));
+    *
+    * @example
+    * // slide model from y=0 to y=2
+    * await game.tween(0, 2, { duration: 600, easing: 'easeOut' }, v => {
+    *   const obj = game.getObjectByName('Platform');
+    *   if (obj) obj.position.y = v;
+    * });
+    */
+   tween(
+      from: number,
+      to: number,
+      options: TweenOptions,
+      onUpdate: (value: number) => void,
+   ): Promise<void>;
+   /**
+    * Enable or disable a named collision shape on a scene object at runtime.
+    * Overrides the default enabled state stored in the collision file.
+    * `modelName` is the scene object's display name; `shapeName` is the name
+    * given to the shape in the bounds editor.
+    *
+    * @example
+    * game.setCollisionEnabled('Gate', 'BarrierWall', false); // open the gate
+    */
+   setCollisionEnabled(
+      modelName: string,
+      shapeName: string,
+      enabled: boolean,
+   ): void;
+   /**
+    * Load a map ZIP file at runtime. Returns a `LoadedScene` handle.
+    * Prefer `preload.loadScene()` for the initial scene — use this for
+    * dynamic scene changes after `onLoad()` has fired.
+    */
+   loadScene(path: string): Promise<LoadedScene>;
+   /**
+    * Apply a previously loaded scene to the world. Clears the current
+    * scene and rebuilds from the loaded map data.
+    */
+   setScene(scene: LoadedScene): Promise<void>;
+   /**
+    * Broadcast a named event to all local scripts listening with `onEvent`.
+    * If the name starts with `'client:'` and the client is connected to a server,
+    * the event is also forwarded to the server over the reliable data channel,
+    * where server scripts can listen with `serverApi.onEvent('client:...')`.
+    *
+    * @example
+    * game.emitEvent('door:open', { doorId: 'front' });     // local only
+    * game.emitEvent('client:enteredName', 'John');          // local + server
+    */
+   emitEvent(name: string, data?: unknown): void;
+   /**
+    * Subscribe to a named event. Returns an unsubscribe function.
+    * Prefix rules:
+    *   - `'server:*'` — fired when the server broadcasts that event name.
+    *   - any other name — fired by local `emitEvent()` calls.
+    *
+    * @example
+    * const unsub = game.onEvent('server:nicknameBroadcast', (name) => {
+    *   console.log('server broadcast name:', name);
+    * });
+    * // later:
+    * unsub();
+    */
+   onEvent<T = unknown>(name: string, handler: (data: T) => void): () => void;
+   /**
+    * Open a WebRTC connection to a game server.
+    * The server's signaling WebSocket URL, e.g. `'ws://localhost:3002'`.
+    * Resolves with the assigned player ID once both data channels are open and ready.
+    * If `nickname` is provided it is sent with the connection offer and a
+    * `client:enteredName` event is emitted automatically after connecting.
+    *
+    * @example
+    * const { playerId, players } = await game.connectTo('ws://localhost:3002', 'george');
+    */
+   connectTo(url: string, nickname?: string): Promise<ConnectResult>;
+   /** Close the WebRTC connection to the server. */
+   disconnect(): void;
+   /** True when a WebRTC connection to the server is active. */
+   readonly isConnected: boolean;
+   /** Live state of the server connection. */
+   readonly server: {
+      /** IDs of all players currently connected, as broadcast by the server. */
+      readonly players: readonly string[];
+   };
 
-  /**
-   * Retrieve a runtime sub-system by key.
-   *
-   * - `'fps.controller'` — returns the `FpsControllerAPI` singleton.
-   * - `'decalMap.canvas'` — returns an array of canvas entries (one per painted
-   *   decal layer). Throws if the map was saved without `decalMap.json`.
-   */
-  get(key: "fps.controller"): FpsControllerAPI;
-  get(key: "decalMap.canvas"): DecalCanvasEntry[];
-  get(key: string): unknown;
-  /** FPS-view decal erase brush. */
-  decalMap: DecalMapAPI;
+   /**
+    * Retrieve a runtime sub-system by key.
+    *
+    * - `'fps.controller'` — returns the `FpsControllerAPI` singleton.
+    * - `'decalMap.canvas'` — returns an array of canvas entries (one per painted
+    *   decal layer). Throws if the map was saved without `decalMap.json`.
+    */
+   get(key: 'fps.controller'): FpsControllerAPI;
+   get(key: 'decalMap.canvas'): DecalCanvasEntry[];
+   get(key: string): unknown;
+   /** FPS-view decal erase brush. */
+   decalMap: DecalMapAPI;
 }
 
 /**
@@ -600,12 +642,12 @@ export interface GameScriptAPI {
  * One entry per canvas decal layer painted in the editor.
  */
 export interface DecalCanvasEntry {
-  id: string;
-  position: { x: number; y: number; z: number };
-  context: CanvasRenderingContext2D;
-  layer: string;
-  /** Call after drawing on `context` to push the changes to the GPU texture. */
-  markDirty(): void;
+   id: string;
+   position: { x: number; y: number; z: number };
+   context: CanvasRenderingContext2D;
+   layer: string;
+   /** Call after drawing on `context` to push the changes to the GPU texture. */
+   markDirty(): void;
 }
 
 /**
@@ -613,27 +655,27 @@ export interface DecalCanvasEntry {
  * Retrieve with `game.get('fps.controller')`.
  */
 export interface FpsControllerAPI {
-  /** Read a live property from the FPS camera. */
-  get(key: "position"): { x: number; y: number; z: number };
-  /** Ground-level model position (eye position minus eye height). */
-  get(key: "model.position"): { x: number; y: number; z: number };
-  /** Alias for `model.position` — the ground-level body position. */
-  get(key: "body.position"): { x: number; y: number; z: number };
-  /** Body Euler rotation in radians (`{x, y, z}`). Only the Y axis changes. */
-  get(key: "body.rotation"): { x: number; y: number; z: number };
-  get(key: "quaternion"): { x: number; y: number; z: number; w: number };
-  get(key: string): unknown;
-  /** Raycast forward from the camera; return first object within `maxDist` metres. */
-  getFacingObject(maxDist?: number): SceneObject | null;
-  /** Same but only count hits between `minDist` and `maxDist` metres. */
-  getFacingObject(minDist: number, maxDist: number): SceneObject | null;
-  /**
-   * Raycast forward from the camera against the terrain; return every canvas
-   * decal layer whose bounds contain the hit point, within `maxDist` metres.
-   */
-  getFacingDecalContext(maxDist?: number): DecalCanvasEntry[];
-  /** Same but only count terrain hits between `minDist` and `maxDist` metres. */
-  getFacingDecalContext(minDist: number, maxDist: number): DecalCanvasEntry[];
+   /** Read a live property from the FPS camera. */
+   get(key: 'position'): { x: number; y: number; z: number };
+   /** Ground-level model position (eye position minus eye height). */
+   get(key: 'model.position'): { x: number; y: number; z: number };
+   /** Alias for `model.position` — the ground-level body position. */
+   get(key: 'body.position'): { x: number; y: number; z: number };
+   /** Body Euler rotation in radians (`{x, y, z}`). Only the Y axis changes. */
+   get(key: 'body.rotation'): { x: number; y: number; z: number };
+   get(key: 'quaternion'): { x: number; y: number; z: number; w: number };
+   get(key: string): unknown;
+   /** Raycast forward from the camera; return first object within `maxDist` metres. */
+   getFacingObject(maxDist?: number): SceneObject | null;
+   /** Same but only count hits between `minDist` and `maxDist` metres. */
+   getFacingObject(minDist: number, maxDist: number): SceneObject | null;
+   /**
+    * Raycast forward from the camera against the terrain; return every canvas
+    * decal layer whose bounds contain the hit point, within `maxDist` metres.
+    */
+   getFacingDecalContext(maxDist?: number): DecalCanvasEntry[];
+   /** Same but only count terrain hits between `minDist` and `maxDist` metres. */
+   getFacingDecalContext(minDist: number, maxDist: number): DecalCanvasEntry[];
 }
 
 /**
@@ -642,82 +684,82 @@ export interface FpsControllerAPI {
  * Retrieve via `game.decalMap`.
  */
 export interface DecalMapAPI {
-  /**
-   * Return every canvas decal entry whose layer name matches `layerName`.
-   * Each entry carries `context`, `markDirty()`, `bounds`, and `position`.
-   *
-   * @example
-   * for (const entry of game.decalMap.get('Layer 1')) {
-   *   entry.context.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
-   *   entry.markDirty();
-   * }
-   */
-  get(layerName: string): DecalCanvasEntry[];
-  /**
-   * Cast a ray from `brush.position` in the forward direction of `brush.quaternion`,
-   * intersect the terrain, and erase a circular area of `size` world-units radius
-   * at strength `strength` (0–1) on every canvas decal layer matching `layerName`.
-   *
-   * Returns an array of every `CanvasRenderingContext2D` that was modified.
-   *
-   * @example
-   * const ctrl = game.get('fps.controller');
-   * game.decalMap.apply('Layer 1', {
-   *   position: ctrl.get('position'),
-   *   quaternion: ctrl.get('quaternion'),
-   * }, { strength: 1, size: 3 });
-   */
-  apply(
-    layerName: string,
-    brush: {
-      position: { x: number; y: number; z: number };
-      quaternion: { x: number; y: number; z: number; w: number };
-    },
-    options?: { strength?: number; size?: number; distanceLimit?: number },
-  ): CanvasRenderingContext2D[];
+   /**
+    * Return every canvas decal entry whose layer name matches `layerName`.
+    * Each entry carries `context`, `markDirty()`, `bounds`, and `position`.
+    *
+    * @example
+    * for (const entry of game.decalMap.get('Layer 1')) {
+    *   entry.context.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+    *   entry.markDirty();
+    * }
+    */
+   get(layerName: string): DecalCanvasEntry[];
+   /**
+    * Cast a ray from `brush.position` in the forward direction of `brush.quaternion`,
+    * intersect the terrain, and erase a circular area of `size` world-units radius
+    * at strength `strength` (0–1) on every canvas decal layer matching `layerName`.
+    *
+    * Returns an array of every `CanvasRenderingContext2D` that was modified.
+    *
+    * @example
+    * const ctrl = game.get('fps.controller');
+    * game.decalMap.apply('Layer 1', {
+    *   position: ctrl.get('position'),
+    *   quaternion: ctrl.get('quaternion'),
+    * }, { strength: 1, size: 3 });
+    */
+   apply(
+      layerName: string,
+      brush: {
+         position: { x: number; y: number; z: number };
+         quaternion: { x: number; y: number; z: number; w: number };
+      },
+      options?: { strength?: number; size?: number; distanceLimit?: number },
+   ): CanvasRenderingContext2D[];
 }
 
 /** Interface every game script must implement. */
 export interface GameScript {
-  /**
-   * When true, this script's `preload()` and `onLoad()` run before all
-   * other scripts. Use for scene loaders that must complete first.
-   */
-  priority?: boolean;
-  /**
-   * Declare resources needed before the game starts. Called once synchronously
-   * as a dry-run — calls to `game.loadModel()` here are recorded, not executed.
-   * The engine loads everything in parallel and tracks progress before `onLoad()` fires.
-   */
-  preload?(api: PreloadAPI): void | Promise<void>;
-  /**
-   * Called once after the map AND all preloaded resources are fully ready.
-   * Use this for one-time setup: mounting cameras, setting follow-models, etc.
-   * May be async — the engine will not block on the returned Promise.
-   */
-  onLoad?(api: GameScriptAPI): void | Promise<void>;
-  /** Called every other frame (~30 Hz). May be async — the engine will not block on the returned Promise. */
-  update(api: GameScriptAPI): void | Promise<void>;
-  /** Called by ThreeService on keydown, only when the FPS controller is active (not frozen). */
-  onKeyPressed?(key: string, api: GameScriptAPI): void | Promise<void>;
-  /** Called by ThreeService when a UI component sends an input event (e.g. conversation close). */
-  onInputEvent?(action: GameInput, api: GameScriptAPI): void | Promise<void>;
-  /**
-   * Called on every controller event: key presses, mouse input, and player
-   * action transitions (idle → walking, walking → jumping, etc.).
-   *
-   * @example
-   * onControllerEvent(api, event) {
-   *   if (event.type === CONTROLLER_EVENT_TYPE.ACTION_CHANGE) {
-   *     if (event.action === PLAYER_ACTION.WALKING)
-   *       game.animate('Rose FBX', 'Rose Walk', { duration: 200, easing: 'bezier' });
-   *     if (event.action === PLAYER_ACTION.IDLE)
-   *       game.animate('Rose FBX', 'Rose Idle', { duration: 300, easing: 'bezier' });
-   *   }
-   * }
-   */
-  onControllerEvent?(
-    event: _ControllerEvent,
-    api: GameScriptAPI,
-  ): void | Promise<void>;
+   /**
+    * When true, this script's `preload()` and `onLoad()` run before all
+    * other scripts. Use for scene loaders that must complete first.
+    */
+   priority?: boolean;
+   /**
+    * Declare resources needed before the game starts. Called once synchronously
+    * as a dry-run — calls to `game.loadModel()` here are recorded, not executed.
+    * The engine loads everything in parallel and tracks progress before `onLoad()` fires.
+    */
+   preload?(api: PreloadAPI): void | Promise<void>;
+   /**
+    * Called once after the map AND all preloaded resources are fully ready.
+    * Use this for one-time setup: mounting cameras, setting follow-models, etc.
+    * May be async — the engine will not block on the returned Promise.
+    */
+   onLoad?(api: GameScriptAPI): void | Promise<void>;
+   /** Called every other frame (~30 Hz). May be async — the engine will not block on the returned Promise. */
+   update(api: GameScriptAPI): void | Promise<void>;
+   /** Called by ThreeService on keydown, only when the FPS controller is active (not frozen). */
+   onKeyPressed?(key: string, api: GameScriptAPI): void | Promise<void>;
+   /** Called by ThreeService when a UI component sends an input event (e.g. conversation close). */
+   onInputEvent?(action: GameInput, api: GameScriptAPI): void | Promise<void>;
+   /**
+    * Called on every controller event: key presses, mouse input, and player
+    * action transitions (idle → walking, walking → jumping, etc.).
+    *
+    * @example
+    * onControllerEvent(api, event) {
+    *   if (event.type === CONTROLLER_EVENT_TYPE.ACTION_CHANGE) {
+    *     if (event.action === PLAYER_ACTION.WALKING)
+    *       game.animate('Rose FBX', 'Rose Walk', { duration: 200, easing: 'bezier' });
+    *     if (event.action === PLAYER_ACTION.IDLE)
+    *       game.animate('Rose FBX', 'Rose Idle', { duration: 300, easing: 'bezier' });
+    *   }
+    * }
+    */
+   onControllerEvent?(
+      event: _ControllerEvent,
+      api: GameScriptAPI,
+   ): void | Promise<void>;
 }

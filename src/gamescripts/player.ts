@@ -14,7 +14,7 @@ enum PlayerSpecialAction {
    WALK_CROUCH = `${PLAYER_ACTION.CROUCHING}${PLAYER_ACTION.WALKING}`,
 }
 
-export const animations: Partial<
+export const animationsTPS: Partial<
    Record<PLAYER_ACTION | PlayerSpecialAction, AnimationClipsFor<'Rose FBX'>>
 > = {
    [PLAYER_ACTION.IDLE]: 'Android Rest',
@@ -28,12 +28,18 @@ export const animations: Partial<
 export class PlayerScript implements GameScript {
    private wasCrouching = false;
 
-   animate(
+   private animationsFPS: Partial<
+      Record<PLAYER_ACTION, AnimationClipsFor<'Rose FBX'>>
+   > = {
+      [PLAYER_ACTION.IDLE]: 'FPS idle 2',
+   };
+
+   animateForOthers(
       game: GameScriptAPI,
       animation: AnimationClipsFor<'Rose FBX'>,
       options?: AnimateOptions,
    ) {
-      game.animate('Rose FBX', animation, options);
+      // game.animate('Rose FBX', animation, options);
 
       if (game.isConnected) {
          game.emitEvent('client:animationChange', {
@@ -43,9 +49,33 @@ export class PlayerScript implements GameScript {
       }
    }
 
+   playFPSIdle(
+      game: GameScriptAPI,
+      animation: AnimationClipsFor<'Rose FBX'> = this.animationsFPS[
+         PLAYER_ACTION.IDLE
+      ]!,
+   ) {
+      game.animate('Rose FBX', 'Android Rest', {
+         // i did an oopsie when creating the fps idle 2 animation
+         // so i need to play Android Rest with blending to have the right positions
+         duration: 400,
+         easing: 'bezier',
+      });
+
+      game.animate('Rose FBX', animation, {
+         // then we can play our animation
+         duration: 400,
+         easing: 'bezier',
+         blend: true,
+      });
+   }
+
    preload(game: PreloadAPI): void {
       game.loadModel('Rose FBX');
-      game.loadAnimation('Rose FBX', Object.values(animations));
+      game.loadAnimation('Rose FBX', [
+         ...Object.values(animationsTPS),
+         'FPS idle 2', // separate upper-body idle for blending with movement animations
+      ]);
 
       game.camera.create('playerCamera');
    }
@@ -81,7 +111,8 @@ export class PlayerScript implements GameScript {
          },
          camera: 'playerCamera',
       });
-      this.animate(game, 'Android Rest');
+      this.animateForOthers(game, 'Android Rest');
+      this.playFPSIdle(game);
    }
 
    update(_game: GameScriptAPI): void {
@@ -98,12 +129,14 @@ export class PlayerScript implements GameScript {
             actionKey = PlayerSpecialAction.WALK_CROUCH;
          }
 
-         const targetAnimation = animations[actionKey];
+         const targetAnimation = animationsTPS[actionKey];
          if (targetAnimation) {
-            this.animate(game, targetAnimation, {
+            this.animateForOthers(game, targetAnimation, {
                duration: 400,
                easing: 'bezier',
             });
+
+            this.playFPSIdle(game);
          }
       }
 

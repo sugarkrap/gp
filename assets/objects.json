@@ -1813,5 +1813,16 @@
     "defaultColor": "#ffffff",
     "modelUrl": "/models/props/ID913.gltf",
     "previewUrl": "/models/props/ID913_preview.png"
+  },
+  {
+    "id": "obj-model-props-mop",
+    "name": "Mop",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/mop.gltf",
+    "previewUrl": "/models/props/mop_preview.png"
   }
 ]

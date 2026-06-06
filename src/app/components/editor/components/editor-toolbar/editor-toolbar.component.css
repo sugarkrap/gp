@@ -661,3 +661,39 @@
   box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
   font-weight: bold;
 }
+
+/* ── Mount preview dropdowns ──────────────────────────────────────────────── */
+
+.preview-section {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.preview-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.preview-select ::ng-deep .select-trigger {
+  height: 20px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.preview-select ::ng-deep .select-value {
+  font-size: 10px;
+}
+
+.preview-loader {
+  font-size: 12px;
+  animation: spin 1s linear infinite;
+  width: 16px;
+  text-align: center;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

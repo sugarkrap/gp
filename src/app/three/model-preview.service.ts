@@ -112,10 +112,10 @@ export class ModelPreviewService {
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
-      alpha: false,
+      alpha: true,
     });
     renderer.setSize(SIZE, SIZE);
-    renderer.setClearColor(0xd4d0c8);
+    renderer.setClearColor(0x000000, 0);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
@@ -223,10 +223,10 @@ export class ModelPreviewService {
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
-      alpha: false,
+      alpha: true,
     });
     renderer.setSize(SIZE, SIZE);
-    renderer.setClearColor(0xd4d0c8);
+    renderer.setClearColor(0x000000, 0);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, 1, 0.001, 10000);

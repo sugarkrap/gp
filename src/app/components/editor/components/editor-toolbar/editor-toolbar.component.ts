@@ -15,9 +15,11 @@ import { DragSpawnService } from "../../../../common/services/drag-spawn.service
 import { BrushControlsComponent } from "../brush-controls/brush-controls.component";
 import { GizmoSelectorComponent } from "../gizmo-selector/gizmo-selector.component";
 import { TooltipDirective } from "../../../../common/directives/tooltip.directive";
+import { Select, type SelectOption } from "../select/select.component";
 import { PropAnimationService } from "../terrain-editor/services/prop-animation.service";
 import { BoundsService } from "../terrain-editor/services/bounds.service";
 import { PropCamerasService } from "../terrain-editor/services/prop-cameras.service";
+import { PropMountsService } from "../terrain-editor/services/prop-mounts.service";
 import { EditorTool } from "../../editor.types";
 import { BrushMode, BrushShape, PaintBrushType } from "../terrain-editor/terrain.types";
 import {
@@ -35,6 +37,7 @@ import { RoadToolComponent } from "../road-tool/road-tool.component";
     GizmoSelectorComponent,
     TooltipDirective,
     RoadToolComponent,
+    Select,
   ],
   templateUrl: "./editor-toolbar.component.html",
   styleUrl: "./editor-toolbar.component.css",
@@ -46,6 +49,7 @@ export class EditorToolbarComponent {
   propSvc = inject(PropAnimationService);
   boundsSvc = inject(BoundsService);
   camerasSvc = inject(PropCamerasService);
+  mountsSvc = inject(PropMountsService);
 
   /** Color-only textures paint as localized per-vertex decals. */
   readonly colorTextures = computed(() =>
@@ -119,6 +123,47 @@ export class EditorToolbarComponent {
     light: "💡 Light",
     camera: "📷 Camera",
   };
+
+  /** Models available for mount preview (must have a modelUrl). */
+  readonly previewModelOptions = computed<SelectOption[]>(() => {
+    const opts: SelectOption[] = [{ value: "", label: "— Model —" }];
+    for (const o of this.registry.objects()) {
+      if (o.modelUrl) opts.push({ value: o.id, label: o.name });
+    }
+    return opts;
+  });
+
+  readonly previewMountOptions = computed<SelectOption[]>(() => {
+    const opts: SelectOption[] = [{ value: "", label: "— Mount —" }];
+    for (const m of this.mountsSvc.mounts()) {
+      opts.push({ value: m.id, label: m.name });
+    }
+    return opts;
+  });
+
+  private previewDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onPreviewModelChange(value: string): void {
+    this._schedulePreviewUpdate(value, this.mountsSvc.previewMountId() ?? "");
+  }
+
+  onPreviewMountChange(value: string): void {
+    this._schedulePreviewUpdate(this.mountsSvc.previewModelDefId() ?? "", value);
+  }
+
+  private _schedulePreviewUpdate(modelDefId: string, mountId: string): void {
+    if (this.previewDebounceTimer) {
+      clearTimeout(this.previewDebounceTimer);
+      this.previewDebounceTimer = null;
+    }
+    this.mountsSvc.previewLoading.set(true);
+    this.previewDebounceTimer = setTimeout(() => {
+      this.previewDebounceTimer = null;
+      this.mountsSvc.previewModelDefId.set(modelDefId || null);
+      this.mountsSvc.previewMountId.set(mountId || null);
+      this.mountsSvc.previewLoading.set(false);
+    }, 250);
+  }
 
   /** Flat list of subgroups — avoids nested @for reconciliation issues. */
   readonly flatSubgroups = computed(() => {

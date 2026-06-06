@@ -133,6 +133,8 @@
         <app-animation-timeline [placed]="selectedPlacedObject()" />
       } @else if (propActiveTool() === 'cameras') {
         <app-prop-cameras />
+      } @else if (propActiveTool() === 'mounting') {
+        <app-prop-mounts [bones]="propModelBones()" [bonePositions]="propModelBonePositions()" />
       } @else if (propActiveTool() === 'bounding') {
         <app-prop-collisions />
       } @else {

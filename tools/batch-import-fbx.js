@@ -285,16 +285,19 @@ def wire_pbr(mat, maps):
         add_tex(maps['ao'], 'AO', (-700, -450))
 
 # Wire materials for every mesh object.
+# Only rebuild nodes when we found external textures — otherwise preserve
+# whatever the FBX importer loaded (including embedded textures).
 for obj in bpy.data.objects:
     if obj.type != 'MESH': continue
     for slot in obj.material_slots:
         mat = slot.material
         if not mat: continue
         maps = tex_map.get(mat.name)
-        if maps:
+        has_textures = maps and any(v for k, v in maps.items() if k != 'bumpScale')
+        if has_textures:
             wire_pbr(mat, maps)
         else:
-            print(f"  ℹ No texture map for material '{mat.name}'")
+            print(f"  ℹ Preserving imported nodes for material '{mat.name}' (no external textures found)")
 
 exported = []
 ${group ? `

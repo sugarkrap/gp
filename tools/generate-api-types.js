@@ -16,7 +16,7 @@
  *   pnpm generate-api-types
  */
 
-import { readFileSync, readdirSync, writeFileSync } from 'fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -27,6 +27,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const objects = JSON.parse(readFileSync(join(root, 'assets/objects.json'), 'utf8'));
 const animations = JSON.parse(readFileSync(join(root, 'assets/animations.json'), 'utf8'));
 
+let thumbnailsDb = {};
+try {
+  thumbnailsDb = JSON.parse(readFileSync(join(root, 'assets/thumbnails.json'), 'utf8'));
+} catch {
+  /* no thumbnails yet — fine */
+}
+
 const propAnimDir = join(root, 'assets/prop-animations');
 const propAnims = readdirSync(propAnimDir)
   .filter(f => f.endsWith('.json'))
@@ -36,6 +43,13 @@ const propAnims = readdirSync(propAnimDir)
 
 /** id → display name, e.g. "obj-model-props-Rose FBX" → "Rose FBX" */
 const idToName = Object.fromEntries(objects.map(o => [o.id, o.name]));
+
+/** name → previewUrl, e.g. "Rose FBX" → "/models/Rose/Rose_preview.png" */
+const nameToPreviewUrl = Object.fromEntries(
+  objects
+    .filter(o => o.previewUrl)
+    .map(o => [o.name, o.previewUrl])
+);
 
 /** All model display names (sorted for stable diffs). */
 const modelNames = objects.map(o => o.name).sort();
@@ -70,6 +84,32 @@ const union = (arr) =>
   arr.length === 0
     ? 'never'
     : arr.map(s => `  | ${q(s)}`).join('\n');
+
+// ── extract & write thumbnail PNGs ───────────────────────────────────────────
+
+let writtenThumbs = 0;
+let skippedThumbs = 0;
+for (const obj of objects) {
+  if (!obj.previewUrl || !obj.modelUrl) continue;
+  const thumbKey = obj.modelUrl;
+  const dataUrl = thumbnailsDb[thumbKey];
+  if (!dataUrl || typeof dataUrl !== 'string') {
+    skippedThumbs++;
+    continue;
+  }
+  const base64 = dataUrl.split(',')[1];
+  if (!base64) {
+    skippedThumbs++;
+    continue;
+  }
+  const outPath = join(root, 'assets', obj.previewUrl.replace(/^\//, ''));
+  const outDir = dirname(outPath);
+  if (!existsSync(outDir)) {
+    mkdirSync(outDir, { recursive: true });
+  }
+  writeFileSync(outPath, Buffer.from(base64, 'base64'));
+  writtenThumbs++;
+}
 
 // ── generate file ─────────────────────────────────────────────────────────────
 
@@ -139,6 +179,23 @@ const lines = [
   ' */',
   'export type CameraPath = `${ModelName}/${string}`;',
   '',
+  '// ── Model icons (thumbnails) ─────────────────────────────────────────────────',
+  '',
+  '/**',
+  ' * Relative URL path to the thumbnail preview for each model.',
+  ' * Generated from `assets/objects.json` `previewUrl` and extracted from',
+  ' * `assets/thumbnails.json`. Use in game UI `<img [src]=\"...\">`.',
+  ' *',
+  ' * @example',
+  ' * // In a template or script:',
+  ' * const url = ModelIcon["Rose FBX"]; // "/models/Rose/Rose_preview.png"',
+  ' */',
+  'export enum ModelIcon {',
+  ...Object.entries(nameToPreviewUrl)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, url]) => `  ${q(name)} = ${q(url)},`),
+  '}',
+  '',
 ];
 
 const out = lines.join('\n');
@@ -149,3 +206,4 @@ const propModelCount = Object.keys(propMapSorted).length;
 const propClipCount = Object.values(propMapSorted).reduce((n, c) => n + c.length, 0);
 console.log(`✓ Written ${outPath}`);
 console.log(`  ${modelNames.length} models | ${registryClips.length} registry clips | ${propClipCount} prop clips across ${propModelCount} models`);
+console.log(`  ${Object.keys(nameToPreviewUrl).length} icon entries | ${writtenThumbs} thumbs written | ${skippedThumbs} missing`);

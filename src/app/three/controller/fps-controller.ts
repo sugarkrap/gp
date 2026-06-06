@@ -156,6 +156,7 @@ export class FpsController {
   private readonly _onClick: () => void;
   private readonly _onMouseDown: (e: MouseEvent) => void;
   private readonly _onMouseUp: (e: MouseEvent) => void;
+  private readonly _onWheel: (e: WheelEvent) => void;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
@@ -220,6 +221,14 @@ export class FpsController {
         isCrouching: this._currentIsCrouching,
       });
     };
+    this._onWheel = (e) => {
+      this._fireEvent({
+        type: CONTROLLER_EVENT_TYPE.MOUSE_WHEEL_SCROLL,
+        wheelDelta: { x: e.deltaX, y: e.deltaY, z: e.deltaZ },
+        action: this._currentAction,
+        isCrouching: this._currentIsCrouching,
+      });
+    };
     this._onLockChange = () => {
       this._locked = document.pointerLockElement === this.domElement;
     };
@@ -234,6 +243,7 @@ export class FpsController {
     this.domElement.addEventListener("click", this._onClick);
     this.domElement.addEventListener("mousedown", this._onMouseDown);
     this.domElement.addEventListener("mouseup", this._onMouseUp);
+    this.domElement.addEventListener("wheel", this._onWheel, { passive: true });
   }
 
   get isLocked(): boolean {
@@ -864,6 +874,7 @@ export class FpsController {
     this.domElement.removeEventListener("click", this._onClick);
     this.domElement.removeEventListener("mousedown", this._onMouseDown);
     this.domElement.removeEventListener("mouseup", this._onMouseUp);
+    this.domElement.removeEventListener("wheel", this._onWheel);
     if (document.pointerLockElement === this.domElement)
       document.exitPointerLock();
   }

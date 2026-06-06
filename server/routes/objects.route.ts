@@ -212,3 +212,33 @@ objectsRouter.post("/:id/cameras", async (req: Request, res: Response) => {
     res.status(500).json({ error: (err as Error).message });
   }
 });
+
+/**
+ * POST /api/objects/:id/mounts — write the user-edited `mounts` array into
+ * the model's `.collision.json`, leaving all other fields intact.
+ */
+objectsRouter.post("/:id/mounts", async (req: Request, res: Response) => {
+  const id = req.params["id"];
+  if (!id) { res.status(400).json({ error: "Missing id" }); return; }
+  const body = req.body as { mounts?: unknown };
+  if (!Array.isArray(body.mounts)) {
+    res.status(400).json({ error: "Body must be { mounts: [...] }" });
+    return;
+  }
+  const gltfPath = await resolveModelGltfPath(id);
+  if (!gltfPath) { res.status(404).json({ error: "Object or model not found" }); return; }
+
+  const collisionPath = gltfPath.replace(/\.gltf$/, ".collision.json");
+  let existing: Record<string, unknown> = {};
+  try {
+    existing = JSON.parse(await fs.readFile(collisionPath, "utf-8"));
+  } catch { /* first write */ }
+  const next = { ...existing, mounts: body.mounts };
+  try {
+    await fs.writeFile(collisionPath, JSON.stringify(next, null, 2) + "\n");
+    triggerRefresh();
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});

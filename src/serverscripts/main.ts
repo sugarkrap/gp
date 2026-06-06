@@ -37,7 +37,7 @@ export class MainServerScript implements ServerScript {
       server.onEvent<Transform>('client:enteredGame', (transform, playerId) => {
          console.log(
             `Player ${playerId} entered the game with data:`,
-            transform,
+            transform.position,
          );
          this.players.set(playerId, { transform });
 
@@ -47,7 +47,6 @@ export class MainServerScript implements ServerScript {
       server.onEvent<PlayerAnimation>(
          'client:animationChange',
          (data, playerId) => {
-            console.log(`Player ${playerId} changed animation:`, data);
             server.emitEvent('server:animationChange', { playerId, ...data });
          },
       );

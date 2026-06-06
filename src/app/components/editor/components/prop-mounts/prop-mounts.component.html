@@ -1,0 +1,70 @@
+<div class="mounts-root">
+
+  <div class="mounts-toolbar">
+    <span class="title">Mounts</span>
+    <div class="spacer"></div>
+    <button class="ctrl-btn" title="Add mount" (click)="svc.addMount()">+ Mount</button>
+    <button
+      class="ctrl-btn danger"
+      title="Delete selected mount"
+      [disabled]="!svc.selectedId()"
+      (click)="svc.deleteSelected()"
+    >🗑</button>
+    @if (svc.saveStatus(); as status) {
+      <span class="save-status">{{ status }}</span>
+    }
+  </div>
+
+  @if (svc.mounts().length === 0) {
+    <div class="mounts-empty">
+      No mounts yet — click <strong>+ Mount</strong> to create one.
+    </div>
+  } @else {
+    <div class="mounts-list">
+      @for (mount of svc.mounts(); track mount.id) {
+        <div
+          class="mount-row"
+          [class.selected]="svc.selectedId() === mount.id"
+          (click)="selectMount(mount.id)"
+          (contextmenu)="openContextMenu($event, mount.id)"
+          (dblclick)="startRename(mount.id, mount.name, $event)"
+        >
+          <span class="mount-icon">⚓</span>
+          @if (editingId() === mount.id) {
+            <input
+              #nameInput
+              class="mount-name-input"
+              [(ngModel)]="editingText"
+              (blur)="commitRename()"
+              (keydown)="onRenameKeyDown($event)"
+              (click)="$event.stopPropagation()"
+            />
+          } @else {
+            <span class="mount-name">{{ mount.name }}</span>
+          }
+          <app-select
+            class="mount-bone-select"
+            [options]="boneOptions()"
+            [value]="mount.boneName ?? ''"
+            placeholder="— Bone —"
+            (valueChange)="setBone(mount.id, $event)"
+          />
+          <span class="mount-pos">
+            pos ({{ mount.position[0].toFixed(2) }}, {{ mount.position[1].toFixed(2) }}, {{ mount.position[2].toFixed(2) }})
+          </span>
+        </div>
+      }
+    </div>
+  }
+
+</div>
+
+@if (contextMenuVisible()) {
+  <app-context-menu
+    [x]="contextMenuX()"
+    [y]="contextMenuY()"
+    [items]="contextMenuItems"
+    (select)="onContextMenuSelect($event)"
+    (close)="contextMenuVisible.set(false)"
+  />
+}

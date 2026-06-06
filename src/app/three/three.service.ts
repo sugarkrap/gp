@@ -11,7 +11,7 @@ import type {
   FpsControllerAPI,
   DecalMapAPI,
 } from "../../api/game-api.types";
-import { UI, type SpawnPropOptions, type SpawnedProp } from "../../api/game-api.types";
+import { UI, type SpawnPropOptions, type SpawnedProp, type PropMountOptions } from "../../api/game-api.types";
 import { FpsController } from "./controller/fps-controller";
 import type { MountConfig } from "./controller/fps-controller";
 import { GameBridgeService } from "../../api/game-bridge.service";
@@ -591,6 +591,122 @@ export class ThreeService {
     return this._makeSpawnedProp(propId);
   }
 
+  /**
+   * Mount a spawned prop onto another model or prop.
+   *
+   * Reparents the source prop's Three.js group so it follows the target
+   * automatically when the target moves or animates.
+   */
+  propMountTo(
+    sourceNameOrId: string,
+    targetNameOrId: string,
+    options?: PropMountOptions,
+  ): void {
+    const sourceEntry = this._resolveSpawnEntry(sourceNameOrId);
+    if (!sourceEntry) {
+      console.warn(`[prop.mountTo] Source prop '${sourceNameOrId}' not found.`);
+      return;
+    }
+
+    const targetEntry = this._resolveSpawnEntry(targetNameOrId);
+    if (!targetEntry) {
+      console.warn(`[prop.mountTo] Target '${targetNameOrId}' not found.`);
+      return;
+    }
+
+    const sourceGroup = sourceEntry.group;
+    let parentObj: THREE.Object3D = targetEntry.group;
+    const basePos = new THREE.Vector3(0, 0, 0);
+    const baseQuat = new THREE.Quaternion(0, 0, 0, 1);
+
+    // Bone attachment?
+    if (options?.targetBoneToMount) {
+      const bone =
+        this.findBone(targetEntry.name, options.targetBoneToMount) ??
+        targetEntry.group.getObjectByName(options.targetBoneToMount);
+      if (bone) {
+        parentObj = bone;
+      } else {
+        console.warn(
+          `[prop.mountTo] Bone '${options.targetBoneToMount}' not found on '${targetNameOrId}', mounting to model root.`,
+        );
+      }
+    }
+
+    // Mount point?
+    if (options?.targetMountPointName) {
+      const mount = targetEntry.collisionData?.mounts?.find(
+        (m) => m.name === options!.targetMountPointName,
+      );
+      if (mount) {
+        basePos.set(mount.position[0], mount.position[1], mount.position[2]);
+        if (mount.quaternion) {
+          baseQuat.set(
+            mount.quaternion[0],
+            mount.quaternion[1],
+            mount.quaternion[2],
+            mount.quaternion[3],
+          );
+        }
+      } else {
+        console.warn(
+          `[prop.mountTo] Mount point '${options.targetMountPointName}' not found on '${targetNameOrId}'.`,
+        );
+      }
+    }
+
+    // Apply user position tweak
+    if (options?.position) {
+      const p = options.position;
+      if (Array.isArray(p)) {
+        basePos.x += p[0];
+        basePos.y += p[1];
+        basePos.z += p[2];
+      } else {
+        basePos.x += p.x;
+        basePos.y += p.y;
+        basePos.z += p.z;
+      }
+    }
+
+    // Apply user rotation tweak
+    if (options?.rotation) {
+      const r = options.rotation;
+      let tweakQuat: THREE.Quaternion;
+      if (Array.isArray(r)) {
+        tweakQuat = new THREE.Quaternion(r[0], r[1], r[2], r[3]);
+      } else if ("w" in r) {
+        tweakQuat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+      } else {
+        const euler = new THREE.Euler(r.x, r.y, r.z);
+        tweakQuat = new THREE.Quaternion().setFromEuler(euler);
+      }
+      baseQuat.multiply(tweakQuat);
+    }
+
+    // Preserve local scale across reparenting
+    const localScale = sourceGroup.scale.clone();
+
+    // Reparent
+    if (sourceGroup.parent) {
+      sourceGroup.parent.remove(sourceGroup);
+    }
+    parentObj.add(sourceGroup);
+
+    // Apply local transform
+    sourceGroup.position.copy(basePos);
+    sourceGroup.quaternion.copy(baseQuat);
+    sourceGroup.scale.copy(localScale);
+    sourceGroup.updateMatrix();
+    sourceGroup.updateWorldMatrix(true, false);
+  }
+
+  private _resolveSpawnEntry(nameOrId: string): import("./game-entities.service").SpawnEntry | undefined {
+    return this.entitiesSvc.spawnEntries.find(
+      (e) => e.id === nameOrId || e.name === nameOrId,
+    );
+  }
+
   private _makeSpawnedProp(spawnId: string): SpawnedProp {
     const three = this;
     return {
@@ -626,6 +742,9 @@ export class ThreeService {
         }
         g.updateWorldMatrix(true, false);
         three.entitiesSvc.updateStaticBounds(spawnId);
+      },
+      mountTo(target: string, options?: PropMountOptions): void {
+        three.propMountTo(spawnId, target, options);
       },
     };
   }

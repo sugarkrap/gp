@@ -1,0 +1,36 @@
+
+.inventory {
+    position: absolute;
+    bottom: 1em;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+    background: rgba(0, 0, 0, .3);
+    border: 1px solid rgba(255, 255, 255, .7);
+    padding: .5em;
+
+    justify-content: center;
+    align-items: center;
+    box-shadow: 2px 2px 0px rgba(0, 0, 0, .5);
+
+    &__item {
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        border: 1px solid transparent;
+
+        &.selected {
+            border-color: white;
+        }
+
+        img {
+            width: 24px;
+            height: 24px;
+            object-fit: contain;
+        }
+    }
+}

@@ -116,6 +116,8 @@ export interface CollisionFile {
   boxes?: BoundingShape[];
   /** Named camera positions in model-local space, authored in the prop-camera tool. */
   cameras?: PropCamera[];
+  /** Named mount anchors in model-local space, authored in the prop-mounting tool. */
+  mounts?: PropMount[];
 }
 
 /** A named camera mount authored in the prop-camera tool. Position and orientation are model-local. */
@@ -130,6 +132,21 @@ export interface PropCamera {
    * The FPS controller should align the model so that its front (−Z) matches
    * this direction when the player occupies this camera.
    * Defaults to identity [0, 0, 0, 1] when absent (legacy records).
+   */
+  quaternion?: [number, number, number, number];
+}
+
+/** A named anchor mount authored in the prop-mounting tool. Position and orientation are model-local. */
+export interface PropMount {
+  id: string;
+  name: string;
+  /** Optional bone name this mount is relative to (runtime parenting). */
+  boneName?: string;
+  /** Model-local position [x, y, z]. */
+  position: [number, number, number];
+  /**
+   * Model-local orientation quaternion [x, y, z, w].
+   * Defaults to identity [0, 0, 0, 1] when absent.
    */
   quaternion?: [number, number, number, number];
 }

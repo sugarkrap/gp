@@ -14,14 +14,14 @@ interface PlayerData {
    mesh: SpawnedProp;
 }
 
-/** Convert a server quaternion (object or array) to Euler angles for spawnProp. */
+/** Convert a server quaternion (object or array) to Euler angles for game.prop.spawn. */
 function toEulerRotation(
    rot: { x: number; y: number; z: number; w: number } | number[],
 ): { x: number; y: number; z: number } {
    const [x, y, z, w] = Array.isArray(rot) ? rot : [rot.x, rot.y, rot.z, rot.w];
    const q = new Quaternion(x, y, z, w);
    const euler = new Euler().setFromQuaternion(q);
-   return { x: euler.x, y: euler.y, z: euler.z };
+   return { x: euler.x, y: euler.y - Math.PI / 1.5, z: euler.z };
 }
 
 class MultiplayerSync implements GameScript {
@@ -32,10 +32,12 @@ class MultiplayerSync implements GameScript {
 
    onLoad(game: GameScriptAPI): void {
       const controller = game.get('fps.controller');
+
       if (!controller) {
          console.error('FPS controller API not available');
          return;
       }
+
       game
          .connectTo('ws://localhost:3002', 'george')
          .then(({ playerId, players }) => {
@@ -72,7 +74,7 @@ class MultiplayerSync implements GameScript {
                         console.log(`Player ${id} already spawned — skipping.`);
                         continue;
                      }
-                     const prop = await game.spawnProp('Rose FBX', {
+                     const prop = await game.prop.spawn('Rose FBX', {
                         position: player.transform.position,
                         rotation: toEulerRotation(player.transform.rotation),
                      });
@@ -90,10 +92,8 @@ class MultiplayerSync implements GameScript {
                position: { x: number; y: number; z: number };
                rotation: { x: number; y: number; z: number; w: number };
             }>('server:onPlayerMove', (data) => {
-               if (data.playerId === playerId) return;
                const existingPlayer = this.players.get(data.playerId);
                if (existingPlayer?.mesh) {
-                  console.log('yes');
                   existingPlayer.mesh.set('position', data.position);
                   existingPlayer.mesh.set(
                      'rotation',
@@ -105,7 +105,6 @@ class MultiplayerSync implements GameScript {
             game.onEvent<PlayerAnimation & { playerId: string }>(
                'server:animationChange',
                (data) => {
-                  console.log(data);
                   const player = this.players.get(data.playerId);
                   if (player?.mesh) {
                      console.log(

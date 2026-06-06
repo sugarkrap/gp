@@ -35,13 +35,16 @@ import { StyleShaderService } from "../../../../three/style-shader.service";
 import { DragSpawnService } from "../../../../common/services/drag-spawn.service";
 import { AnimationTimelineComponent } from "../animation-timeline/animation-timeline.component";
 import { PropCamerasComponent } from "../prop-cameras/prop-cameras.component";
+import { PropMountsComponent } from "../prop-mounts/prop-mounts.component";
 import { PropCollisionsComponent } from "../prop-collisions/prop-collisions.component";
 import { PropAnimationService } from "./services/prop-animation.service";
 import { BoundsService } from "./services/bounds.service";
 import { PropCamerasService } from "./services/prop-cameras.service";
+import { PropMountsService } from "./services/prop-mounts.service";
 import { SkeletonOverlay } from "./skeleton-overlay";
 import { BoundsOverlay } from "./bounds-overlay";
 import { CameraOverlay } from "./camera-overlay";
+import { MountOverlay } from "./mount-overlay";
 import { BoneMatchDialogComponent } from "../bone-match-dialog/bone-match-dialog.component";
 import {
   loadFbxClip,
@@ -66,6 +69,7 @@ import { AssetRegistryService } from "../../../../common/services/asset-registry
     AnimationTimelineComponent,
     BoneMatchDialogComponent,
     PropCamerasComponent,
+    PropMountsComponent,
     PropCollisionsComponent,
     ToastComponent,
   ],
@@ -103,6 +107,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly propSvc = inject(PropAnimationService);
   readonly boundsSvc = inject(BoundsService);
   readonly camerasSvc = inject(PropCamerasService);
+  readonly mountsSvc = inject(PropMountsService);
   readonly ghostSvc = inject(TerrainGhostService);
   readonly roadSvc = inject(TerrainRoadService);
 
@@ -205,6 +210,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   );
   /** Set once the WebGPU scene has finished init (prop-scene effect guards on it). */
   private readonly sceneReady = signal(false);
+  /** Bone names of the model currently in the prop scene. */
+  readonly propModelBones = signal<string[]>([]);
+  /** Model-local positions of bones (used to snap mounts to bone origins). */
+  readonly propModelBonePositions = signal<Map<string, { x: number; y: number; z: number }>>(new Map());
+  /** Preview model group currently mounted in the prop scene. */
+  private previewModelGroup: THREE.Group | null = null;
 
   constructor() {
     // Auto-switch back to Scene tab when selection is lost while on Prop tab.
@@ -276,6 +287,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
       if (tool === "bounding") this.activateBoundsOverlay();
       else if (tool === "cameras") this.activateCamerasOverlay();
+      else if (tool === "mounting") this.activateMountsOverlay();
       else this.activateSkeletonOverlay();
     });
 
@@ -325,6 +337,46 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
     });
 
+    // Mount overlay: keep markers in sync with service mounts list.
+    effect(() => {
+      const mounts = this.mountsSvc.mounts();
+      this.mountsOverlay?.setMarkers(mounts);
+      this.syncMountHolderToSelection();
+    });
+
+    // Mount overlay: drive gizmo + highlight from selection.
+    effect(() => {
+      const id = this.mountsSvc.selectedId();
+      this.mountsOverlay?.setSelected(id);
+      this.syncMountHolderToSelection();
+    });
+
+    // Mount overlay: re-route gizmo mode when tool is active.
+    effect(() => {
+      const mode = this.mountsSvc.gizmoMode();
+      if (this.sceneSvc.propActive() && this.propActiveTool() === "mounting") {
+        this.sceneSvc.propTransform?.setMode(mode);
+      }
+    });
+
+    // Mount preview: load/unload a secondary model when the toolbar preview
+    // dropdowns change or when the mount data is edited. Guards on prop scene
+    // + mounting tool.
+    effect(() => {
+      const modelDefId = this.mountsSvc.previewModelDefId();
+      const mountId = this.mountsSvc.previewMountId();
+      const _ = this.mountsSvc.mounts(); // re-run when mounts are edited
+      if (!this.sceneSvc.propActive() || this.propActiveTool() !== "mounting" || !this.propModelRef) {
+        this._clearPreviewModel();
+        return;
+      }
+      if (modelDefId && mountId) {
+        void this._updatePreviewModel(modelDefId, mountId);
+      } else {
+        this._clearPreviewModel();
+      }
+    });
+
     // Register the Del-key bridge so the editor-level handler can delete the
     // currently-selected box without reaching into our internals.
     this.boundsSvc.editing = {
@@ -342,6 +394,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private camerasOverlay: CameraOverlay | null = null;
   /** Empty Object3D the gizmo attaches to while editing a camera mount. */
   private cameraHolder: THREE.Object3D | null = null;
+  private mountsOverlay: MountOverlay | null = null;
+  /** Empty Object3D the gizmo attaches to while editing a mount anchor. */
+  private mountHolder: THREE.Object3D | null = null;
   private propModelRef: THREE.Group | null = null;
   private readonly onPropGizmoDrag = (e: { value: boolean }): void => {
     if (e.value) {
@@ -364,6 +419,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
       return;
     }
+    if (this.propActiveTool() === "mounting") {
+      const sel = this.mountsSvc.selected();
+      if (sel) {
+        this.mountsOverlay?.setVisible(sel.id, true);
+        this.commitMountHolder();
+      }
+      return;
+    }
     const bone = this.propSvc.selectedBone();
     if (bone && this.propSvc.editing?.hasClip()) {
       this.propSvc.editing.commitBoneKeyframe(bone.name);
@@ -375,6 +438,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.updateBoundsOverlayFromHolder();
     } else if (this.propActiveTool() === "cameras") {
       this.updateCameraMarkerFromHolder();
+    } else if (this.propActiveTool() === "mounting") {
+      this.updateMountMarkerFromHolder();
     }
   };
 
@@ -382,6 +447,17 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (this.propModelRef === model) return; // already isolating this model
     this.exitProp(); // switch models cleanly if a different one was active
     this.propModelRef = model;
+    const bones = this.propSvc.collectBones(model);
+    this.propModelBones.set(bones.map((b) => b.name));
+    const bonePosMap = new Map<string, { x: number; y: number; z: number }>();
+    const invModelWorld = new THREE.Matrix4().copy(model.matrixWorld).invert();
+    for (const bone of bones) {
+      const worldPos = new THREE.Vector3();
+      bone.getWorldPosition(worldPos);
+      const localPos = worldPos.clone().applyMatrix4(invModelWorld);
+      bonePosMap.set(bone.name, { x: localPos.x, y: localPos.y, z: localPos.z });
+    }
+    this.propModelBonePositions.set(bonePosMap);
     this.sceneSvc.enterPropScene(model);
     this.sceneSvc.propTransform?.addEventListener(
       "dragging-changed",
@@ -406,10 +482,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.onPropGizmoChange,
     );
     this.tearDownOverlays();
+    this._clearPreviewModel();
     this.propModelRef = null;
+    this.propModelBones.set([]);
+    this.propModelBonePositions.set(new Map());
     this.propSvc.selectedBone.set(null);
     this.propSvc.hoveredBoneName.set(null);
     this.boundsSvc.clear();
+    this.mountsSvc.clear();
     this.sceneSvc.exitPropScene();
     // Restore terrain orbit state (prop entry forced it off).
     this.sceneSvc.controls.enabled = this.navMode();
@@ -445,6 +525,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private activateSkeletonOverlay(): void {
     if (!this.propModelRef || !this.sceneSvc.propScene) return;
     this.tearDownBoundsOverlay();
+    this.tearDownCamerasOverlay();
+    this.tearDownMountsOverlay();
     if (this.propOverlay) return; // already active
 
     const model = this.propModelRef;
@@ -462,6 +544,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private activateBoundsOverlay(): void {
     if (!this.propModelRef || !this.sceneSvc.propScene) return;
     this.tearDownSkeletonOverlay();
+    this.tearDownCamerasOverlay();
+    this.tearDownMountsOverlay();
     if (!this.boundsOverlay) {
       this.boundsOverlay = new BoundsOverlay();
       this.propModelRef.add(this.boundsOverlay.group);
@@ -507,6 +591,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (!this.propModelRef || !this.sceneSvc.propScene) return;
     this.tearDownSkeletonOverlay();
     this.tearDownBoundsOverlay();
+    this.tearDownMountsOverlay();
     if (!this.camerasOverlay) {
       this.camerasOverlay = new CameraOverlay();
       this.propModelRef.add(this.camerasOverlay.group);
@@ -538,6 +623,92 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (this.camerasOverlay) {
       this.camerasOverlay.dispose();
       this.camerasOverlay = null;
+    }
+  }
+
+  private activateMountsOverlay(): void {
+    if (!this.propModelRef || !this.sceneSvc.propScene) return;
+    this.tearDownSkeletonOverlay();
+    this.tearDownBoundsOverlay();
+    this.tearDownCamerasOverlay();
+    if (!this.mountsOverlay) {
+      this.mountsOverlay = new MountOverlay();
+      this.propModelRef.add(this.mountsOverlay.group);
+      this.mountHolder = new THREE.Object3D();
+      this.mountHolder.name = "mount-holder";
+      this.mountHolder.visible = false;
+      this.propModelRef.add(this.mountHolder);
+    }
+    const defId3 =
+      this._directPropEntry()?.defId ?? this.selectedPlacedObject()?.defId;
+    if (defId3 && this.mountsSvc.defId() !== defId3) {
+      void this.mountsSvc.load(defId3);
+    } else {
+      this.mountsOverlay.setMarkers(this.mountsSvc.mounts());
+    }
+    this.sceneSvc.propTransform?.setMode(this.mountsSvc.gizmoMode());
+    this.syncMountHolderToSelection();
+  }
+
+  private tearDownMountsOverlay(): void {
+    const tc = this.sceneSvc.propTransform;
+    if (tc) {
+      tc.detach();
+      tc.getHelper().visible = false;
+    }
+    if (this.mountHolder?.parent)
+      this.mountHolder.parent.remove(this.mountHolder);
+    this.mountHolder = null;
+    if (this.mountsOverlay) {
+      this.mountsOverlay.dispose();
+      this.mountsOverlay = null;
+    }
+  }
+
+  private syncMountHolderToSelection(): void {
+    if (!this.mountsOverlay || !this.mountHolder) return;
+    const sel = this.mountsSvc.selected();
+    const tc = this.sceneSvc.propTransform;
+    if (!sel || !tc) {
+      tc?.detach();
+      if (tc) tc.getHelper().visible = false;
+      return;
+    }
+    this.mountHolder.position.set(
+      sel.position[0],
+      sel.position[1],
+      sel.position[2],
+    );
+    if (sel.quaternion) {
+      this.mountHolder.quaternion.set(
+        sel.quaternion[0],
+        sel.quaternion[1],
+        sel.quaternion[2],
+        sel.quaternion[3],
+      );
+    } else {
+      this.mountHolder.quaternion.identity();
+    }
+    this.mountHolder.scale.setScalar(1);
+    tc.attach(this.mountHolder);
+    tc.getHelper().visible = true;
+  }
+
+  private commitMountHolder(): void {
+    const sel = this.mountsSvc.selected();
+    const holder = this.mountHolder;
+    if (!sel || !holder) return;
+    this.mountsSvc.setFromObject(sel.id, holder);
+  }
+
+  private updateMountMarkerFromHolder(): void {
+    const sel = this.mountsSvc.selected();
+    const holder = this.mountHolder;
+    if (!sel || !holder || !this.mountsOverlay) return;
+    const mesh = this.mountsOverlay["meshes"].get(sel.id);
+    if (mesh) {
+      mesh.position.copy(holder.position);
+      mesh.quaternion.copy(holder.quaternion);
     }
   }
 
@@ -592,6 +763,105 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tearDownSkeletonOverlay();
     this.tearDownBoundsOverlay();
     this.tearDownCamerasOverlay();
+    this.tearDownMountsOverlay();
+  }
+
+  // ── Mount preview model ─────────────────────────────────────────────────────
+
+  private async _updatePreviewModel(modelDefId: string, mountId: string): Promise<void> {
+    if (!this.propModelRef) return;
+    const mount = this.mountsSvc.mounts().find((m) => m.id === mountId);
+    if (!mount) {
+      this._clearPreviewModel();
+      return;
+    }
+
+    // If the preview model is already loaded and it's the same def, just reposition.
+    const currentPreviewDefId = this.previewModelGroup?.userData["previewDefId"] as string | undefined;
+    if (currentPreviewDefId !== modelDefId) {
+      this._clearPreviewModel();
+      const def = this.assetRegistry.objects().find((o) => o.id === modelDefId);
+      if (!def?.modelUrl) return;
+      const loader = new GLTFLoader();
+      try {
+        const gltf = await loader.loadAsync(def.modelUrl);
+        const model = gltf.scene as THREE.Group;
+        this.objectsSvc.fixModelMaterials(model);
+        model.userData["previewDefId"] = modelDefId;
+        model.userData["isPreview"] = true;
+        this.previewModelGroup = model;
+      } catch (err) {
+        console.warn(`[mount preview] Failed to load model '${modelDefId}':`, err);
+        return;
+      }
+    }
+
+    if (!this.previewModelGroup) return;
+
+    // Determine parent and local transform.
+    let parentObj: THREE.Object3D = this.propModelRef;
+    const localPos = new THREE.Vector3(
+      mount.position[0],
+      mount.position[1],
+      mount.position[2],
+    );
+    const localQuat = new THREE.Quaternion(
+      mount.quaternion?.[0] ?? 0,
+      mount.quaternion?.[1] ?? 0,
+      mount.quaternion?.[2] ?? 0,
+      mount.quaternion?.[3] ?? 1,
+    );
+
+    if (mount.boneName) {
+      const bone =
+        this.propModelRef.getObjectByName(mount.boneName) ??
+        this.propSvc.collectBones(this.propModelRef).find((b) => b.name === mount.boneName);
+      if (bone) {
+        parentObj = bone;
+        // Convert model-local mount transform to bone-local.
+        const mountWorld = localPos.clone().applyMatrix4(this.propModelRef.matrixWorld);
+        const boneInvWorld = new THREE.Matrix4().copy(bone.matrixWorld).invert();
+        localPos.copy(mountWorld.applyMatrix4(boneInvWorld));
+        const modelWorldQuat = this.propModelRef.getWorldQuaternion(new THREE.Quaternion());
+        localQuat.premultiply(modelWorldQuat);
+        const boneWorldQuat = bone.getWorldQuaternion(new THREE.Quaternion());
+        localQuat.premultiply(new THREE.Quaternion().copy(boneWorldQuat).invert());
+      } else {
+        console.warn(`[mount preview] Bone '${mount.boneName}' not found.`);
+      }
+    }
+
+    if (this.previewModelGroup.parent !== parentObj) {
+      if (this.previewModelGroup.parent) {
+        this.previewModelGroup.parent.remove(this.previewModelGroup);
+      }
+      parentObj.add(this.previewModelGroup);
+    }
+    this.previewModelGroup.position.copy(localPos);
+    this.previewModelGroup.quaternion.copy(localQuat);
+    this.previewModelGroup.scale.setScalar(1);
+    this.previewModelGroup.updateMatrix();
+    this.previewModelGroup.updateWorldMatrix(true, false);
+  }
+
+  private _clearPreviewModel(): void {
+    if (!this.previewModelGroup) return;
+    if (this.previewModelGroup.parent) {
+      this.previewModelGroup.parent.remove(this.previewModelGroup);
+    }
+    // Dispose geometries/materials to avoid leaks.
+    this.previewModelGroup.traverse((child: THREE.Object3D) => {
+      const mesh = child as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      if (mesh.material) {
+        if (Array.isArray(mesh.material)) {
+          for (const m of mesh.material) m.dispose();
+        } else {
+          (mesh.material as THREE.Material).dispose();
+        }
+      }
+    });
+    this.previewModelGroup = null;
   }
 
   /** Position/orient the holder at the selected shape; attach the gizmo to it. */
@@ -813,6 +1083,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.canvasRef.nativeElement.style.cursor = id ? "pointer" : "";
       return;
     }
+    if (this.propActiveTool() === "mounting") {
+      const id = this.mountsOverlay?.pick(this.sceneSvc.raycaster) ?? null;
+      this.mountsOverlay?.setHover(id);
+      this.canvasRef.nativeElement.style.cursor = id ? "pointer" : "";
+      return;
+    }
     if (!this.propOverlay) return;
     const bone = this.propOverlay.pick(this.sceneSvc.raycaster);
     this.propSvc.hoveredBoneName.set(bone?.name ?? null);
@@ -845,6 +1121,19 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       const id = this.boundsOverlay?.pick(this.sceneSvc.raycaster) ?? null;
       // Click on empty space deselects (matches the timeline's behaviour).
       this.boundsSvc.selectedId.set(id);
+      return;
+    }
+    if (this.propActiveTool() === "mounting") {
+      const gizmoHelper = this.sceneSvc.propTransform?.getHelper();
+      if (gizmoHelper?.visible) {
+        const gizmoHits = this.sceneSvc.raycaster.intersectObject(
+          gizmoHelper,
+          true,
+        );
+        if (gizmoHits.length > 0) return;
+      }
+      const id = this.mountsOverlay?.pick(this.sceneSvc.raycaster) ?? null;
+      this.mountsSvc.selectedId.set(id);
       return;
     }
     if (!this.propOverlay) return;
@@ -1821,6 +2110,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
           const cur = this.camerasSvc.gizmoMode();
           const next = camModes[(camModes.indexOf(cur) + 1) % camModes.length];
           this.camerasSvc.gizmoMode.set(next);
+        } else if (this.propActiveTool() === "mounting") {
+          // In the mounting tool, Tab cycles only translate / rotate (no scale).
+          const mountModes: GizmoMode[] = ["translate", "rotate"];
+          const cur = this.mountsSvc.gizmoMode();
+          const next = mountModes[(mountModes.indexOf(cur) + 1) % mountModes.length];
+          this.mountsSvc.gizmoMode.set(next);
         } else {
           // In the prop scene, Tab cycles the bone gizmo mode.
           const cur = this.propSvc.boneGizmoMode();
@@ -1867,6 +2162,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         ) {
           e.preventDefault();
           this.boundsSvc.editing.deleteSelected();
+        } else if (
+          this.propActiveTool() === "mounting" &&
+          this.mountsSvc.selectedId()
+        ) {
+          e.preventDefault();
+          this.mountsSvc.deleteSelected();
         }
       } else if (this.objectsSvc.selectedIds().size > 0) {
         this.deleteSelected();

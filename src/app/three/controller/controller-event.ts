@@ -5,6 +5,7 @@ export enum CONTROLLER_EVENT_TYPE {
   MOUSE_MOVE = "mouse_move",
   MOUSE_DOWN = "mouse_down",
   MOUSE_UP = "mouse_up",
+  MOUSE_WHEEL_SCROLL = "mouse_wheel_scroll",
   ACTION_CHANGE = "action_change",
 }
 
@@ -49,6 +50,12 @@ export interface ControllerEvent {
    * On `ACTION_CHANGE` events this is the *new* action.
    */
   action: PLAYER_ACTION;
+  /**
+   * Scroll delta — present for `MOUSE_WHEEL_SCROLL` events.
+   * `y` > 0 means scroll down/out; `y` < 0 means scroll up/in
+   * (matches DOM `WheelEvent.deltaY`).
+   */
+  wheelDelta?: { x: number; y: number; z: number };
   /**
    * Whether the player is in a crouching stance — always present.
    * Independent of `action`: WALKING can occur while crouching.

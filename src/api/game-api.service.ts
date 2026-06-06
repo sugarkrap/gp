@@ -17,6 +17,7 @@ import type {
   LoadModelOptions,
   SpawnPropOptions,
   SpawnedProp,
+  PropMountOptions,
   TweenOptions,
   AnimateOptions,
   SettingsTree,
@@ -117,6 +118,14 @@ export class GameApiService {
 
   async spawnProp(name: string, options?: SpawnPropOptions): Promise<SpawnedProp> {
     return this.threeSvc.spawnProp(name, options);
+  }
+
+  propMountTo(
+    propThatWillBeMountedNameOrId: string,
+    targetModelNameOrPropId: string,
+    options?: PropMountOptions,
+  ): void {
+    this.threeSvc.propMountTo(propThatWillBeMountedNameOrId, targetModelNameOrPropId, options);
   }
 
   wait(ms: number): Promise<void> {
@@ -223,7 +232,10 @@ export class GameApiService {
       camera:              this.camera,
       wait:                (ms: number) => this.wait(ms),
       loadModel:           (name: string, options?: LoadModelOptions) => this.loadModel(name, options),
-      spawnProp:           (name: string, options?: SpawnPropOptions) => this.spawnProp(name, options),
+      prop:                {
+        spawn:   (name: string, options?: SpawnPropOptions) => this.spawnProp(name, options),
+        mountTo: (propId: string, target: string, options?: PropMountOptions) => this.propMountTo(propId, target, options),
+      },
       animate:             (modelName: string, clipName: string, options?: boolean | AnimateOptions) =>
         this.animate(modelName, clipName, options),
       tween:               (from: number, to: number, options: TweenOptions, onUpdate: (v: number) => void) =>
