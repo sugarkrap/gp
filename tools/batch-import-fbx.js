@@ -211,7 +211,7 @@ function findTexturesExact(matName, textureDir, index) {
  * @param {string}  opts.baseName Required when opts.group is true.
  */
 function buildPackBlenderScript(fbxPath, texMap, outDir, opts = {}) {
-  const { group = false, baseName = "" } = opts;
+  const { group = false, baseName = "", texturesDir = "" } = opts;
   const texMapJson = JSON.stringify(texMap);
   return `
 import bpy, os, json, addon_utils
@@ -221,10 +221,31 @@ except: pass
 fbx_path = ${JSON.stringify(fbxPath)}
 tex_map  = json.loads(${JSON.stringify(texMapJson)})
 out_dir  = ${JSON.stringify(outDir)}
+tex_dir  = ${JSON.stringify(texturesDir)}
 
 os.makedirs(out_dir, exist_ok=True)
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete()
 bpy.ops.import_scene.fbx(filepath=fbx_path, use_image_search=False)
+
+# Fix broken image paths: FBX often references textures via absolute paths
+# from the original author's machine. If the filepath doesn't exist, try to
+# match by basename against our local textures/ directory.
+if tex_dir and os.path.isdir(tex_dir):
+    basename_map = {}
+    for f in os.listdir(tex_dir):
+        if f.lower().endswith(('.png', '.jpg', '.jpeg')):
+            norm = os.path.basename(f).lower().replace(' ', '_')
+            basename_map[norm] = os.path.join(tex_dir, f)
+    for img in bpy.data.images:
+        if not img.filepath:
+            continue
+        abs_path = bpy.path.abspath(img.filepath)
+        if os.path.exists(abs_path):
+            continue
+        base = os.path.basename(img.filepath).lower().replace(' ', '_')
+        if base in basename_map:
+            img.filepath = basename_map[base]
+            print(f"  🔧 Fixed image path: {base} → {basename_map[base]}")
 
 def wire_pbr(mat, maps):
     if not (mat and mat.use_nodes): return
@@ -392,7 +413,7 @@ async function processFbxPack(fbxFile, group = false) {
   }
 
   // 3. Run Blender: wire PBR per material, export glTF(s).
-  const script = buildPackBlenderScript(fbxFile, texMap, outDir, { group, baseName });
+  const script = buildPackBlenderScript(fbxFile, texMap, outDir, { group, baseName, texturesDir: IMPORT_TEXTURES_DIR });
   const ok = runBlender(script, baseName);
   if (!ok) return [];
 

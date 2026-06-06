@@ -1824,5 +1824,60 @@
     "defaultColor": "#ffffff",
     "modelUrl": "/models/props/mop.gltf",
     "previewUrl": "/models/props/mop_preview.png"
+  },
+  {
+    "id": "obj-model-props-cap",
+    "name": "Cap",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/cap.gltf",
+    "previewUrl": "/models/props/cap_preview.png"
+  },
+  {
+    "id": "obj-model-props-connecter",
+    "name": "Connecter",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/connecter.gltf",
+    "previewUrl": "/models/props/connecter_preview.png"
+  },
+  {
+    "id": "obj-model-props-connecter2",
+    "name": "Connecter2",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/connecter2.gltf",
+    "previewUrl": "/models/props/connecter2_preview.png"
+  },
+  {
+    "id": "obj-model-props-pole",
+    "name": "Pole",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/pole.gltf",
+    "previewUrl": "/models/props/pole_preview.png"
+  },
+  {
+    "id": "obj-model-props-sponge3",
+    "name": "Sponge3",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/sponge3.gltf",
+    "previewUrl": "/models/props/sponge3_preview.png"
   }
 ]
