@@ -88,6 +88,8 @@ export interface SpawnEntry {
   type: string;
   color: string;
   group: THREE.Group;
+  /** Asset registry definition id so animation clips can be shared across instances. */
+  defId?: string;
   /** Local-space AABB for accurate ray intersection (non-rotated, tight fit). */
   localBbox?: THREE.Box3;
   /** Cached inverse of matrixWorld for static entries (avoids per-frame invert). */
@@ -224,6 +226,7 @@ export class GameEntitiesService {
           name: obj.name,
           type: obj.type,
           color: obj.color,
+          defId: obj.defId,
           group: root,
         });
         modelPromises.push(
@@ -271,6 +274,29 @@ export class GameEntitiesService {
                 if (gltf.animations?.length) {
                   root.userData["clips"] =
                     gltf.animations as THREE.AnimationClip[];
+                }
+
+                // Also copy externally-loaded clips from sibling instances
+                // of the same model definition so props share animations.
+                const siblingClips: THREE.AnimationClip[] = [];
+                const seen = new Set<string>(
+                  (root.userData["clips"] as THREE.AnimationClip[] | undefined)?.map((c) => c.name) ?? [],
+                );
+                for (const e of this._spawnEntries) {
+                  if (e.defId === obj.defId && e.group !== root) {
+                    const clips = e.group.userData["clips"] as THREE.AnimationClip[] | undefined;
+                    for (const c of clips ?? []) {
+                      if (!seen.has(c.name)) {
+                        seen.add(c.name);
+                        siblingClips.push(c);
+                      }
+                    }
+                  }
+                }
+                if (siblingClips.length) {
+                  const cached =
+                    (root.userData["clips"] as THREE.AnimationClip[] | undefined) ?? [];
+                  root.userData["clips"] = [...cached, ...siblingClips];
                 }
 
                 if (useBaked) {
@@ -691,11 +717,53 @@ export class GameEntitiesService {
     if (!group) {
       throw new Error(`[animate] No prop or model '${target}' found in the scene.`);
     }
-    const clips = group.userData["clips"] as THREE.AnimationClip[] | undefined;
+    let clips = group.userData["clips"] as THREE.AnimationClip[] | undefined;
+
+    // If this instance has no clips, try to borrow from a sibling instance
+    // of the same model definition (e.g. a prop spawned after loadAnimation).
+    if (!clips?.length) {
+      const entry = this._spawnEntries.find((e) => e.group === group);
+      if (entry?.defId) {
+        for (const e of this._spawnEntries) {
+          if (e.defId === entry.defId && e.group !== group) {
+            const siblingClips = e.group.userData["clips"] as
+              | THREE.AnimationClip[]
+              | undefined;
+            if (siblingClips?.length) {
+              clips = [...siblingClips];
+              group.userData["clips"] = clips;
+              break;
+            }
+          }
+        }
+      }
+    }
+
     if (!clips?.length) {
       throw new Error(`[animate] '${resolvedName}' has no animations.`);
     }
-    const clip = clips.find((c) => c.name === clipName);
+    let clip = clips.find((c) => c.name === clipName);
+
+    // If the specific clip is missing, try to borrow just that clip too.
+    if (!clip) {
+      const entry = this._spawnEntries.find((e) => e.group === group);
+      if (entry?.defId) {
+        for (const e of this._spawnEntries) {
+          if (e.defId === entry.defId && e.group !== group) {
+            const siblingClips = e.group.userData["clips"] as
+              | THREE.AnimationClip[]
+              | undefined;
+            const siblingClip = siblingClips?.find((c) => c.name === clipName);
+            if (siblingClip) {
+              clips.push(siblingClip);
+              clip = siblingClip;
+              break;
+            }
+          }
+        }
+      }
+    }
+
     if (!clip) {
       const available = clips.map((c) => `'${c.name}'`).join(", ");
       throw new Error(
@@ -838,19 +906,35 @@ export class GameEntitiesService {
     modelName: string,
     clipName: string,
   ): Promise<void> {
-    const group = this.findGroupByName(modelName);
-    if (!group) {
+    const def = this.registry.objects().find((o) => o.name === modelName);
+
+    // Gather every spawned instance that belongs to this model definition.
+    const targets: THREE.Group[] = [];
+    for (const e of this._spawnEntries) {
+      if (e.defId && e.defId === def?.id) {
+        targets.push(e.group);
+      }
+    }
+
+    // Fallback: a map object or loadModel() instance whose name matches directly.
+    if (targets.length === 0) {
+      const g = this.findGroupByName(modelName);
+      if (g) targets.push(g);
+    }
+
+    if (targets.length === 0) {
       throw new Error(
         `[preload] Model '${modelName}' not found — declare it with loadModel() before loadAnimation().`,
       );
     }
-    const existing = group.userData["clips"] as
-      | THREE.AnimationClip[]
-      | undefined;
-    if (existing?.find((c) => c.name === clipName)) return; // already cached
+
+    // Already cached on at least one instance?
+    for (const g of targets) {
+      const existing = g.userData["clips"] as THREE.AnimationClip[] | undefined;
+      if (existing?.find((c) => c.name === clipName)) return;
+    }
 
     // ── Priority 1: prop animations ─────────────────────────────────────────
-    const def = this.registry.objects().find((o) => o.name === modelName);
     if (def) {
       const r = await fetch(
         `/api/prop-animations?objectId=${encodeURIComponent(def.id)}`,
@@ -860,11 +944,15 @@ export class GameEntitiesService {
         const propAnim = data.animations.find((a) => a.name === clipName);
         if (propAnim) {
           const clip = propAnimationToClip(propAnim);
-          const cached =
-            (group.userData["clips"] as THREE.AnimationClip[] | undefined) ??
-            [];
-          cached.push(clip);
-          group.userData["clips"] = cached;
+          for (const g of targets) {
+            const cached =
+              (g.userData["clips"] as THREE.AnimationClip[] | undefined) ??
+              [];
+            if (!cached.find((c) => c.name === clipName)) {
+              cached.push(clip);
+              g.userData["clips"] = cached;
+            }
+          }
           return;
         }
       }
@@ -890,16 +978,25 @@ export class GameEntitiesService {
         `[preload] Clip '${clipName}' not found in '${entry.url}'.`,
       );
     }
+
+    // Retarget once against the first target's scene; identical models share
+    // the same rig, so the retargeted clip is valid for every instance.
     const gltfScene =
-      (group.userData["gltfScene"] as THREE.Object3D | undefined) ?? group;
+      (targets[0].userData["gltfScene"] as THREE.Object3D | undefined) ??
+      targets[0];
     const retargeted = retargetClip(
       gltfScene as THREE.Object3D & { skeleton?: unknown },
       rawClip,
     );
-    const cached =
-      (group.userData["clips"] as THREE.AnimationClip[] | undefined) ?? [];
-    cached.push(retargeted);
-    group.userData["clips"] = cached;
+
+    for (const g of targets) {
+      const cached =
+        (g.userData["clips"] as THREE.AnimationClip[] | undefined) ?? [];
+      if (!cached.find((c) => c.name === clipName)) {
+        cached.push(retargeted);
+        g.userData["clips"] = cached;
+      }
+    }
   }
 
   async spawnByName(

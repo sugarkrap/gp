@@ -119,6 +119,7 @@ export class PlayerScript implements GameScript {
             {
                strength: 0.8,
                size: 0.5,
+               distanceLimit: 3,
             },
          );
       }
