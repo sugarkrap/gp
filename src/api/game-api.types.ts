@@ -135,6 +135,12 @@ export interface AnimateOptions {
     * });
     */
    blending?: Record<string, AnimateBlendEntry>;
+   /**
+    * If `true`, skip the call when the exact same clip(s) are already the active
+    * target. Useful for idle/blend loops that are triggered every frame or on
+    * repeated input events — prevents restarting the animation from the beginning.
+    */
+   lazyApply?: boolean;
 }
 
 /** A scene object as returned by the game API. */

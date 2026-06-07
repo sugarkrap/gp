@@ -143,6 +143,34 @@ export class EditorToolbarComponent {
 
   private previewDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+  onAnimMountChange(value: string): void {
+    this.propSvc.previewMountId.set(value || null);
+    this.propSvc.resetPreviewTransform();
+  }
+
+  onAnimPropChange(value: string): void {
+    this.propSvc.previewModelDefId.set(value || null);
+    this.propSvc.resetPreviewTransform();
+  }
+
+  onAnimPreviewPosition(axis: 0 | 1 | 2, value: number): void {
+    const v = this.propSvc.previewPosition() as [number, number, number];
+    v[axis] = value;
+    this.propSvc.previewPosition.set([...v]);
+  }
+
+  onAnimPreviewEuler(axis: 0 | 1 | 2, value: number): void {
+    const v = this.propSvc.previewEuler() as [number, number, number];
+    v[axis] = value;
+    this.propSvc.previewEuler.set([...v]);
+  }
+
+  onAnimPreviewScale(axis: 0 | 1 | 2, value: number): void {
+    const v = this.propSvc.previewScale() as [number, number, number];
+    v[axis] = value;
+    this.propSvc.previewScale.set([...v]);
+  }
+
   onPreviewModelChange(value: string): void {
     this._schedulePreviewUpdate(value, this.mountsSvc.previewMountId() ?? "");
   }

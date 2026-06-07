@@ -128,7 +128,8 @@
   }
 
   @if (activeViewTab() === 'prop') {
-    <div class="prop-bottom-panel">
+    <div class="prop-bottom-panel" [style.height.px]="bottomPanelHeight()">
+      <div class="panel-resize-handle" (mousedown)="onPanelResizeStart($event)"></div>
       @if (propActiveTool() === 'animate' && selectedHasRig()) {
         <app-animation-timeline [placed]="selectedPlacedObject()" />
       } @else if (propActiveTool() === 'cameras') {

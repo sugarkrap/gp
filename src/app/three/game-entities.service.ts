@@ -807,6 +807,7 @@ export class GameEntitiesService {
                     lowerLeftAnimation?: boolean;
                  }
               >;
+              lazyApply?: boolean;
            },
    ): void {
       let group = this.findGroupById(target);
@@ -948,10 +949,28 @@ export class GameEntitiesService {
       }
 
       // Build actions for all clips (single or array).
+      const namedActions = (
+         group.userData['namedActions'] as
+            | Map<string, THREE.AnimationAction>
+            | undefined
+      ) ?? new Map<string, THREE.AnimationAction>();
+      group.userData['namedActions'] = namedActions;
+
       const newActions: THREE.AnimationAction[] = [];
       for (let i = 0; i < resolvedClips.length; i++) {
          const clip = resolvedClips[i]!;
          const name = clipNames[i]!;
+
+         // lazyApply: if this clip is already live, reuse its action so it
+         // keeps playing without resetting to the beginning.
+         if (processedOptions?.lazyApply) {
+            const existing = namedActions.get(name);
+            if (existing && live.has(existing)) {
+               newActions.push(existing);
+               continue;
+            }
+         }
+
          const blendEntry = processedOptions?.blending?.[name] ?? {};
          const merged: Parameters<typeof buildEffectiveClip>[1] = {
             include: processedOptions?.include,
@@ -968,6 +987,7 @@ export class GameEntitiesService {
          const action = mixer
             .clipAction(effectiveClip)
             .setLoop(THREE.LoopRepeat, Infinity);
+         namedActions.set(name, action);
          newActions.push(action);
       }
 

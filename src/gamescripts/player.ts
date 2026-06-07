@@ -53,12 +53,18 @@ export class PlayerScript implements GameScript {
 
    playFPSIdle(game: GameScriptAPI) {
       if (!this.currentTPSAnimation) return;
-      game.animate('Rose FBX', [this.currentTPSAnimation, 'FPS idle 2'], {
+      const targetFPSAnimation = this.animationsFPS[
+         PLAYER_ACTION.IDLE
+      ] as string;
+      game.animate('Rose FBX', [this.currentTPSAnimation, targetFPSAnimation], {
          duration: 400,
          easing: 'bezier',
+         lazyApply: true,
          blending: {
             [this.currentTPSAnimation]: { lowerBodyAnimation: true },
-            'FPS idle 2': { upperBodyAnimation: true },
+            [targetFPSAnimation]: {
+               upperBodyAnimation: true,
+            },
          },
       });
    }
@@ -88,7 +94,7 @@ export class PlayerScript implements GameScript {
       game.loadModel('Rose FBX');
       game.loadAnimation('Rose FBX', [
          ...Object.values(animationsTPS),
-         'FPS idle 2', // separate upper-body idle for blending with movement animations
+         ...Object.values(this.animationsFPS),
       ]);
 
       game.camera.create('playerCamera');

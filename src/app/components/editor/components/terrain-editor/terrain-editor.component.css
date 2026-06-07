@@ -336,7 +336,6 @@ canvas {
 /* ── Prop bottom panel (timeline area) ─────────────────────────────────────── */
 
 .prop-bottom-panel {
-  height: 200px;
   flex-shrink: 0;
   background: #d4d0c8;
   border-top: 1px solid #808080;
@@ -344,6 +343,17 @@ canvas {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.panel-resize-handle {
+  height: 4px;
+  flex-shrink: 0;
+  cursor: ns-resize;
+  background: transparent;
+}
+
+.panel-resize-handle:hover {
+  background: #a0a8c0;
 }
 
 .prop-panel-hint {

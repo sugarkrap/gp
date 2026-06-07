@@ -276,6 +276,39 @@
             (modeChange)="propSvc.boneGizmoMode.set($event)"
           />
         </div>
+        <p class="section-label">Preview</p>
+        <div class="section preview-section">
+          <app-select
+            class="preview-select"
+            [options]="previewMountOptions()"
+            [value]="propSvc.previewMountId() ?? ''"
+            placeholder="— Mount —"
+            (valueChange)="onAnimMountChange($event)"
+          />
+          <app-select
+            class="preview-select"
+            [options]="previewModelOptions()"
+            [value]="propSvc.previewModelDefId() ?? ''"
+            placeholder="— Prop —"
+            (valueChange)="onAnimPropChange($event)"
+          />
+          @if (propSvc.previewMountId() && propSvc.previewModelDefId()) {
+            <div class="preview-transform">
+              <span class="transform-label">Pos</span>
+              <input class="transform-input" type="number" step="0.01" [value]="propSvc.previewPosition()[0]" (change)="onAnimPreviewPosition(0, +$any($event.target).value)" />
+              <input class="transform-input" type="number" step="0.01" [value]="propSvc.previewPosition()[1]" (change)="onAnimPreviewPosition(1, +$any($event.target).value)" />
+              <input class="transform-input" type="number" step="0.01" [value]="propSvc.previewPosition()[2]" (change)="onAnimPreviewPosition(2, +$any($event.target).value)" />
+              <span class="transform-label">Rot</span>
+              <input class="transform-input" type="number" step="1" [value]="propSvc.previewEuler()[0]" (change)="onAnimPreviewEuler(0, +$any($event.target).value)" />
+              <input class="transform-input" type="number" step="1" [value]="propSvc.previewEuler()[1]" (change)="onAnimPreviewEuler(1, +$any($event.target).value)" />
+              <input class="transform-input" type="number" step="1" [value]="propSvc.previewEuler()[2]" (change)="onAnimPreviewEuler(2, +$any($event.target).value)" />
+              <span class="transform-label">Scale</span>
+              <input class="transform-input" type="number" step="0.1" min="0.001" [value]="propSvc.previewScale()[0]" (change)="onAnimPreviewScale(0, +$any($event.target).value)" />
+              <input class="transform-input" type="number" step="0.1" min="0.001" [value]="propSvc.previewScale()[1]" (change)="onAnimPreviewScale(1, +$any($event.target).value)" />
+              <input class="transform-input" type="number" step="0.1" min="0.001" [value]="propSvc.previewScale()[2]" (change)="onAnimPreviewScale(2, +$any($event.target).value)" />
+            </div>
+          }
+        </div>
       }
       @if (propActiveTool() === 'bounding') {
         <p class="section-label">Shape Gizmo</p>

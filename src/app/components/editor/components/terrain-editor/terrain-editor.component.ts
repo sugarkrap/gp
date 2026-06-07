@@ -138,6 +138,25 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   fileMenuOpen = signal(false);
   sceneMenuOpen = signal(false);
 
+  readonly bottomPanelHeight = signal(200);
+  private _panelDragStartY = 0;
+  private _panelDragStartHeight = 0;
+  private readonly _onPanelMouseMove = (e: MouseEvent): void => {
+    const delta = this._panelDragStartY - e.clientY;
+    this.bottomPanelHeight.set(Math.max(80, this._panelDragStartHeight + delta));
+  };
+  private readonly _onPanelMouseUp = (): void => {
+    window.removeEventListener("mousemove", this._onPanelMouseMove);
+    window.removeEventListener("mouseup", this._onPanelMouseUp);
+  };
+  onPanelResizeStart(e: MouseEvent): void {
+    e.preventDefault();
+    this._panelDragStartY = e.clientY;
+    this._panelDragStartHeight = this.bottomPanelHeight();
+    window.addEventListener("mousemove", this._onPanelMouseMove);
+    window.addEventListener("mouseup", this._onPanelMouseUp);
+  }
+
   // 3D tooltip for terrain-extension arrows
   readonly arrowTipVisible = signal(false);
   readonly arrowTipX = signal(0);
@@ -168,7 +187,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly selectedId = this.objectsSvc.selectedId;
   readonly selectedIds = this.objectsSvc.selectedIds;
   readonly selectedInfo = this.objectsSvc.selectedInfo;
-  readonly selectedHasRig = this.objectsSvc.selectedHasRig;
+  readonly selectedHasRig = computed<boolean>(() => {
+    const direct = this._directPropEntry();
+    if (direct) return this.propSvc.collectBones(direct.model).length > 0;
+    return this.objectsSvc.selectedHasRig();
+  });
   readonly selectedPlacedObject = this.objectsSvc.selectedPlacedObject;
   readonly spawnerList = this.spawnersSvc.spawnerList;
   readonly selectedSpawnerId = this.spawnersSvc.selectedSpawnerId;
@@ -367,6 +390,27 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       const mountId = this.mountsSvc.previewMountId();
       const _ = this.mountsSvc.mounts(); // re-run when mounts are edited
       if (!this.sceneSvc.propActive() || this.propActiveTool() !== "mounting" || !this.propModelRef) {
+        // Don't clear while the animate tool is managing its own preview.
+        if (this.propActiveTool() !== "animate") this._clearPreviewModel();
+        return;
+      }
+      if (modelDefId && mountId) {
+        void this._updatePreviewModel(modelDefId, mountId);
+      } else {
+        this._clearPreviewModel();
+      }
+    });
+
+    // Animation-tool mount preview: same load/unload logic as the mounting
+    // tool preview but driven by signals on PropAnimationService.
+    effect(() => {
+      const modelDefId = this.propSvc.previewModelDefId();
+      const mountId = this.propSvc.previewMountId();
+      const _m = this.mountsSvc.mounts(); // re-run when mounts are edited
+      const _p = this.propSvc.previewPosition();
+      const _e = this.propSvc.previewEuler();
+      const _s = this.propSvc.previewScale();
+      if (!this.sceneSvc.propActive() || this.propActiveTool() !== "animate" || !this.propModelRef) {
         this._clearPreviewModel();
         return;
       }
@@ -837,9 +881,22 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
       parentObj.add(this.previewModelGroup);
     }
+    const pos = this.propSvc.previewPosition();
+    const euler = this.propSvc.previewEuler();
+    const scale = this.propSvc.previewScale();
+    localPos.add(new THREE.Vector3(pos[0], pos[1], pos[2]));
+    localQuat.multiply(
+      new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(
+          THREE.MathUtils.degToRad(euler[0]),
+          THREE.MathUtils.degToRad(euler[1]),
+          THREE.MathUtils.degToRad(euler[2]),
+        ),
+      ),
+    );
     this.previewModelGroup.position.copy(localPos);
     this.previewModelGroup.quaternion.copy(localQuat);
-    this.previewModelGroup.scale.setScalar(1);
+    this.previewModelGroup.scale.set(scale[0], scale[1], scale[2]);
     this.previewModelGroup.updateMatrix();
     this.previewModelGroup.updateWorldMatrix(true, false);
   }
@@ -2298,6 +2355,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     document.body.style.cursor = "";
+    window.removeEventListener("mousemove", this._onPanelMouseMove);
+    window.removeEventListener("mouseup", this._onPanelMouseUp);
     cancelAnimationFrame(this.animId);
     this.exitProp();
     this.roadSvc.dispose();

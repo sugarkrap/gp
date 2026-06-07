@@ -32,6 +32,19 @@ export class PropAnimationService {
   /** Transform mode for the bone gizmo (driven by the selector + Tab cycle). */
   readonly boneGizmoMode = signal<GizmoMode>("rotate");
 
+  /** Mount-preview selections driven by the animation timeline dropdowns. */
+  readonly previewMountId = signal<string | null>(null);
+  readonly previewModelDefId = signal<string | null>(null);
+  readonly previewPosition = signal<[number, number, number]>([0, 0, 0]);
+  readonly previewEuler = signal<[number, number, number]>([0, 0, 0]);
+  readonly previewScale = signal<[number, number, number]>([1, 1, 1]);
+
+  resetPreviewTransform(): void {
+    this.previewPosition.set([0, 0, 0]);
+    this.previewEuler.set([0, 0, 0]);
+    this.previewScale.set([1, 1, 1]);
+  }
+
   /** Registered by the active timeline component; null when not animating. */
   editing: PropEditingHandle | null = null;
   /** Bumped on clip create/delete so the Scene tab's clip list stays in sync. */

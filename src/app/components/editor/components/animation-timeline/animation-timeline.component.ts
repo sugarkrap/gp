@@ -7,10 +7,13 @@ import {
   signal,
   computed,
   viewChild,
+  untracked,
 } from "@angular/core";
 import * as THREE from "three";
 import { PropAnimationService } from "../terrain-editor/services/prop-animation.service";
 import type { PropEditingHandle } from "../terrain-editor/services/prop-animation.service";
+import { PropMountsService } from "../terrain-editor/services/prop-mounts.service";
+import { AssetRegistryService } from "../../../../common/services/asset-registry.service";
 import type { PlacedObject } from "../terrain-editor/terrain.types";
 import type {
   PropAnimation,
@@ -40,6 +43,8 @@ const KF_HIT_RADIUS = 5;
 })
 export class AnimationTimelineComponent implements OnDestroy {
   private readonly svc = inject(PropAnimationService);
+  private readonly mountsSvc = inject(PropMountsService);
+  private readonly assetRegistry = inject(AssetRegistryService);
 
   placed = input<PlacedObject | null>(null);
 
@@ -116,6 +121,35 @@ export class AnimationTimelineComponent implements OnDestroy {
     () => this.svc.selectedBone()?.name ?? null,
   );
 
+  // ── Mount preview ────────────────────────────────────────────────────────────
+
+  readonly mountOptions = computed<SelectOption[]>(() => {
+    const opts: SelectOption[] = [{ value: "", label: "— Mount —" }];
+    for (const m of this.mountsSvc.mounts()) {
+      opts.push({ value: m.id, label: m.name });
+    }
+    return opts;
+  });
+
+  readonly propOptions = computed<SelectOption[]>(() => {
+    const opts: SelectOption[] = [{ value: "", label: "— Prop —" }];
+    for (const o of this.assetRegistry.objects()) {
+      if (o.modelUrl) opts.push({ value: o.id, label: o.name });
+    }
+    return opts;
+  });
+
+  readonly selectedMountId = this.svc.previewMountId;
+  readonly selectedPropDefId = this.svc.previewModelDefId;
+
+  onMountSelect(mountId: string): void {
+    this.svc.previewMountId.set(mountId || null);
+  }
+
+  onPropSelect(defId: string): void {
+    this.svc.previewModelDefId.set(defId || null);
+  }
+
   // ── Keyframe selection ───────────────────────────────────────────────────────
 
   /** Selection keys are `${bone}|${idx}`; indices match the *sorted* track. */
@@ -182,6 +216,17 @@ export class AnimationTimelineComponent implements OnDestroy {
       }
     });
 
+    // Load mount points for the current model so the preview dropdowns
+    // have options. Clear preview selections whenever the model changes.
+    effect(() => {
+      const p = this.placed();
+      untracked(() => {
+        this.svc.previewMountId.set(null);
+        this.svc.previewModelDefId.set(null);
+      });
+      if (p?.defId) void this.mountsSvc.load(p.defId);
+    });
+
     // Multi-selection and Mirror don't compose cleanly (Mirror writes a partner
     // keyframe per edit; with N edits at once that fans out unpredictably). So
     // as soon as the selection grows past one, turn Mirror off — the user can
@@ -241,6 +286,8 @@ export class AnimationTimelineComponent implements OnDestroy {
     // Only clear if it's still ours — a newer timeline may have replaced it.
     if (this.svc.editing === this.editingHandle) this.svc.editing = null;
     this.svc.selectedBone.set(null);
+    this.svc.previewMountId.set(null);
+    this.svc.previewModelDefId.set(null);
     // Restore original pose when leaving animate mode.
     const p = this.placed();
     if (p?.id && p.modelGroup) this.svc.restorePose(p.id, p.modelGroup);
@@ -655,6 +702,7 @@ export class AnimationTimelineComponent implements OnDestroy {
   readonly kfMenuX = signal(0);
   readonly kfMenuY = signal(0);
   readonly kfMenuItems: ContextMenuItem[] = [
+    { label: "Duplicate keyframes", value: "duplicate" },
     { label: "Delete keyframe", value: "delete", danger: true },
   ];
 
@@ -671,7 +719,47 @@ export class AnimationTimelineComponent implements OnDestroy {
   }
 
   onKfMenuSelect(value: string): void {
+    if (value === "duplicate") this.duplicateSelectedKeyframes();
     if (value === "delete") this.deleteSelectedKeyframes();
+  }
+
+  duplicateSelectedKeyframes(): void {
+    const sel = this.selectedKfs();
+    const anim = this.activeAnim();
+    if (sel.size === 0 || !anim) return;
+
+    const updated = structuredClone(anim) as PropAnimation;
+
+    // Collect originals first so mid-loop insertions don't shift indices.
+    const toInsert: Array<{ bone: string; time: number; pose: Omit<BoneKeyframe, "time"> }> = [];
+    for (const key of sel) {
+      const { bone, idx } = this.parseKfKey(key);
+      const track = updated.tracks.find((t) => t.bone === bone);
+      const kf = track?.keyframes[idx];
+      if (!kf) continue;
+      const { time, ...pose } = kf;
+      toInsert.push({ bone, time: time + 0.3, pose });
+    }
+
+    for (const { bone, time, pose } of toInsert) {
+      this.upsertKeyframe(updated, bone, pose, time);
+    }
+
+    this.updateAnim(updated);
+
+    // Select the newly created keyframes.
+    const finalAnim = this.activeAnim();
+    if (!finalAnim) return;
+    const newSel = new Set<string>();
+    for (const { bone, time } of toInsert) {
+      const track = finalAnim.tracks.find((t) => t.bone === bone);
+      if (!track) continue;
+      const newIdx = track.keyframes.findIndex(
+        (k) => Math.abs(k.time - time) < 0.001,
+      );
+      if (newIdx >= 0) newSel.add(this.kfKey(bone, newIdx));
+    }
+    this.selectedKfs.set(newSel);
   }
 
   // ── Mouse interaction: track area (empty space + box-select + click-to-key) ──
