@@ -8,7 +8,7 @@ export class AnimationService {
 
   animate(
     modelName: string,
-    clipName: string,
+    clipName: string | string[],
     options?: boolean | AnimateOptions,
   ): void {
     this.three.playAnimation(modelName, clipName, options);

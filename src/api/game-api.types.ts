@@ -39,6 +39,26 @@ export interface TweenOptions {
    easing?: _EasingType;
 }
 
+/** Per-clip bone filtering when `game.animate()` receives an array of clips. */
+export interface AnimateBlendEntry {
+   /** Glob patterns (e.g. `J_Bip_*_Hand`) of bone names to keep. Wins over `exclude`. */
+   include?: string[];
+   /** Glob patterns of bone names to strip. Ignored when `include` is provided. */
+   exclude?: string[];
+   /** Include only upper-body bones (spine → head + arms + fingers). */
+   upperBodyAnimation?: boolean;
+   /** Include only lower-body bones (hips + legs + feet). */
+   lowerBodyAnimation?: boolean;
+   /** Include only the right arm + hand + fingers. */
+   upperRightAnimation?: boolean;
+   /** Include only the left arm + hand + fingers. */
+   upperLeftAnimation?: boolean;
+   /** Include only the right leg + foot. */
+   lowerRightAnimation?: boolean;
+   /** Include only the left leg + foot. */
+   lowerLeftAnimation?: boolean;
+}
+
 /** Options for `game.animate()`. */
 export interface AnimateOptions {
    /** Duration in ms for a cross-fade from the current animation. Omit for a hard cut. */
@@ -55,12 +75,11 @@ export interface AnimateOptions {
     * Bones only present in the new clip are driven exclusively by it; bones that
     * appear in multiple playing clips are averaged by the AnimationMixer. This lets
     * e.g. a walk cycle on the legs and a wave on the arm run simultaneously.
-    * Only supported for prop animations (JSON clips). Calling `animate()` again
-    * without `blend` performs a hard cut that clears all layered clips.
+    * Calling `animate()` again without `blend` performs a hard cut that clears all layered clips.
     */
    blend?: boolean;
    /**
-    * Bone names to strip from this clip before it is applied.
+    * Bone names (or glob patterns) to strip from this clip before it is applied.
     * Tracks for any bone in this list are excluded, so those bones remain driven
     * by whatever was playing before (or hold their default pose).
     *
@@ -77,6 +96,45 @@ export interface AnimateOptions {
     * game.animate('Rose FBX', 'HoldItem', { blend: true });
     */
    exclude?: string[];
+   /**
+    * Bone names (or glob patterns) to keep in this clip; all other bones are stripped.
+    * When provided, ONLY tracks for bones in this list are applied.
+    * Mutually exclusive with `exclude` — if both are given, `include` wins.
+    *
+    * @example
+    * // Animate only the right arm.
+    * game.animate('Rose FBX', 'Wave', {
+    *   include: ['J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', 'J_Bip_R_Hand'],
+    * });
+    */
+   include?: string[];
+   /** Include only upper-body bones (spine → head + arms + fingers). */
+   upperBodyAnimation?: boolean;
+   /** Include only lower-body bones (hips + legs + feet). */
+   lowerBodyAnimation?: boolean;
+   /** Include only the right arm + hand + fingers. */
+   upperRightAnimation?: boolean;
+   /** Include only the left arm + hand + fingers. */
+   upperLeftAnimation?: boolean;
+   /** Include only the right leg + foot. */
+   lowerRightAnimation?: boolean;
+   /** Include only the left leg + foot. */
+   lowerLeftAnimation?: boolean;
+   /**
+    * When `clipName` is an array, map each clip name to per-clip bone filters.
+    * Global `include`/`exclude`/body-part flags are merged with the per-clip entry
+    * (per-clip wins for conflicting keys).
+    *
+    * @example
+    * game.animate('Rose FBX', ['Android Crouch Rest', 'FPS Idle'], {
+    *   duration: 400,
+    *   blending: {
+    *     'Android Crouch Rest': { lowerBodyAnimation: true },
+    *     'FPS Idle': { upperBodyAnimation: true },
+    *   },
+    * });
+    */
+   blending?: Record<string, AnimateBlendEntry>;
 }
 
 /** A scene object as returned by the game API. */
@@ -255,6 +313,7 @@ export type SpawnPropOptions = {
       | _SpawnPropNodeOptions
       | [number, number, number]
       | { x: number; y: number; z: number }
+      | boolean
       | undefined;
 };
 
@@ -534,12 +593,12 @@ export interface GameScriptAPI {
     */
    animate<M extends _ModelName>(
       modelName: M,
-      clipName: _AnimationClipsFor<M>,
+      clipName: _AnimationClipsFor<M> | _AnimationClipsFor<M>[],
       options?: boolean | AnimateOptions,
    ): void;
    animate(
       propId: string,
-      clipName: string,
+      clipName: string | string[],
       options?: boolean | AnimateOptions,
    ): void;
    /**

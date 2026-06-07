@@ -28,6 +28,7 @@ export const animationsTPS: Partial<
 
 export class PlayerScript implements GameScript {
    private wasCrouching = false;
+   private currentTPSAnimation: AnimationClipsFor<'Rose FBX'> | null = null;
 
    private animationsFPS: Partial<
       Record<PLAYER_ACTION, AnimationClipsFor<'Rose FBX'>>
@@ -50,25 +51,15 @@ export class PlayerScript implements GameScript {
       }
    }
 
-   playFPSIdle(
-      game: GameScriptAPI,
-      animation: AnimationClipsFor<'Rose FBX'> = this.animationsFPS[
-         PLAYER_ACTION.IDLE
-      ]!,
-   ) {
-      game.animate('Rose FBX', 'Android Rest', {
-         // i did an oopsie when creating the fps idle 2 animation
-         // so i need to play Android Rest with blending to have the right positions
+   playFPSIdle(game: GameScriptAPI) {
+      if (!this.currentTPSAnimation) return;
+      game.animate('Rose FBX', [this.currentTPSAnimation, 'FPS idle 2'], {
          duration: 400,
          easing: 'bezier',
-      });
-
-      game.animate('Rose FBX', animation, {
-         // then we can play our animation
-         //... i really need to fix this animation
-         duration: 400,
-         easing: 'bezier',
-         blend: true,
+         blending: {
+            [this.currentTPSAnimation]: { lowerBodyAnimation: true },
+            'FPS idle 2': { upperBodyAnimation: true },
+         },
       });
    }
 
@@ -107,7 +98,7 @@ export class PlayerScript implements GameScript {
       game.disableCrouchCamera(); // yeah won't work with our Rose
       game.camera.attachBone('playerCamera', 'Rose FBX/J_Bip_C_Head', {
          // Position and quaternion from Rose FBX.collision.json "head" camera, in bone-local space.
-         position: [0.0054, 0.0251, -0.1157],
+         position: [0.0054, 0.0251, -0.1157], // this will become a const i swear
          quaternion: [
             -0.0010991650307090326, -0.8616867118065731, 0.00047766275877838876,
             0.5074392321948511,
@@ -134,7 +125,8 @@ export class PlayerScript implements GameScript {
          },
          camera: 'playerCamera',
       });
-      this.animateForOthers(game, 'Android Rest');
+      this.currentTPSAnimation = animationsTPS[PLAYER_ACTION.IDLE]!;
+      this.animateForOthers(game, this.currentTPSAnimation);
       this.playFPSIdle(game);
 
       // let's register our events
@@ -153,8 +145,10 @@ export class PlayerScript implements GameScript {
    ): void | Promise<void> {
       if (event.type === CONTROLLER_EVENT_TYPE.ACTION_CHANGE) {
          let actionKey: PLAYER_ACTION | PlayerSpecialAction = event.action;
-         if (event.isCrouching && event.action === PLAYER_ACTION.WALKING) {
-            actionKey = PlayerSpecialAction.WALK_CROUCH;
+         if (event.isCrouching) {
+            if (event.action === PLAYER_ACTION.WALKING) {
+               actionKey = PlayerSpecialAction.WALK_CROUCH;
+            }
          }
 
          const targetAnimation = animationsTPS[actionKey];
@@ -164,6 +158,7 @@ export class PlayerScript implements GameScript {
                easing: 'bezier',
             });
 
+            this.currentTPSAnimation = targetAnimation;
             this.playFPSIdle(game);
          }
       }

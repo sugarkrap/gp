@@ -123,3 +123,125 @@ export function canonicalBone(raw: string): string | null {
   }
   return null;
 }
+
+/** Canonical bones that make up the upper body (spine → head + arms + fingers). */
+export const UPPER_BODY_BONES = new Set([
+  'spine',
+  'chest',
+  'upperchest',
+  'neck',
+  'head',
+  'left.shoulder',
+  'right.shoulder',
+  'left.upperarm',
+  'right.upperarm',
+  'left.lowerarm',
+  'right.lowerarm',
+  'left.hand',
+  'right.hand',
+  'left.thumb1',
+  'left.thumb2',
+  'left.thumb3',
+  'left.index1',
+  'left.index2',
+  'left.index3',
+  'left.middle1',
+  'left.middle2',
+  'left.middle3',
+  'left.ring1',
+  'left.ring2',
+  'left.ring3',
+  'left.little1',
+  'left.little2',
+  'left.little3',
+  'right.thumb1',
+  'right.thumb2',
+  'right.thumb3',
+  'right.index1',
+  'right.index2',
+  'right.index3',
+  'right.middle1',
+  'right.middle2',
+  'right.middle3',
+  'right.ring1',
+  'right.ring2',
+  'right.ring3',
+  'right.little1',
+  'right.little2',
+  'right.little3',
+]);
+
+/** Canonical bones that make up the lower body (hips + legs + feet). */
+export const LOWER_BODY_BONES = new Set([
+  'hips',
+  'left.upperleg',
+  'left.lowerleg',
+  'left.foot',
+  'left.toes',
+  'right.upperleg',
+  'right.lowerleg',
+  'right.foot',
+  'right.toes',
+]);
+
+/** Canonical bones for the left arm + hand + fingers. */
+export const UPPER_LEFT_BONES = new Set([
+  'left.shoulder',
+  'left.upperarm',
+  'left.lowerarm',
+  'left.hand',
+  'left.thumb1',
+  'left.thumb2',
+  'left.thumb3',
+  'left.index1',
+  'left.index2',
+  'left.index3',
+  'left.middle1',
+  'left.middle2',
+  'left.middle3',
+  'left.ring1',
+  'left.ring2',
+  'left.ring3',
+  'left.little1',
+  'left.little2',
+  'left.little3',
+]);
+
+/** Canonical bones for the right arm + hand + fingers. */
+export const UPPER_RIGHT_BONES = new Set([
+  'right.shoulder',
+  'right.upperarm',
+  'right.lowerarm',
+  'right.hand',
+  'right.thumb1',
+  'right.thumb2',
+  'right.thumb3',
+  'right.index1',
+  'right.index2',
+  'right.index3',
+  'right.middle1',
+  'right.middle2',
+  'right.middle3',
+  'right.ring1',
+  'right.ring2',
+  'right.ring3',
+  'right.little1',
+  'right.little2',
+  'right.little3',
+]);
+
+/** Canonical bones for the left leg + foot. */
+export const LOWER_LEFT_BONES = new Set([
+  'left.upperleg',
+  'left.lowerleg',
+  'left.foot',
+  'left.toes',
+]);
+
+/** Canonical bones for the right leg + foot. */
+export const LOWER_RIGHT_BONES = new Set([
+  'right.upperleg',
+  'right.lowerleg',
+  'right.foot',
+  'right.toes',
+]);

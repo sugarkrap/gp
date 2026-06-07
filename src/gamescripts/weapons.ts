@@ -10,7 +10,6 @@ import {
    GameScriptAPI,
    InventoryAction,
    ModelName,
-   PreloadAPI,
    PropAPI,
    SpawnedProp,
    UI,
@@ -25,7 +24,7 @@ const WEAPON_MODEL: Partial<Record<WEAPON, ModelName>> = {
    [WEAPON.MOP]: 'Mop',
 };
 
-const COOLDOWN = 500; // ms
+const COOLDOWN = 150; // ms
 
 class Weapons implements GameScript {
    private weaponModelRegistry = new Map<WEAPON, SpawnedProp>();
@@ -104,11 +103,8 @@ class Weapons implements GameScript {
       if (prop) {
          prop.unmount();
          this.mountedProp = null;
+         prop.set('position', { x: 0, y: 0, z: -100 }); // back to the shadow realm
       }
-   }
-
-   preload(game: PreloadAPI): void {
-      game.loadModel(Object.values(WEAPON_MODEL) as ModelName[]);
    }
 
    async onLoad(game: GameScriptAPI): Promise<void> {

@@ -850,7 +850,7 @@ export class ThreeService {
    */
   playAnimation(
     target: string,
-    clipName: string,
+    clipName: string | string[],
     options?:
       | boolean
       | {
@@ -859,6 +859,23 @@ export class ThreeService {
           blend?: boolean;
           immediate?: boolean;
           exclude?: string[];
+          include?: string[];
+          upperBodyAnimation?: boolean;
+          lowerBodyAnimation?: boolean;
+          upperRightAnimation?: boolean;
+          upperLeftAnimation?: boolean;
+          lowerRightAnimation?: boolean;
+          lowerLeftAnimation?: boolean;
+          blending?: Record<string, {
+            exclude?: string[];
+            include?: string[];
+            upperBodyAnimation?: boolean;
+            lowerBodyAnimation?: boolean;
+            upperRightAnimation?: boolean;
+            upperLeftAnimation?: boolean;
+            lowerRightAnimation?: boolean;
+            lowerLeftAnimation?: boolean;
+          }>;
         },
   ): void {
     this.entitiesSvc.playAnimation(target, clipName, options as never);
@@ -866,7 +883,26 @@ export class ThreeService {
 
   /** Dismount the player camera and return to free-roaming FPS. */
   dismountCamera(): void {
-    this.fpsController?.mountOff();
+    if (this.fpsController) {
+      // Cancel any active tween so it doesn't overwrite the restored position.
+      this._cameraTween = null;
+
+      // When mounted on an external object the camera tracks the mount point.
+      // mountOff() only clears _mount, leaving fpsController.position at that
+      // world location. The next follow-model sync frame would then snap the
+      // player model to that spot (the "teleport" bug). Return the camera to
+      // the model's current eye position before dismounting.
+      if (this._followModel) {
+        const feet = this._followModel.position;
+        this.fpsController.position.set(
+          feet.x,
+          feet.y + this.fpsController.eyeHeight,
+          feet.z,
+        );
+      }
+
+      this.fpsController.mountOff();
+    }
     this.isMounted.set(false);
   }
 

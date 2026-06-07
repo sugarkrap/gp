@@ -110,7 +110,7 @@ export class GameApiService {
 
   animate(
     modelName: string,
-    clipName: string,
+    clipName: string | string[],
     options?: boolean | AnimateOptions,
   ): void {
     this.animationSvc.animate(modelName, clipName, options);
@@ -248,7 +248,7 @@ export class GameApiService {
         mountTo: (propId: string, target: string, options?: PropMountOptions) => this.propMountTo(propId, target, options),
         unmount: (propId: string) => this.propUnmount(propId),
       },
-      animate:             (modelName: string, clipName: string, options?: boolean | AnimateOptions) =>
+      animate:             (modelName: string, clipName: string | string[], options?: boolean | AnimateOptions) =>
         this.animate(modelName, clipName, options),
       tween:               (from: number, to: number, options: TweenOptions, onUpdate: (v: number) => void) =>
         this.tween(from, to, options, onUpdate),
