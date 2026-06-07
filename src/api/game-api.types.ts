@@ -271,6 +271,8 @@ export interface PropMountOptions {
       | [number, number, number, number]
       | { x: number; y: number; z: number; w: number }
       | { x: number; y: number; z: number };
+   /** Local scale applied to the mounted prop. Defaults to its current scale. */
+   scale?: [number, number, number];
 }
 
 /**
@@ -299,6 +301,11 @@ export interface PropAPI {
       targetModelNameOrPropId: string,
       options?: PropMountOptions,
    ): void;
+   /**
+    * Unmount a previously mounted prop and restore it as an independent
+    * world-root object with collision bounds re-enabled.
+    */
+   unmount(propThatWillBeUnmountedNameOrId: string): void;
 }
 
 /**
@@ -319,6 +326,8 @@ export interface SpawnedProp {
    set(key: 'scale', value: [number, number, number]): void;
    /** Shorthand for `game.prop.mountTo(this.id, target, options)`. */
    mountTo(target: string, options?: PropMountOptions): void;
+   /** Shorthand for `game.prop.unmount(this.id)`. */
+   unmount(): void;
 }
 
 /** Resolved value of `game.connectTo()`. */

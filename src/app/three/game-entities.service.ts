@@ -98,6 +98,8 @@ export interface SpawnEntry {
   _matrixHash?: number;
   /** Raw collision data so bounds can be rebaked when the prop moves. */
   collisionData?: CollisionFile;
+  /** ID of the prop/model this prop is currently mounted to, if any. */
+  mountedTo?: string;
 }
 
 /** Metadata + Three.js group for a spawner entity. */
@@ -1096,6 +1098,17 @@ export class GameEntitiesService {
         });
       }
     }
+    this._staticBoundsCache = null;
+  }
+
+  /**
+   * Remove world-space collision bounds for a spawned prop.
+   * Called when the prop is mounted so it no longer collides with its parent.
+   */
+  removeStaticBounds(spawnId: string): void {
+    this._staticBoundEntries = this._staticBoundEntries.filter(
+      (e) => e.spawnId !== spawnId,
+    );
     this._staticBoundsCache = null;
   }
 

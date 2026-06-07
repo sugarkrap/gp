@@ -12,6 +12,7 @@ export type ModelName =
   | "Abandoned  4"
   | "Abandoned Building2"
   | "Barrel"
+  | "Cap"
   | "Car"
   | "Car2"
   | "Car4"
@@ -88,6 +89,8 @@ export type ModelName =
   | "Character Female 16"
   | "Concrete Barricade"
   | "Concrete Ramps"
+  | "Connecter"
+  | "Connecter2"
   | "Factory House"
   | "Handrail"
   | "ID748"
@@ -98,6 +101,7 @@ export type ModelName =
   | "Leanto A"
   | "Leanto B"
   | "Metal Gantry Floor"
+  | "Mop"
   | "PCube1"
   | "PCube12"
   | "PCube16"
@@ -124,10 +128,12 @@ export type ModelName =
   | "Pallet"
   | "Pasted  PCube22.001"
   | "Pasted  PCube41"
+  | "Pole"
   | "PolySurface497"
   | "PolySurface8.001"
   | "Rose FBX"
   | "Shack A"
+  | "Sponge3"
   | "Stairs"
   | "bush01"
   | "bush02"
@@ -293,6 +299,7 @@ export enum ModelIcon {
   "bush06" = "/models/bushes/bush06_preview.png",
   "bush07" = "/models/bushes/bush07_preview.png",
   "bush08" = "/models/bushes/bush08_preview.png",
+  "Cap" = "/models/props/cap_preview.png",
   "Car" = "/models/Car 01/Car_preview.png",
   "Car2" = "/models/Car 02/Car2_preview.png",
   "Car4" = "/models/Car 04/Car4_preview.png",
@@ -369,6 +376,8 @@ export enum ModelIcon {
   "Character Female 16" = "/models/props/Character_Female_16_preview.png",
   "Concrete Barricade" = "/models/Shacks Shanties Sheds and Gantries 0001/Concrete Barricade_preview.png",
   "Concrete Ramps" = "/models/Shacks Shanties Sheds and Gantries 0001/Concrete Ramps_preview.png",
+  "Connecter" = "/models/props/connecter_preview.png",
+  "Connecter2" = "/models/props/connecter2_preview.png",
   "Factory House" = "/models/props/factory_house_preview.png",
   "Handrail" = "/models/Shacks Shanties Sheds and Gantries 0001/Handrail_preview.png",
   "ID748" = "/models/props/ID748_preview.png",
@@ -379,6 +388,7 @@ export enum ModelIcon {
   "Leanto A" = "/models/Shacks Shanties Sheds and Gantries 0001/Leanto A_preview.png",
   "Leanto B" = "/models/Shacks Shanties Sheds and Gantries 0001/Leanto B_preview.png",
   "Metal Gantry Floor" = "/models/Shacks Shanties Sheds and Gantries 0001/Metal Gantry Floor_preview.png",
+  "Mop" = "/models/props/mop_preview.png",
   "Pallet" = "/models/Shacks Shanties Sheds and Gantries 0001/Pallet_preview.png",
   "Pasted  PCube22.001" = "/models/props/pasted__pCube22.001_preview.png",
   "Pasted  PCube41" = "/models/props/pasted__pCube41_preview.png",
@@ -404,11 +414,13 @@ export enum ModelIcon {
   "PCube49" = "/models/props/pCube49_preview.png",
   "PCube50" = "/models/props/pCube50_preview.png",
   "PCube51" = "/models/props/pCube51_preview.png",
+  "Pole" = "/models/props/pole_preview.png",
   "PolySurface497" = "/models/props/polySurface497_preview.png",
   "PolySurface8.001" = "/models/props/polySurface8.001_preview.png",
   "PPlane44" = "/models/props/pPlane44_preview.png",
   "Rose FBX" = "/models/props/Rose FBX_preview.png",
   "Shack A" = "/models/Shacks Shanties Sheds and Gantries 0001/Shack A_preview.png",
+  "Sponge3" = "/models/props/sponge3_preview.png",
   "Stairs" = "/models/Shacks Shanties Sheds and Gantries 0001/Stairs_preview.png",
   "tree01" = "/models/trees/tree01_preview.png",
   "tree02" = "/models/trees/tree02_preview.png",

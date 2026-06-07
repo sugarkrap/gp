@@ -128,6 +128,10 @@ export class GameApiService {
     this.threeSvc.propMountTo(propThatWillBeMountedNameOrId, targetModelNameOrPropId, options);
   }
 
+  propUnmount(propThatWillBeUnmountedNameOrId: string): void {
+    this.threeSvc.propUnmount(propThatWillBeUnmountedNameOrId);
+  }
+
   wait(ms: number): Promise<void> {
     return this.tweenSvc.wait(ms);
   }
@@ -235,6 +239,7 @@ export class GameApiService {
       prop:                {
         spawn:   (name: string, options?: SpawnPropOptions) => this.spawnProp(name, options),
         mountTo: (propId: string, target: string, options?: PropMountOptions) => this.propMountTo(propId, target, options),
+        unmount: (propId: string) => this.propUnmount(propId),
       },
       animate:             (modelName: string, clipName: string, options?: boolean | AnimateOptions) =>
         this.animate(modelName, clipName, options),

@@ -10,7 +10,7 @@ export enum INVENTORY_MODE {
 
 const INVENTORY_ICONS: Record<WEAPON, string> = {
    [WEAPON.EMPTY_HAND]: 'images/icons/hand.png',
-   [WEAPON.MOP]: ModelIcon['Car2'],
+   [WEAPON.MOP]: ModelIcon['Mop'],
 };
 
 @Component({

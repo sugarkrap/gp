@@ -41,14 +41,9 @@ class Weapons implements GameScript {
       }, COOLDOWN);
    }
 
-   private cycleWeapon(game: GameScriptAPI, direction: 1 | -1) {
+   private changeToWeapon(game: GameScriptAPI, weapon: WEAPON) {
       if (this.canSwitch()) {
-         const weapons = Object.values(WEAPON);
-
-         const currentIndex = weapons.indexOf(this.current);
-         const nextIndex =
-            (currentIndex + direction + weapons.length) % weapons.length;
-         this.current = weapons[nextIndex];
+         this.current = weapon;
 
          game.output(UI.INVENTORY, {
             action: InventoryAction.CHANGE_ITEM,
@@ -58,6 +53,20 @@ class Weapons implements GameScript {
          this.startCooldown();
 
          console.log('Current weapon:', this.current);
+         game.emitEvent('player:weaponChange', { weapon: this.current });
+      }
+   }
+
+   private cycleWeapon(game: GameScriptAPI, direction: 1 | -1) {
+      if (this.canSwitch()) {
+         const weapons = Object.values(WEAPON);
+
+         const currentIndex = weapons.indexOf(this.current);
+         const nextIndex =
+            (currentIndex + direction + weapons.length) % weapons.length;
+         this.current = weapons[nextIndex];
+
+         this.changeToWeapon(game, this.current);
       }
    }
 
@@ -76,6 +85,23 @@ class Weapons implements GameScript {
       ) {
          // here, we'll go for the next
          this.cycleWeapon(game, 1);
+      }
+
+      console.log('Controller event:', event.key);
+
+      if (
+         event.type === CONTROLLER_EVENT_TYPE.KEY_UP &&
+         event.key === 'Digit1'
+      ) {
+         // we really need an input manager
+         this.changeToWeapon(game, WEAPON.EMPTY_HAND);
+      }
+
+      if (
+         event.type === CONTROLLER_EVENT_TYPE.KEY_UP &&
+         event.key === 'Digit2'
+      ) {
+         this.changeToWeapon(game, WEAPON.MOP);
       }
    }
 }

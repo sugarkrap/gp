@@ -9,6 +9,7 @@ import {
    type GameScriptAPI,
    type PreloadAPI,
 } from '../api/game-api.types';
+import { WEAPON } from './weapons';
 
 enum PlayerSpecialAction {
    WALK_CROUCH = `${PLAYER_ACTION.CROUCHING}${PLAYER_ACTION.WALKING}`,
@@ -64,10 +65,16 @@ export class PlayerScript implements GameScript {
 
       game.animate('Rose FBX', animation, {
          // then we can play our animation
+         //... i really need to fix this animation
          duration: 400,
          easing: 'bezier',
          blend: true,
       });
+   }
+
+   onWeaponChange(game: GameScriptAPI, weapon: WEAPON) {
+      // this is where we would trigger weapon change animations, sounds, etc.
+      console.log('Weapon changed to', weapon);
    }
 
    preload(game: PreloadAPI): void {
@@ -113,6 +120,11 @@ export class PlayerScript implements GameScript {
       });
       this.animateForOthers(game, 'Android Rest');
       this.playFPSIdle(game);
+
+      // let's register our events
+      game.onEvent<{ weapon: WEAPON }>('player:weaponChange', ({ weapon }) => {
+         this.onWeaponChange(game, weapon);
+      });
    }
 
    update(_game: GameScriptAPI): void {

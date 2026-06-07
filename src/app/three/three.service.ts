@@ -684,8 +684,10 @@ export class ThreeService {
       baseQuat.multiply(tweakQuat);
     }
 
-    // Preserve local scale across reparenting
-    const localScale = sourceGroup.scale.clone();
+    // Preserve local scale across reparenting, unless overridden.
+    const localScale = options?.scale
+      ? new THREE.Vector3(...options.scale)
+      : sourceGroup.scale.clone();
 
     // Reparent
     if (sourceGroup.parent) {
@@ -699,6 +701,57 @@ export class ThreeService {
     sourceGroup.scale.copy(localScale);
     sourceGroup.updateMatrix();
     sourceGroup.updateWorldMatrix(true, false);
+
+    // Remove collision bounds so the mounted prop doesn't push against its parent.
+    sourceEntry.mountedTo = targetNameOrId;
+    this.entitiesSvc.removeStaticBounds(sourceEntry.id);
+  }
+
+  /**
+   * Unmount a previously mounted prop and restore it as an independent
+   * world-root object. Collision bounds are re-enabled at the current world
+   * position.
+   */
+  propUnmount(sourceNameOrId: string): void {
+    const sourceEntry = this._resolveSpawnEntry(sourceNameOrId);
+    if (!sourceEntry) {
+      console.warn(`[prop.unmount] Source prop '${sourceNameOrId}' not found.`);
+      return;
+    }
+    if (!sourceEntry.mountedTo) {
+      console.warn(`[prop.unmount] Prop '${sourceNameOrId}' is not mounted.`);
+      return;
+    }
+
+    const sourceGroup = sourceEntry.group;
+    const scene = this.sceneSvc.scene;
+    if (!scene) {
+      console.warn(`[prop.unmount] No scene available.`);
+      return;
+    }
+
+    // Capture current world transform before reparenting.
+    const worldPos = new THREE.Vector3();
+    const worldQuat = new THREE.Quaternion();
+    const worldScl = new THREE.Vector3();
+    sourceGroup.matrixWorld.decompose(worldPos, worldQuat, worldScl);
+
+    // Reparent to scene root.
+    if (sourceGroup.parent) {
+      sourceGroup.parent.remove(sourceGroup);
+    }
+    scene.add(sourceGroup);
+
+    // Restore world transform in local space (now equals world space).
+    sourceGroup.position.copy(worldPos);
+    sourceGroup.quaternion.copy(worldQuat);
+    sourceGroup.scale.copy(worldScl);
+    sourceGroup.updateMatrix();
+    sourceGroup.updateWorldMatrix(true, false);
+
+    // Re-enable collision bounds.
+    sourceEntry.mountedTo = undefined;
+    this.entitiesSvc.updateStaticBounds(sourceEntry.id);
   }
 
   private _resolveSpawnEntry(nameOrId: string): import("./game-entities.service").SpawnEntry | undefined {
@@ -745,6 +798,9 @@ export class ThreeService {
       },
       mountTo(target: string, options?: PropMountOptions): void {
         three.propMountTo(spawnId, target, options);
+      },
+      unmount(): void {
+        three.propUnmount(spawnId);
       },
     };
   }
