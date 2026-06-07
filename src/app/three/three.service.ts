@@ -765,6 +765,10 @@ export class ThreeService {
       return;
     }
 
+    // Ensure world matrices are current before capturing the transform
+    // (critical when the parent bone is animated).
+    sourceGroup.updateWorldMatrix(true, false);
+
     // Capture current world transform before reparenting.
     const worldPos = new THREE.Vector3();
     const worldQuat = new THREE.Quaternion();
