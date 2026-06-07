@@ -17,7 +17,7 @@
  */
 
 import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from 'fs';
-import { join, dirname } from 'path';
+import { join, dirname, sep } from 'path';
 import { fileURLToPath } from 'url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,6 +73,33 @@ const propMapSorted = Object.fromEntries(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([model, clips]) => [model, [...clips].sort()]),
 );
+
+// ── scan collision files for mount points ─────────────────────────────────────
+
+/** modelName → sorted mount point names */
+const mountMap = /** @type {Record<string, string[]>} */ ({});
+
+/** modelUrl (web path) → modelName */
+const urlToName = Object.fromEntries(objects.map(o => [o.modelUrl, o.name]));
+
+for (const obj of objects) {
+  if (!obj.modelUrl) continue;
+  // modelUrl is like "/models/Rose/Rose FBX.gltf"
+  const collisionPath = join(root, 'assets', obj.modelUrl.replace(/^\//, '').replace(/\.gltf$/, '.collision.json'));
+  if (!existsSync(collisionPath)) continue;
+  try {
+    const collision = JSON.parse(readFileSync(collisionPath, 'utf8'));
+    const mounts = collision?.mounts;
+    if (Array.isArray(mounts) && mounts.length > 0) {
+      const names = [...new Set(mounts.map(m => m.name).filter(Boolean))].sort();
+      if (names.length > 0) {
+        mountMap[obj.name] = names;
+      }
+    }
+  } catch {
+    /* malformed collision json — skip */
+  }
+}
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -167,6 +194,31 @@ const lines = [
   '    ? PropAnimationClipMap[M] | RegistryClip',
   '    : RegistryClip;',
   '',
+  '// ── Model mount points ───────────────────────────────────────────────────────',
+  '',
+  '/**',
+  ' * Maps each model name to the mount point names authored for it in the',
+  ' * prop-mounting tool (collision JSON files inside assets/models/).',
+  ' * Only models that have at least one mount point appear here.',
+  ' */',
+  'export interface ModelMountPoints {',
+  ...Object.entries(mountMap)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([model, names]) => `  ${q(model)}: ${names.map(n => q(n)).join(' | ')};`),
+  '}',
+  '',
+  '/**',
+  ' * All mount point names available for model `M`.',
+  ' * Falls back to `string` when the model has no authored mount points.',
+  ' *',
+  ' * @example',
+  ' * type RoseMounts = MountPointsFor<"Rose FBX">; // "Mop too big"',
+  ' */',
+  'export type MountPointsFor<M extends ModelName> =',
+  '  M extends keyof ModelMountPoints',
+  '    ? ModelMountPoints[M]',
+  '    : string;',
+  '',
   '// ── Camera mount path ────────────────────────────────────────────────────────',
   '',
   '/**',
@@ -204,6 +256,8 @@ writeFileSync(outPath, out, 'utf8');
 
 const propModelCount = Object.keys(propMapSorted).length;
 const propClipCount = Object.values(propMapSorted).reduce((n, c) => n + c.length, 0);
+const mountModelCount = Object.keys(mountMap).length;
+const mountPointCount = Object.values(mountMap).reduce((n, m) => n + m.length, 0);
 console.log(`✓ Written ${outPath}`);
 console.log(`  ${modelNames.length} models | ${registryClips.length} registry clips | ${propClipCount} prop clips across ${propModelCount} models`);
-console.log(`  ${Object.keys(nameToPreviewUrl).length} icon entries | ${writtenThumbs} thumbs written | ${skippedThumbs} missing`);
+console.log(`  ${mountPointCount} mount points across ${mountModelCount} models | ${Object.keys(nameToPreviewUrl).length} icon entries | ${writtenThumbs} thumbs written | ${skippedThumbs} missing`);

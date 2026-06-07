@@ -76,7 +76,7 @@ export class DebugRaycastService {
 
     for (const entry of entries) {
       const bbox = entry.localBbox;
-      if (!bbox || bbox.isEmpty() || (followModelId && entry.id === followModelId))
+      if (!bbox || bbox.isEmpty() || (followModelId && entry.id === followModelId) || (followModelId && entry.mountedTo === followModelId))
         continue;
 
       bbox.getCenter(_center);

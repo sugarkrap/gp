@@ -9,6 +9,10 @@ import {
    GameScript,
    GameScriptAPI,
    InventoryAction,
+   ModelName,
+   PreloadAPI,
+   PropAPI,
+   SpawnedProp,
    UI,
 } from '../api/game-api.types';
 
@@ -17,9 +21,14 @@ export enum WEAPON {
    MOP = 'mop',
 }
 
+const WEAPON_MODEL: Partial<Record<WEAPON, ModelName>> = {
+   [WEAPON.MOP]: 'Mop',
+};
+
 const COOLDOWN = 500; // ms
 
 class Weapons implements GameScript {
+   private weaponModelRegistry = new Map<WEAPON, SpawnedProp>();
    // we may process the picking up action here too, unsure, we'll see
    // picking up is only available when current is null
 
@@ -27,6 +36,7 @@ class Weapons implements GameScript {
    // display actions? not process them? we'll see
 
    private current: WEAPON = WEAPON.EMPTY_HAND;
+   private mountedProp: SpawnedProp | null = null;
    private leftHandLantern = false; // this is going to be a hassle for the animation blending, and overall for animating from one state to another
 
    private cooldownTimer: ReturnType<typeof setTimeout> | null = null;
@@ -70,6 +80,62 @@ class Weapons implements GameScript {
       }
    }
 
+   private onWeaponMountRequest(
+      game: GameScriptAPI,
+      weapon: WEAPON,
+      model: string,
+   ) {
+      if (weapon === WEAPON.EMPTY_HAND) {
+         // no-op, it should be an unmount request
+      } else {
+         // here we mount the thing
+         const prop = this.weaponModelRegistry.get(weapon)!;
+
+         prop.mountTo(model, {
+            targetMountPointName: 'Mop too big',
+         });
+
+         this.mountedProp = prop;
+      }
+   }
+
+   private onWeaponUnmountRequest() {
+      const prop = this.mountedProp;
+      if (prop) {
+         prop.unmount();
+         this.mountedProp = null;
+      }
+   }
+
+   preload(game: PreloadAPI): void {
+      game.loadModel(Object.values(WEAPON_MODEL) as ModelName[]);
+   }
+
+   async onLoad(game: GameScriptAPI): Promise<void> {
+      await Promise.all(
+         Object.keys(WEAPON_MODEL).map(async (weapon) => {
+            const modelName = WEAPON_MODEL[weapon as WEAPON]!;
+            const prop = await game.prop.spawn(modelName, {
+               position: { x: 0, y: 0, z: -100 },
+               collision: false,
+            });
+            this.weaponModelRegistry.set(weapon as WEAPON, prop);
+         }),
+      );
+
+      // we may want to listen to player:weaponChange event here instead of player.ts, we'll see
+      game.onEvent<{ weapon: WEAPON; model: string }>(
+         'weapon:mount',
+         ({ weapon, model }) => {
+            this.onWeaponMountRequest(game, weapon, model);
+         },
+      );
+
+      game.onEvent('weapon:unmount', () => {
+         this.onWeaponUnmountRequest();
+      });
+   }
+
    update(): void {}
 
    onControllerEvent(event: ControllerEvent, game: GameScriptAPI): void {
@@ -86,8 +152,6 @@ class Weapons implements GameScript {
          // here, we'll go for the next
          this.cycleWeapon(game, 1);
       }
-
-      console.log('Controller event:', event.key);
 
       if (
          event.type === CONTROLLER_EVENT_TYPE.KEY_UP &&

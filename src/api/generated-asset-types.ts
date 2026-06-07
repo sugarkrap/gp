@@ -264,6 +264,29 @@ export type AnimationClipsFor<M extends ModelName> =
     ? PropAnimationClipMap[M] | RegistryClip
     : RegistryClip;
 
+// ── Model mount points ───────────────────────────────────────────────────────
+
+/**
+ * Maps each model name to the mount point names authored for it in the
+ * prop-mounting tool (collision JSON files inside assets/models/).
+ * Only models that have at least one mount point appear here.
+ */
+export interface ModelMountPoints {
+  "Rose FBX": "Mop too big";
+}
+
+/**
+ * All mount point names available for model `M`.
+ * Falls back to `string` when the model has no authored mount points.
+ *
+ * @example
+ * type RoseMounts = MountPointsFor<"Rose FBX">; // "Mop too big"
+ */
+export type MountPointsFor<M extends ModelName> =
+  M extends keyof ModelMountPoints
+    ? ModelMountPoints[M]
+    : string;
+
 // ── Camera mount path ────────────────────────────────────────────────────────
 
 /**

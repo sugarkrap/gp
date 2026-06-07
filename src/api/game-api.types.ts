@@ -21,6 +21,8 @@ export type {
    PropAnimationClipMap,
    AnimationClipsFor,
    CameraPath,
+   ModelMountPoints,
+   MountPointsFor,
 } from './generated-asset-types';
 export { ModelIcon } from './generated-asset-types';
 
@@ -247,6 +249,8 @@ export type SpawnPropOptions = {
    scale?: [number, number, number];
    position?: { x: number; y: number; z: number };
    rotation?: { x: number; y: number; z: number };
+   /** Whether to register collision bounds. Defaults to `true`. */
+   collision?: boolean;
    [nodePath: string]:
       | _SpawnPropNodeOptions
       | [number, number, number]
@@ -283,6 +287,7 @@ export interface PropAPI {
     * Spawn a new independent instance of a model. Unlike `loadModel`, each call
     * creates a separate object. Returns a `SpawnedProp` with live transform
     * getters and setters; collision bounds are automatically kept in sync.
+    * Pass `collision: false` to spawn a purely visual prop with no collision.
     */
    spawn(name: _ModelName, options?: SpawnPropOptions): Promise<SpawnedProp>;
    /**

@@ -18,6 +18,7 @@ import type {
   SpawnPropOptions,
   SpawnedProp,
   PropMountOptions,
+  PropAPI,
   TweenOptions,
   AnimateOptions,
   SettingsTree,
@@ -61,6 +62,12 @@ export class GameApiService {
       }
     },
   } as PlayerAPI;
+
+  readonly prop: PropAPI = {
+    spawn:   (name: string, options?: SpawnPropOptions) => this.spawnProp(name, options),
+    mountTo: (propId: string, target: string, options?: PropMountOptions) => this.propMountTo(propId, target, options),
+    unmount: (propId: string) => this.propUnmount(propId),
+  };
 
   getObjectByID(id: string): SceneObject | null {
     return this.objectQuerySvc.getObjectByID(id);

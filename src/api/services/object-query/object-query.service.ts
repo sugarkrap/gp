@@ -65,7 +65,7 @@ export class ObjectQueryService {
 
     for (const entry of entries) {
       const bbox = entry.localBbox;
-      if (!bbox || bbox.isEmpty() || (followId && entry.id === followId)) continue;
+      if (!bbox || bbox.isEmpty() || (followId && entry.id === followId) || (followId && entry.mountedTo === followId)) continue;
 
       bbox.getCenter(_center);
       _center.applyMatrix4(entry.group.matrixWorld);

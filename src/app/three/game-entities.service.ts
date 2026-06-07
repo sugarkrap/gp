@@ -213,6 +213,7 @@ export class GameEntitiesService {
       root.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
       const sc = obj.scale ?? { x: 1, y: 1, z: 1 };
       root.scale.set(sc.x, sc.y, sc.z);
+      console.log(`[spawnObjects] ${obj.name} root pos=`, root.position);
 
       if (obj.kind === "mesh" && obj.type === "model") {
         const useBaked = !!obj.bakedModelUrl;
@@ -1018,6 +1019,7 @@ export class GameEntitiesService {
     }
     const pos = options?.position ?? { x: 0, y: 0, z: 0 };
     const rot = options?.rotation ?? { x: 0, y: 0, z: 0 };
+    console.log(`[spawnByName] ${name} pos=`, pos, 'rot=', rot);
     const spawnId = instanceId ?? `script_${name}_${Date.now()}`;
     const spawnName = instanceId ?? name;
     // Mark this id so spawnObjects skips registering its collision bounds

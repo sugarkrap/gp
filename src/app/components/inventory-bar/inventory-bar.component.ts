@@ -10,7 +10,7 @@ export enum INVENTORY_MODE {
 
 const INVENTORY_ICONS: Record<WEAPON, string> = {
    [WEAPON.EMPTY_HAND]: 'images/icons/hand.png',
-   [WEAPON.MOP]: ModelIcon['Mop'],
+   [WEAPON.MOP]: 'images/icons/tmp-mop.png',
 };
 
 @Component({
@@ -46,7 +46,6 @@ export class InventoryBarComponent implements OnInit {
             };
 
             if (action === InventoryAction.CHANGE_ITEM) {
-               console.log('Changing inventory item to', targetItem);
                this.selectedItem.set(targetItem as WEAPON);
             }
          }

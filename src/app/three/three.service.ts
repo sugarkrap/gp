@@ -565,17 +565,18 @@ export class ThreeService {
   /** Spawn an independent named instance; returns a rich prop object. */
   async spawnProp(name: string, options?: SpawnPropOptions): Promise<SpawnedProp> {
     const propId = crypto.randomUUID();
+    console.log(`[spawnProp] ${name} at`, options?.position, 'collision=', options?.collision !== false);
     await this.entitiesSvc.spawnByName(
       name,
       { position: options?.position, rotation: options?.rotation },
       propId,
-      true,
+      options?.collision !== false,
     );
     if (options?.scale !== undefined) {
       const [x, y, z] = options.scale;
       this.setModelScale(propId, x, y, z);
     }
-    const reserved = new Set(['scale', 'position', 'rotation']);
+    const reserved = new Set(['scale', 'position', 'rotation', 'collision']);
     for (const [nodePath, val] of Object.entries(options ?? {})) {
       if (reserved.has(nodePath) || val == null) continue;
       const nodeOpts = val as { visibility?: { visible: boolean; shadow: boolean } };
@@ -618,20 +619,7 @@ export class ThreeService {
     let parentObj: THREE.Object3D = targetEntry.group;
     const basePos = new THREE.Vector3(0, 0, 0);
     const baseQuat = new THREE.Quaternion(0, 0, 0, 1);
-
-    // Bone attachment?
-    if (options?.targetBoneToMount) {
-      const bone =
-        this.findBone(targetEntry.name, options.targetBoneToMount) ??
-        targetEntry.group.getObjectByName(options.targetBoneToMount);
-      if (bone) {
-        parentObj = bone;
-      } else {
-        console.warn(
-          `[prop.mountTo] Bone '${options.targetBoneToMount}' not found on '${targetNameOrId}', mounting to model root.`,
-        );
-      }
-    }
+    let mountPointUsed = false;
 
     // Mount point?
     if (options?.targetMountPointName) {
@@ -648,6 +636,19 @@ export class ThreeService {
             mount.quaternion[3],
           );
         }
+        mountPointUsed = true;
+
+        // If mount point is tied to a bone and user didn't override with targetBoneToMount
+        if (mount.boneName && !options?.targetBoneToMount) {
+          const bone = targetEntry.group.getObjectByName(mount.boneName);
+          if (bone) {
+            parentObj = bone;
+          } else {
+            console.warn(
+              `[prop.mountTo] Bone '${mount.boneName}' for mount point '${mount.name}' not found on '${targetNameOrId}', mounting to model root.`,
+            );
+          }
+        }
       } else {
         console.warn(
           `[prop.mountTo] Mount point '${options.targetMountPointName}' not found on '${targetNameOrId}'.`,
@@ -655,7 +656,21 @@ export class ThreeService {
       }
     }
 
-    // Apply user position tweak
+    // Bone attachment? (explicit override)
+    if (options?.targetBoneToMount) {
+      const bone =
+        this.findBone(targetEntry.name, options.targetBoneToMount) ??
+        targetEntry.group.getObjectByName(options.targetBoneToMount);
+      if (bone) {
+        parentObj = bone;
+      } else {
+        console.warn(
+          `[prop.mountTo] Bone '${options.targetBoneToMount}' not found on '${targetNameOrId}', mounting to model root.`,
+        );
+      }
+    }
+
+    // Apply user position tweak (in model-local space)
     if (options?.position) {
       const p = options.position;
       if (Array.isArray(p)) {
@@ -669,7 +684,7 @@ export class ThreeService {
       }
     }
 
-    // Apply user rotation tweak
+    // Apply user rotation tweak (in model-local space)
     if (options?.rotation) {
       const r = options.rotation;
       let tweakQuat: THREE.Quaternion;
@@ -695,15 +710,35 @@ export class ThreeService {
     }
     parentObj.add(sourceGroup);
 
-    // Apply local transform
-    sourceGroup.position.copy(basePos);
-    sourceGroup.quaternion.copy(baseQuat);
+    // If parenting to a bone, convert basePos/baseQuat from model-local to bone-local.
+    // The mount point data is stored in model-local space, but once reparented to a bone
+    // the source's position/quaternion are interpreted in the bone's local space.
+    if (parentObj !== targetEntry.group) {
+      // Ensure the target hierarchy has up-to-date world matrices (critical for animated bones).
+      targetEntry.group.updateWorldMatrix(true, false);
+
+      const modelWorldQuat = new THREE.Quaternion().setFromRotationMatrix(targetEntry.group.matrixWorld);
+      const parentWorldQuat = new THREE.Quaternion().setFromRotationMatrix(parentObj.matrixWorld);
+      const parentWorldInv = new THREE.Matrix4().copy(parentObj.matrixWorld).invert();
+
+      // Position: model-local → world → parent-local
+      sourceGroup.position.copy(basePos).applyMatrix4(targetEntry.group.matrixWorld).applyMatrix4(parentWorldInv);
+
+      // Rotation: model-local → world → parent-local
+      const worldQuat = modelWorldQuat.clone().multiply(baseQuat);
+      sourceGroup.quaternion.copy(parentWorldQuat.clone().invert().multiply(worldQuat));
+    } else {
+      // Parent is model root — basePos/baseQuat are already in model-local space.
+      sourceGroup.position.copy(basePos);
+      sourceGroup.quaternion.copy(baseQuat);
+    }
+
     sourceGroup.scale.copy(localScale);
     sourceGroup.updateMatrix();
     sourceGroup.updateWorldMatrix(true, false);
 
     // Remove collision bounds so the mounted prop doesn't push against its parent.
-    sourceEntry.mountedTo = targetNameOrId;
+    sourceEntry.mountedTo = targetEntry.id;
     this.entitiesSvc.removeStaticBounds(sourceEntry.id);
   }
 

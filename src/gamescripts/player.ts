@@ -72,9 +72,25 @@ export class PlayerScript implements GameScript {
       });
    }
 
+   private playFPSEquipped(game: GameScriptAPI, weapon: WEAPON) {
+      // will we have distinct animations for each weapon?
+      // who knooows
+   }
+
    onWeaponChange(game: GameScriptAPI, weapon: WEAPON) {
       // this is where we would trigger weapon change animations, sounds, etc.
-      console.log('Weapon changed to', weapon);
+      if (weapon === WEAPON.EMPTY_HAND) {
+         this.playFPSIdle(game);
+         game.emitEvent('weapon:unmount', {
+            model: 'Rose FBX',
+         });
+      } else {
+         this.playFPSEquipped(game, weapon);
+         game.emitEvent('weapon:mount', {
+            model: 'Rose FBX',
+            weapon, // we may need the weapon to know which mount point to use
+         });
+      }
    }
 
    preload(game: PreloadAPI): void {
