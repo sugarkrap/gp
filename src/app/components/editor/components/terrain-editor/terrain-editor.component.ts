@@ -193,6 +193,15 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     return this.objectsSvc.selectedHasRig();
   });
   readonly selectedPlacedObject = this.objectsSvc.selectedPlacedObject;
+  /** Placed object fed to the animation timeline — includes the direct-entry
+   *  model (opened via dialog) which is not in the placed array. */
+  readonly timelinePlacedObject = computed<PlacedObject | null>(() => {
+    const direct = this._directPropEntry();
+    if (direct) {
+      return { id: `direct:${direct.defId}`, defId: direct.defId, modelGroup: direct.model } as unknown as PlacedObject;
+    }
+    return this.objectsSvc.selectedPlacedObject();
+  });
   readonly spawnerList = this.spawnersSvc.spawnerList;
   readonly selectedSpawnerId = this.spawnersSvc.selectedSpawnerId;
   readonly loadingProgress = computed(

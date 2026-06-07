@@ -131,7 +131,7 @@
     <div class="prop-bottom-panel" [style.height.px]="bottomPanelHeight()">
       <div class="panel-resize-handle" (mousedown)="onPanelResizeStart($event)"></div>
       @if (propActiveTool() === 'animate' && selectedHasRig()) {
-        <app-animation-timeline [placed]="selectedPlacedObject()" />
+        <app-animation-timeline [placed]="timelinePlacedObject()" />
       } @else if (propActiveTool() === 'cameras') {
         <app-prop-cameras />
       } @else if (propActiveTool() === 'mounting') {

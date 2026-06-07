@@ -255,8 +255,9 @@ export class AnimationTimelineComponent implements OnDestroy {
       const p = this.placed();
       if (!p?.defId) return;
       void this.svc.listAnimations(p.defId).then((list) => {
-        this.animations.set(list);
-        const idx = list.findIndex((a) => a.id === focus);
+        const sorted = [...list].sort((a, b) => a.name.localeCompare(b.name));
+        this.animations.set(sorted);
+        const idx = sorted.findIndex((a) => a.id === focus);
         this.selectedIndex.set(idx >= 0 ? idx : 0);
         this.svc.focusClipId.set(null);
       });
@@ -297,7 +298,7 @@ export class AnimationTimelineComponent implements OnDestroy {
 
   private async loadAnimations(objectId: string): Promise<void> {
     const list = await this.svc.listAnimations(objectId);
-    this.animations.set(list);
+    this.animations.set([...list].sort((a, b) => a.name.localeCompare(b.name)));
     this.selectedIndex.set(0);
   }
 
@@ -383,8 +384,8 @@ export class AnimationTimelineComponent implements OnDestroy {
     if (p.id && p.modelGroup) this.svc.applyRestPose(p.id, p.modelGroup);
     this.currentTime.set(0);
     await this.svc.saveAnimation(anim);
-    this.animations.update((list) => [...list, anim]);
-    this.selectedIndex.set(this.animations().length - 1);
+    this.animations.update((list) => [...list, anim].sort((a, b) => a.name.localeCompare(b.name)));
+    this.selectedIndex.set(this.animations().findIndex((a) => a.id === anim.id));
     this.svc.clipsVersion.update((v) => v + 1); // propagate to the Scene tab
   }
 
@@ -399,8 +400,8 @@ export class AnimationTimelineComponent implements OnDestroy {
       createdAt: new Date().toISOString(),
     };
     await this.svc.saveAnimation(copy);
-    this.animations.update((list) => [...list, copy]);
-    this.selectedIndex.set(this.animations().length - 1);
+    this.animations.update((list) => [...list, copy].sort((a, b) => a.name.localeCompare(b.name)));
+    this.selectedIndex.set(this.animations().findIndex((a) => a.id === copy.id));
     this.svc.clipsVersion.update((v) => v + 1); // reflect in Scene tab
   }
 
@@ -1152,8 +1153,11 @@ export class AnimationTimelineComponent implements OnDestroy {
 
   private updateAnim(updated: PropAnimation): void {
     this.animations.update((list) =>
-      list.map((a) => (a.id === updated.id ? updated : a)),
+      list.map((a) => (a.id === updated.id ? updated : a))
+          .sort((a, b) => a.name.localeCompare(b.name)),
     );
+    const idx = this.animations().findIndex((a) => a.id === updated.id);
+    if (idx >= 0 && idx !== this.selectedIndex()) this.selectedIndex.set(idx);
     void this.saveCurrentAnim(updated);
   }
 
