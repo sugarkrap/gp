@@ -334,9 +334,12 @@ export interface PropMountOptions {
    /** Local position offset applied on top of the mount point / bone origin. */
    position?: [number, number, number] | { x: number; y: number; z: number };
    /** Local rotation offset applied on top of the mount point / bone origin.
-    *  Can be a quaternion array [x, y, z, w], a quaternion object {x, y, z, w},
-    *  or Euler angles {x, y, z} in radians. */
+    *  - `[x, y, z]` — Euler angles in **degrees**
+    *  - `[x, y, z, w]` — quaternion
+    *  - `{ x, y, z }` — Euler angles in **radians**
+    *  - `{ x, y, z, w }` — quaternion object */
    rotation?:
+      | [number, number, number]
       | [number, number, number, number]
       | { x: number; y: number; z: number; w: number }
       | { x: number; y: number; z: number };

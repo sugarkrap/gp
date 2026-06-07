@@ -670,17 +670,15 @@ export class ThreeService {
       }
     }
 
-    // Apply user position tweak (in model-local space)
+    // Collect user position tweak separately — applied after coordinate conversion
+    // so it is always in parent-local space (matching the editor preview behaviour).
+    const userPosOffset = new THREE.Vector3(0, 0, 0);
     if (options?.position) {
       const p = options.position;
       if (Array.isArray(p)) {
-        basePos.x += p[0];
-        basePos.y += p[1];
-        basePos.z += p[2];
+        userPosOffset.set(p[0], p[1], p[2]);
       } else {
-        basePos.x += p.x;
-        basePos.y += p.y;
-        basePos.z += p.z;
+        userPosOffset.set(p.x, p.y, p.z);
       }
     }
 
@@ -689,12 +687,20 @@ export class ThreeService {
       const r = options.rotation;
       let tweakQuat: THREE.Quaternion;
       if (Array.isArray(r)) {
-        tweakQuat = new THREE.Quaternion(r[0], r[1], r[2], r[3]);
+        if (r.length === 3) {
+          const deg = Math.PI / 180;
+          tweakQuat = new THREE.Quaternion().setFromEuler(
+            new THREE.Euler(r[0] * deg, r[1] * deg, r[2] * deg),
+          );
+        } else {
+          tweakQuat = new THREE.Quaternion(r[0], r[1], r[2], r[3]);
+        }
       } else if ("w" in r) {
         tweakQuat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
       } else {
-        const euler = new THREE.Euler(r.x, r.y, r.z);
-        tweakQuat = new THREE.Quaternion().setFromEuler(euler);
+        tweakQuat = new THREE.Quaternion().setFromEuler(
+          new THREE.Euler(r.x, r.y, r.z),
+        );
       }
       baseQuat.multiply(tweakQuat);
     }
@@ -721,15 +727,17 @@ export class ThreeService {
       const parentWorldQuat = new THREE.Quaternion().setFromRotationMatrix(parentObj.matrixWorld);
       const parentWorldInv = new THREE.Matrix4().copy(parentObj.matrixWorld).invert();
 
-      // Position: model-local → world → parent-local
+      // Position: mount point model-local → world → parent-local, then add user offset
+      // in parent-local space (same space the editor preview uses).
       sourceGroup.position.copy(basePos).applyMatrix4(targetEntry.group.matrixWorld).applyMatrix4(parentWorldInv);
+      sourceGroup.position.add(userPosOffset);
 
       // Rotation: model-local → world → parent-local
       const worldQuat = modelWorldQuat.clone().multiply(baseQuat);
       sourceGroup.quaternion.copy(parentWorldQuat.clone().invert().multiply(worldQuat));
     } else {
-      // Parent is model root — basePos/baseQuat are already in model-local space.
-      sourceGroup.position.copy(basePos);
+      // Parent is model root — both spaces are the same; add offset directly.
+      sourceGroup.position.copy(basePos).add(userPosOffset);
       sourceGroup.quaternion.copy(baseQuat);
     }
 

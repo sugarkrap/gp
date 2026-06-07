@@ -29,11 +29,24 @@ export const animationsTPS: Partial<
 export class PlayerScript implements GameScript {
    private wasCrouching = false;
    private currentTPSAnimation: AnimationClipsFor<'Rose FBX'> | null = null;
+   private currentWeapon: WEAPON = WEAPON.EMPTY_HAND;
 
    private animationsFPS: Partial<
       Record<PLAYER_ACTION, AnimationClipsFor<'Rose FBX'>>
    > = {
-      [PLAYER_ACTION.IDLE]: 'FPS idle 2',
+      [PLAYER_ACTION.IDLE]: 'FPS idle 3',
+   };
+
+   private rightHandAnimationsFPS: Partial<
+      Record<WEAPON, AnimationClipsFor<'Rose FBX'>>
+   > = {
+      [WEAPON.MOP]: 'FPS right arm mop idle',
+   };
+
+   private rightHandActionAnimationsFPS: Partial<
+      Record<WEAPON, AnimationClipsFor<'Rose FBX'>>
+   > = {
+      [WEAPON.MOP]: 'FPS right arm mop action',
    };
 
    animateForOthers(
@@ -70,9 +83,46 @@ export class PlayerScript implements GameScript {
    }
 
    private playFPSEquipped(game: GameScriptAPI, weapon: WEAPON) {
-      // will we have distinct animations for each weapon?
-      // who knooows
+      const targetFPSAnimation = this.rightHandAnimationsFPS[weapon];
+      if (targetFPSAnimation && this.currentTPSAnimation) {
+         game.animate(
+            'Rose FBX',
+            [this.currentTPSAnimation, targetFPSAnimation],
+            {
+               duration: 400,
+               easing: 'bezier',
+               lazyApply: true,
+               blending: {
+                  [this.currentTPSAnimation]: { lowerBodyAnimation: true },
+                  [targetFPSAnimation]: {
+                     upperBodyAnimation: true,
+                  }, // the lantern will also live here
+               },
+            },
+         );
+      }
    }
+
+   private playFPSEquippedAction(game: GameScriptAPI, weapon: WEAPON) {
+      const targetFPSAnimation = this.rightHandActionAnimationsFPS[weapon];
+      if (targetFPSAnimation && this.currentTPSAnimation) {
+         game.animate(
+            'Rose FBX',
+            [this.currentTPSAnimation, targetFPSAnimation],
+            {
+               duration: 200,
+               easing: 'bezier',
+               lazyApply: true,
+               blending: {
+                  [this.currentTPSAnimation]: { lowerBodyAnimation: true },
+                  [targetFPSAnimation]: {
+                     upperBodyAnimation: true,
+                  }, // the lantern will also live here
+               },
+            },
+         );
+      }
+   } // there must be a better way...
 
    onWeaponChange(game: GameScriptAPI, weapon: WEAPON) {
       // this is where we would trigger weapon change animations, sounds, etc.
@@ -88,6 +138,7 @@ export class PlayerScript implements GameScript {
             weapon, // we may need the weapon to know which mount point to use
          });
       }
+      this.currentWeapon = weapon;
    }
 
    preload(game: PreloadAPI): void {
@@ -95,6 +146,8 @@ export class PlayerScript implements GameScript {
       game.loadAnimation('Rose FBX', [
          ...Object.values(animationsTPS),
          ...Object.values(this.animationsFPS),
+         ...Object.values(this.rightHandAnimationsFPS),
+         ...Object.values(this.rightHandActionAnimationsFPS),
       ]);
 
       game.camera.create('playerCamera');
@@ -139,6 +192,10 @@ export class PlayerScript implements GameScript {
       game.onEvent<{ weapon: WEAPON }>('player:weaponChange', ({ weapon }) => {
          this.onWeaponChange(game, weapon);
       });
+
+      game.onEvent<{ weapon: WEAPON }>('weapon:use', ({ weapon }) => {
+         this.playFPSEquippedAction(game, weapon);
+      });
    }
 
    update(_game: GameScriptAPI): void {
@@ -165,7 +222,11 @@ export class PlayerScript implements GameScript {
             });
 
             this.currentTPSAnimation = targetAnimation;
-            this.playFPSIdle(game);
+            if (this.currentWeapon !== WEAPON.EMPTY_HAND) {
+               this.playFPSEquipped(game, this.currentWeapon);
+            } else {
+               this.playFPSIdle(game);
+            }
          }
       }
 

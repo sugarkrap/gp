@@ -665,6 +665,7 @@
 /* ── Mount preview dropdowns ──────────────────────────────────────────────── */
 
 .preview-section {
+  display: flex;
   flex-direction: row;
   align-items: center;
   gap: 4px;
@@ -710,6 +711,74 @@
   border: 1px solid #999;
   background: #fff;
   min-width: 0;
+}
+
+.json-toggle-btn {
+  width: 100%;
+  font-size: 10px;
+  height: 16px;
+  font-family: inherit;
+  color: #000;
+  cursor: pointer;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+}
+
+.json-toggle-btn:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+
+.preview-json {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.json-content {
+  margin: 0;
+  padding: 3px 4px;
+  font-size: 9px;
+  font-family: monospace;
+  background: #fff;
+  border: 1px inset #999;
+  white-space: pre;
+  overflow-x: auto;
+  box-sizing: border-box;
+  width: 100%;
+  color: #000;
+  line-height: 1.4;
+}
+
+.json-copy-btn {
+  width: 100%;
+  font-size: 10px;
+  height: 16px;
+  font-family: inherit;
+  color: #000;
+  cursor: pointer;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+}
+
+.json-copy-btn:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
 }
 
 .preview-loader {

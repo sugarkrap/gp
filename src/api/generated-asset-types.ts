@@ -243,7 +243,7 @@ export type RegistryClip =
  * Only models that have at least one prop animation appear here.
  */
 export interface PropAnimationClipMap {
-  "Rose FBX": "Android Crouch Rest" | "Android Crouch Walk" | "Android Jump" | "Android Rest" | "Android Walk" | "Clip 28" | "Cover to stand" | "Cover to stand 2" | "FPS idle" | "FPS idle 2" | "FPS idle 3" | "Failling to roll" | "Falling idle" | "Idle" | "Idle 2" | "Idle 2 (2)" | "Idle 3" | "Idle 4" | "Jumping up" | "Rose Idle" | "Rose Walking" | "Running" | "Shut down" | "Sit down for idle" | "Sitting clapping" | "Sitting down" | "Snatch ledge" | "Sneaky crouch" | "Sneaky idle external" | "Sneaky walk" | "Stop Walking With Rifle" | "Talking on the Phone" | "Thankful" | "Walking (Adventure)" | "Walking backward" | "mixamo.com";
+  "Rose FBX": "Android Crouch Rest" | "Android Crouch Walk" | "Android Jump" | "Android Rest" | "Android Walk" | "Clip 28" | "Cover to stand" | "Cover to stand 2" | "FPS idle" | "FPS idle 2" | "FPS idle 3" | "FPS right arm mop action" | "FPS right arm mop idle" | "Failling to roll" | "Falling idle" | "Idle" | "Idle 2" | "Idle 2 (2)" | "Idle 3" | "Idle 4" | "Jumping up" | "Rose Idle" | "Rose Walking" | "Running" | "Shut down" | "Sit down for idle" | "Sitting clapping" | "Sitting down" | "Snatch ledge" | "Sneaky crouch" | "Sneaky idle external" | "Sneaky walk" | "Stop Walking With Rifle" | "Talking on the Phone" | "Thankful" | "Walking (Adventure)" | "Walking backward" | "mixamo.com";
 }
 
 // ── Combined per-model clip type ─────────────────────────────────────────────

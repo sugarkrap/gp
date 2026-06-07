@@ -92,6 +92,9 @@ class Weapons implements GameScript {
 
          prop.mountTo(model, {
             targetMountPointName: 'Mop too big',
+            position: [-0.22, 0.055, 0.191],
+            rotation: [0, -5, 53],
+            scale: [0.5, 0.5, 0.5],
          });
 
          this.mountedProp = prop;
@@ -162,6 +165,13 @@ class Weapons implements GameScript {
          event.key === 'Digit2'
       ) {
          this.changeToWeapon(game, WEAPON.MOP);
+      }
+
+      if (event.type === CONTROLLER_EVENT_TYPE.MOUSE_DOWN) {
+         // this is where we have the fun, but let's debug first
+         console.log('Mouse down event:', event);
+         game.emitEvent('weapon:use', { weapon: this.current });
+         // then we'll have to cooldown etc
       }
    }
 }

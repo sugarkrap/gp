@@ -171,6 +171,21 @@ export class EditorToolbarComponent {
     this.propSvc.previewScale.set([...v]);
   }
 
+  readonly showPreviewJson = signal(false);
+
+  readonly previewJson = computed(() => {
+    const r = (n: number) => Math.round(n * 10000) / 10000;
+    return JSON.stringify({
+      position: this.propSvc.previewPosition().map(r),
+      rotation: this.propSvc.previewEuler().map(r),
+      scale: this.propSvc.previewScale().map(r),
+    }, null, 2);
+  });
+
+  copyPreviewJson(): void {
+    void navigator.clipboard.writeText(this.previewJson());
+  }
+
   onPreviewModelChange(value: string): void {
     this._schedulePreviewUpdate(value, this.mountsSvc.previewMountId() ?? "");
   }
