@@ -1,7 +1,7 @@
 import { Component, inject, input, OnInit, signal } from '@angular/core';
 import { GameBridgeService } from '../../../api/game-bridge.service';
 import { InventoryAction, ModelIcon, UI } from '../../../api/game-api.types';
-import { WEAPON } from '../../../gamescripts/weapons';
+import { WEAPON } from '../../../gamescripts/definitions/weapon-registry';
 
 export enum INVENTORY_MODE {
    ALWAYS_VISIBLE,

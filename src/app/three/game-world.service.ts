@@ -18,7 +18,14 @@ import { AssetRegistryService } from "../common/services/asset-registry.service"
 import { GraphicsService } from "./world/graphics.service";
 import type { ParsedMap, ParsedMapTile, DecalMapEntry } from "../common/models/map.model";
 import type { GameTexture } from "../common/models/texture.model";
-import { eraseDecalOnCanvas } from "../common/utils/decal-canvas-erase";
+import {
+  eraseDecalOnCanvas,
+  type DecalBrushHit,
+} from "../common/utils/decal-canvas-erase";
+
+export interface DecalApplyResult extends DecalBrushHit {
+  context: CanvasRenderingContext2D;
+}
 
 @Injectable({ providedIn: "root" })
 export class GameWorldService {
@@ -369,19 +376,24 @@ export class GameWorldService {
     worldZ: number,
     worldRadius: number,
     strength: number,
-  ): CanvasRenderingContext2D[] {
-    const used: CanvasRenderingContext2D[] = [];
+  ): DecalApplyResult[] {
+    const used: DecalApplyResult[] = [];
     for (const entry of this._decalCanvasEntries) {
       if (entry.layer !== layerName) continue;
       const { bounds: { minX, maxX, minZ, maxZ }, context, canvas, texture } = entry;
-      const applied = eraseDecalOnCanvas(
+      const hit = eraseDecalOnCanvas(
         context, canvas.width, canvas.height,
         worldX, worldZ, minX, maxX, minZ, maxZ,
         worldRadius, strength,
       );
-      if (applied) {
+      if (hit) {
         texture.needsUpdate = true;
-        used.push(context);
+        used.push({
+          context,
+          x: hit.x,
+          y: hit.y,
+          radius: hit.radius,
+        });
       }
     }
     return used;

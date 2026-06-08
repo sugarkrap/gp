@@ -1,11 +1,13 @@
 import { defineConfig } from 'vite';
 import angular from '@analogjs/vite-plugin-angular';
+import ViteYaml from '@modyfi/vite-plugin-yaml';
 import { resolve } from 'path';
 
 export default defineConfig({
   // Base path for production builds — change if deploying to a subdirectory
   base: './',
   plugins: [
+    ViteYaml(),
     angular({
       tsconfig: resolve(__dirname, 'tsconfig.app.json'),
       jit: true,

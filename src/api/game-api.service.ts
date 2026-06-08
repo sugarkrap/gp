@@ -176,6 +176,23 @@ export class GameApiService {
     return this.threeSvc.onEvent(name, handler);
   }
 
+  register<T = unknown>(
+    action: string,
+    handler: (...args: unknown[]) => T | Promise<T>,
+  ): () => void {
+    // Global namespace is mostly for debug-console use.
+    // Script runtime calls are namespaced via ThreeService's per-script proxy.
+    return this.threeSvc.registerScriptAction('global', action, handler);
+  }
+
+  call<T = unknown>(
+    namespace: string,
+    action: string,
+    ...args: unknown[]
+  ): Promise<T> {
+    return this.threeSvc.callScriptAction<T>(namespace, action, ...args);
+  }
+
   async connectTo(url: string, nickname?: string): Promise<ConnectResult> {
     const result = await this.threeSvc.connectTo(url, nickname);
     if (nickname) this.emitEvent('client:enteredName', nickname);
@@ -259,6 +276,8 @@ export class GameApiService {
       setScene:            (scene: LoadedScene) => this.setScene(scene),
       emitEvent:           (name: string, data?: unknown) => this.emitEvent(name, data),
       onEvent:             (name: string, handler: (data: unknown) => void) => this.onEvent(name, handler),
+      register:            (action: string, handler: (...args: unknown[]) => unknown) => this.register(action, handler),
+      call:                (namespace: string, action: string, ...args: unknown[]) => this.call(namespace, action, ...args),
       connectTo:           (url: string, nickname?: string) => this.connectTo(url, nickname),
       disconnect:          () => this.disconnect(),
       server:              this.server,

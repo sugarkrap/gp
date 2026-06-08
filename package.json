@@ -41,6 +41,7 @@
     "@gltf-transform/core": "^4.3.0",
     "@gltf-transform/extensions": "^4.3.0",
     "@gltf-transform/functions": "^4.3.0",
+    "@modyfi/vite-plugin-yaml": "^1.1.1",
     "cors": "^2.8.6",
     "draco3dgltf": "^1.5.7",
     "express": "^5.2.1",

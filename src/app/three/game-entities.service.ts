@@ -784,6 +784,7 @@ export class GameEntitiesService {
          | {
               duration?: number;
               easing?: EasingType;
+              loop?: boolean;
               blend?: boolean;
               immediate?: boolean;
               exclude?: string[];
@@ -932,15 +933,30 @@ export class GameEntitiesService {
             : clip;
       };
 
+      const applyLoopMode = (
+         action: THREE.AnimationAction,
+         loop: boolean,
+      ): THREE.AnimationAction => {
+         if (loop) {
+            action.clampWhenFinished = false;
+            return action.setLoop(THREE.LoopRepeat, Infinity);
+         }
+         action.clampWhenFinished = true;
+         return action.setLoop(THREE.LoopOnce, 1);
+      };
+
+      const shouldLoop = processedOptions?.loop ?? true;
+
       // -- Blend mode: layer alongside existing clips without stopping them -----
       if (!isArray && processedOptions?.blend === true) {
          const effectiveClip = buildEffectiveClip(
             resolvedClips[0]!,
             processedOptions,
          );
-         const action = mixer
-            .clipAction(effectiveClip)
-            .setLoop(THREE.LoopRepeat, Infinity);
+         const action = applyLoopMode(
+            mixer.clipAction(effectiveClip),
+            shouldLoop,
+         );
          if (!action.isRunning()) {
             action.reset().setEffectiveWeight(1).play();
          }
@@ -984,9 +1000,7 @@ export class GameEntitiesService {
             ...blendEntry,
          };
          const effectiveClip = buildEffectiveClip(clip, merged);
-         const action = mixer
-            .clipAction(effectiveClip)
-            .setLoop(THREE.LoopRepeat, Infinity);
+         const action = applyLoopMode(mixer.clipAction(effectiveClip), shouldLoop);
          namedActions.set(name, action);
          newActions.push(action);
       }

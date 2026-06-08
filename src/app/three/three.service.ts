@@ -59,6 +59,11 @@ export class ThreeService {
     .filter((m) => typeof m.default === "function")
     .map((m) => new m.default());
   private scriptAPI: GameScriptAPI | null = null;
+  private _scriptApis = new WeakMap<GameScript, GameScriptAPI>();
+  private _scriptActions = new Map<
+    string,
+    (...args: unknown[]) => unknown | Promise<unknown>
+  >();
   private scriptFrameToggle = false;
   private prevFrameTime = performance.now();
   private lastTime = performance.now();
@@ -114,8 +119,79 @@ export class ThreeService {
     }
     if (!this.scriptAPI || this.fpsController?.frozen) return;
     for (const s of this.scripts)
-      this._runScript(s, () => s.onKeyPressed?.(e.code, this.scriptAPI!));
+      this._runScript(s, () => s.onKeyPressed?.(e.code, this._getScriptApi(s)));
   };
+
+  private _scriptNamespace(s: GameScript): string {
+    const raw = s.constructor?.name ?? "script";
+    return raw.replace(/script$/i, "").toLowerCase();
+  }
+
+  private _scriptActionKey(namespace: string, action: string): string {
+    return `${namespace.toLowerCase()}::${action.toLowerCase()}`;
+  }
+
+  registerScriptAction(
+    namespace: string,
+    action: string,
+    handler: (...args: unknown[]) => unknown | Promise<unknown>,
+  ): () => void {
+    const key = this._scriptActionKey(namespace, action);
+    this._scriptActions.set(key, handler);
+    return () => {
+      const current = this._scriptActions.get(key);
+      if (current === handler) this._scriptActions.delete(key);
+    };
+  }
+
+  async callScriptAction<T = unknown>(
+    namespace: string,
+    action: string,
+    ...args: unknown[]
+  ): Promise<T> {
+    const key = this._scriptActionKey(namespace, action);
+    const handler = this._scriptActions.get(key);
+    if (!handler) {
+      throw new Error(
+        `[game.call] Action '${action}' is not registered under namespace '${namespace}'.`,
+      );
+    }
+    const result = await handler(...args);
+    return result as T;
+  }
+
+  private _getScriptApi(script: GameScript): GameScriptAPI {
+    const cached = this._scriptApis.get(script);
+    if (cached) return cached;
+    if (!this.scriptAPI) {
+      throw new Error("[scripts] Script API not initialized.");
+    }
+
+    const namespace = this._scriptNamespace(script);
+    const scoped = new Proxy(this.scriptAPI as Record<string, unknown>, {
+      get: (target, prop) => {
+        if (prop === "register") {
+          return (
+            action: string,
+            handler: (...args: unknown[]) => unknown | Promise<unknown>,
+          ) => this.registerScriptAction(namespace, action, handler);
+        }
+        if (prop === "call") {
+          return <T = unknown>(
+            targetNamespace: string,
+            action: string,
+            ...args: unknown[]
+          ) => this.callScriptAction<T>(targetNamespace, action, ...args);
+        }
+
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as unknown as GameScriptAPI;
+
+    this._scriptApis.set(script, scoped);
+    return scoped;
+  }
 
   async init(canvas: HTMLCanvasElement): Promise<void> {
     this.disposeAll();
@@ -129,7 +205,7 @@ export class ThreeService {
     this.fpsController.onEvent = (event) => {
       if (!this.scriptAPI) return;
       for (const s of this.scripts)
-        this._runScript(s, () => s.onControllerEvent?.(event, this.scriptAPI!));
+        this._runScript(s, () => s.onControllerEvent?.(event, this._getScriptApi(s)));
     };
 
     this.worldSvc.buildFallbackGround();
@@ -138,7 +214,7 @@ export class ThreeService {
     this._inputSub = this.bridge.gameInput$.subscribe((evt) => {
       if (!this.scriptAPI) return;
       for (const s of this.scripts)
-        this._runScript(s, () => s.onInputEvent?.(evt.action, this.scriptAPI!));
+        this._runScript(s, () => s.onInputEvent?.(evt.action, this._getScriptApi(s)));
     });
     this.animate();
 
@@ -231,8 +307,8 @@ export class ThreeService {
         api.exposeOnWindow();
 
         // Priority scripts first, then normal.
-        for (const s of priorityScripts) await this._runScriptAsync(s, () => s.onLoad?.(api));
-        for (const s of normalScripts)   this._runScript(s, () => s.onLoad?.(api));
+        for (const s of priorityScripts) await this._runScriptAsync(s, () => s.onLoad?.(this._getScriptApi(s)));
+        for (const s of normalScripts)   this._runScript(s, () => s.onLoad?.(this._getScriptApi(s)));
       },
     );
   }
@@ -304,8 +380,11 @@ export class ThreeService {
     if (!this._decalMapApi) {
       const three = this;
       this._decalMapApi = {
-        get: (layerName) =>
-          three.worldSvc.getDecalCanvasEntries().filter(e => e.layer === layerName),
+        get: (layerNameOrKey) => {
+          const entries = three.worldSvc.getDecalCanvasEntries();
+          if (layerNameOrKey === 'context') return entries;
+          return entries.filter(e => e.layer === layerNameOrKey);
+        },
         apply: (layerName, brush, options = {}) => {
           const { strength = 1, size = 1, distanceLimit } = options;
           const q = new THREE.Quaternion(brush.quaternion.x, brush.quaternion.y, brush.quaternion.z, brush.quaternion.w);
@@ -315,6 +394,147 @@ export class ThreeService {
           if (!worldPt) return [];
           if (distanceLimit !== undefined && origin.distanceTo(worldPt) > distanceLimit) return [];
           return three.worldSvc.eraseDecalLayer(layerName, worldPt.x, worldPt.z, size, strength);
+        },
+        overlay: (layerName, color, options) => {
+          const {
+            position,
+            distance = Infinity,
+            duration = 300,
+            frameSkip = 1,
+          } = options;
+          if (three._missingDecalMap) {
+            console.warn("[decalMap.overlay] Map is missing decalMap.json — re-save the map in the editor first.");
+            return;
+          }
+
+          type OverlayTarget = {
+            context: CanvasRenderingContext2D;
+            markDirty: () => void;
+            baseCanvas: HTMLCanvasElement;
+            tintedCanvas: HTMLCanvasElement;
+            centerX: number;
+            centerY: number;
+            radius: number;
+          };
+
+          const targets: OverlayTarget[] = [];
+          const entries = three.worldSvc.getDecalCanvasEntries();
+          for (const entry of entries) {
+            if (entry.layer !== layerName) continue;
+            const minX = entry.bounds.minX;
+            const maxX = entry.bounds.maxX;
+            const minZ = entry.bounds.minZ;
+            const maxZ = entry.bounds.maxZ;
+            const nearestX = Math.max(minX, Math.min(position.x, maxX));
+            const nearestZ = Math.max(minZ, Math.min(position.z, maxZ));
+            const dx = position.x - nearestX;
+            const dz = position.z - nearestZ;
+            if (Math.hypot(dx, dz) > distance) continue;
+
+            const width = entry.context.canvas.width;
+            const height = entry.context.canvas.height;
+            if (!width || !height) continue;
+
+            const spanX = Math.max(1e-6, maxX - minX);
+            const spanZ = Math.max(1e-6, maxZ - minZ);
+            const centerX = ((position.x - minX) / spanX) * width;
+            const centerY = ((position.z - minZ) / spanZ) * height;
+            const radiusX = (distance / spanX) * width;
+            const radiusY = (distance / spanZ) * height;
+            const radius = Math.max(radiusX, radiusY);
+
+            const baseCanvas = document.createElement("canvas");
+            baseCanvas.width = width;
+            baseCanvas.height = height;
+            const baseContext = baseCanvas.getContext("2d");
+            if (!baseContext) continue;
+            baseContext.drawImage(entry.context.canvas, 0, 0);
+
+            const tintedCanvas = document.createElement("canvas");
+            tintedCanvas.width = width;
+            tintedCanvas.height = height;
+            const tintedContext = tintedCanvas.getContext("2d");
+            if (!tintedContext) continue;
+            tintedContext.drawImage(baseCanvas, 0, 0);
+            tintedContext.globalCompositeOperation = "source-atop";
+            tintedContext.fillStyle = color;
+            tintedContext.fillRect(0, 0, width, height);
+            tintedContext.globalCompositeOperation = "source-over";
+
+            targets.push({
+              context: entry.context,
+              markDirty: entry.markDirty,
+              baseCanvas,
+              tintedCanvas,
+              centerX,
+              centerY,
+              radius,
+            });
+          }
+
+          if (!targets.length) {
+            console.warn(
+              `[decalMap.overlay] No decal entries matched layer '${layerName}' within distance ${distance}.`,
+            );
+            return;
+          }
+
+          const applyFrame = (alpha: number): void => {
+            for (const target of targets) {
+              const width = target.context.canvas.width;
+              const height = target.context.canvas.height;
+              target.context.clearRect(0, 0, width, height);
+              target.context.globalAlpha = 1;
+              target.context.drawImage(target.baseCanvas, 0, 0);
+              if (alpha > 0) {
+                target.context.save();
+                target.context.beginPath();
+                target.context.arc(
+                  target.centerX,
+                  target.centerY,
+                  target.radius,
+                  0,
+                  Math.PI * 2,
+                );
+                target.context.clip();
+                target.context.globalAlpha = alpha;
+                target.context.drawImage(target.tintedCanvas, 0, 0);
+                target.context.restore();
+              }
+              target.context.globalAlpha = 1;
+              target.markDirty();
+            }
+          };
+
+          if (duration <= 0) {
+            applyFrame(0);
+            return;
+          }
+
+          const start = performance.now();
+          const step = Math.max(0, Math.floor(frameSkip)) + 1;
+          let frameIndex = 0;
+          const tick = (): void => {
+            const elapsed = performance.now() - start;
+            const t = Math.min(elapsed / duration, 1);
+
+            frameIndex++;
+            const shouldRedraw = t >= 1 || frameIndex % step === 0;
+            if (!shouldRedraw) {
+              requestAnimationFrame(tick);
+              return;
+            }
+
+            // Temporary overlay: fade in, then fade out, ending at original texture.
+            const alpha = Math.sin(Math.PI * t);
+            applyFrame(alpha);
+            if (t < 1) {
+              requestAnimationFrame(tick);
+            } else {
+              applyFrame(0);
+            }
+          };
+          requestAnimationFrame(tick);
         },
       };
     }
@@ -807,6 +1027,77 @@ export class ThreeService {
     );
   }
 
+  private _findNamedMaterials(root: THREE.Object3D, materialName: string): THREE.Material[] {
+    const out: THREE.Material[] = [];
+    root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (m && m.name === materialName) out.push(m);
+      }
+    });
+    return [...new Set(out)];
+  }
+
+  private _textureToContext(texture: THREE.Texture | null | undefined): CanvasRenderingContext2D | null {
+    const image = texture?.image as unknown;
+    if (!image || typeof document === "undefined") return null;
+
+    const width = (image as { width?: number; naturalWidth?: number }).width
+      ?? (image as { naturalWidth?: number }).naturalWidth;
+    const height = (image as { height?: number; naturalHeight?: number }).height
+      ?? (image as { naturalHeight?: number }).naturalHeight;
+    if (!width || !height) return null;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    if (typeof ImageData !== "undefined" && image instanceof ImageData) {
+      ctx.putImageData(image, 0, 0);
+      return ctx;
+    }
+    ctx.drawImage(image as CanvasImageSource, 0, 0, width, height);
+    return ctx;
+  }
+
+  private _sourceToTexture(source: unknown): THREE.Texture | null {
+    if (!source || typeof source !== "object") return null;
+
+    if ((source as { isTexture?: boolean }).isTexture === true) {
+      return source as THREE.Texture;
+    }
+
+    if (source instanceof CanvasRenderingContext2D) {
+      return new THREE.CanvasTexture(source.canvas);
+    }
+
+    if (source instanceof HTMLCanvasElement) {
+      return new THREE.CanvasTexture(source);
+    }
+
+    if (typeof ImageBitmap !== "undefined" && source instanceof ImageBitmap) {
+      const tex = new THREE.Texture(source);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    if (typeof ImageData !== "undefined" && source instanceof ImageData) {
+      const canvas = document.createElement("canvas");
+      canvas.width = source.width;
+      canvas.height = source.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.putImageData(source, 0, 0);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    return null;
+  }
+
   private _makeSpawnedProp(spawnId: string): SpawnedProp {
     const three = this;
     return {
@@ -823,21 +1114,89 @@ export class ThreeService {
         if (!g) return { x: 0, y: 0, z: 0 };
         return { x: g.rotation.x, y: g.rotation.y, z: g.rotation.z };
       },
-      set(key: 'position' | 'rotation' | 'scale', value: unknown): void {
+      get(key: 'texture', materialName: string): CanvasRenderingContext2D | null {
+        if (key !== 'texture') return null;
+        const g = three.entitiesSvc.spawnEntries.find((e) => e.id === spawnId)?.group;
+        if (!g) {
+          console.warn(`[SpawnedProp] Cannot get '${key}' — prop '${spawnId}' not found.`);
+          return null;
+        }
+        const materials = three._findNamedMaterials(g, materialName);
+        if (materials.length === 0) {
+          console.warn(`[SpawnedProp] Material '${materialName}' not found on prop '${spawnId}'.`);
+          return null;
+        }
+        for (const m of materials) {
+          const map = (m as THREE.Material & { map?: THREE.Texture | null }).map;
+          const ctx = three._textureToContext(map);
+          if (ctx) return ctx;
+        }
+        return null;
+      },
+      set(
+        key: 'position' | 'rotation' | 'scale' | 'texture',
+        valueOrMaterial: unknown,
+        maybeValue?: unknown,
+      ): void {
         const entry = three.entitiesSvc.spawnEntries.find((e) => e.id === spawnId);
         const g = entry?.group;
         if (!g) {
           console.warn(`[SpawnedProp] Cannot set '${key}' — prop '${spawnId}' not found.`);
           return;
         }
+
+        if (key === 'texture') {
+          const materialName = valueOrMaterial as string;
+          const nextTexture = three._sourceToTexture(maybeValue);
+          if (!nextTexture) {
+            console.warn(
+              `[SpawnedProp] Invalid texture source for material '${materialName}' on prop '${spawnId}'.`,
+            );
+            return;
+          }
+
+          const materials = three._findNamedMaterials(g, materialName);
+          if (materials.length === 0) {
+            console.warn(`[SpawnedProp] Material '${materialName}' not found on prop '${spawnId}'.`);
+            return;
+          }
+
+          for (const m of materials) {
+            const mat = m as THREE.Material & {
+              map?: THREE.Texture | null;
+              needsUpdate: boolean;
+            };
+            const prev = mat.map ?? null;
+            const tex = nextTexture.clone();
+
+            if (prev) {
+              tex.wrapS = prev.wrapS;
+              tex.wrapT = prev.wrapT;
+              tex.repeat.copy(prev.repeat);
+              tex.offset.copy(prev.offset);
+              tex.rotation = prev.rotation;
+              tex.center.copy(prev.center);
+              tex.flipY = prev.flipY;
+              tex.colorSpace = prev.colorSpace;
+            } else {
+              tex.colorSpace = THREE.SRGBColorSpace;
+            }
+
+            tex.needsUpdate = true;
+            mat.map = tex;
+            mat.needsUpdate = true;
+          }
+          return;
+        }
+
         if (key === 'position') {
-          const v = value as { x: number; y: number; z: number };
+          const v = valueOrMaterial as { x: number; y: number; z: number };
           g.position.set(v.x, v.y, v.z);
         } else if (key === 'rotation') {
-          const v = value as { x: number; y: number; z: number };
+          const v = valueOrMaterial as { x: number; y: number; z: number };
           g.rotation.set(v.x, v.y, v.z);
         } else if (key === 'scale') {
-          const v = value as [number, number, number];
+          const v = valueOrMaterial as [number, number, number];
           g.scale.set(v[0], v[1], v[2]);
         }
         g.updateWorldMatrix(true, false);
@@ -864,6 +1223,7 @@ export class ThreeService {
       | {
           duration?: number;
           easing?: string;
+          loop?: boolean;
           blend?: boolean;
           immediate?: boolean;
           exclude?: string[];
@@ -1113,7 +1473,7 @@ export class ThreeService {
     this.scriptFrameToggle = !this.scriptFrameToggle;
     if (this.scriptFrameToggle && this.scriptAPI) {
       for (const s of this.scripts)
-        this._runScript(s, () => s.update(this.scriptAPI!));
+        this._runScript(s, () => s.update(this._getScriptApi(s)));
     }
 
     this.frames++;
@@ -1251,6 +1611,8 @@ export class ThreeService {
     this.worldSvc.disposeTerrain();
     this.entitiesSvc.dispose();
     this.scriptAPI = null;
+    this._scriptApis = new WeakMap<GameScript, GameScriptAPI>();
+    this._scriptActions.clear();
     this.sceneSvc.dispose();
   }
 }

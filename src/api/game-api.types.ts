@@ -66,6 +66,11 @@ export interface AnimateOptions {
    /** Interpolation curve for the transition. Defaults to `'linear'`. */
    easing?: _EasingType;
    /**
+    * Whether the clip should loop. Defaults to `true`.
+    * Set to `false` for one-shot actions or poses.
+    */
+   loop?: boolean;
+   /**
     * Snap straight to the clip with no cross-fade, overriding `duration`/`easing`.
     * Intended for poses, where you want the target stance set instantly.
     */
@@ -393,10 +398,30 @@ export interface SpawnedProp {
    readonly position: { x: number; y: number; z: number };
    /** Current Euler rotation in radians. */
    readonly rotation: { x: number; y: number; z: number };
+   /**
+    * Get a mutable canvas context copy of a material's base-color texture (`map`).
+    * `materialName` matches the material name authored in the model (e.g. `'sponge'`).
+    * Returns `null` when the material or its base-color texture is missing.
+    */
+   get(key: 'texture', materialName: string): CanvasRenderingContext2D | null;
    /** Update a transform property and rebuild collision bounds. */
    set(key: 'position', value: { x: number; y: number; z: number }): void;
    set(key: 'rotation', value: { x: number; y: number; z: number }): void;
    set(key: 'scale', value: [number, number, number]): void;
+   /**
+    * Replace a material's base-color texture (`map`) by material name.
+    * Accepts a 2D context, canvas, image bitmap, image data, or an existing texture-like object.
+    */
+   set(
+      key: 'texture',
+      materialName: string,
+      value:
+         | CanvasRenderingContext2D
+         | HTMLCanvasElement
+         | ImageBitmap
+         | ImageData
+         | { isTexture: true; needsUpdate?: boolean },
+   ): void;
    /** Shorthand for `game.prop.mountTo(this.id, target, options)`. */
    mountTo(target: string, options?: PropMountOptions): void;
    /** Shorthand for `game.prop.unmount(this.id)`. */
@@ -685,6 +710,35 @@ export interface GameScriptAPI {
     */
    onEvent<T = unknown>(name: string, handler: (data: T) => void): () => void;
    /**
+    * Register an action on the current script namespace.
+    *
+    * Script namespace is inferred from the script class name (lowercased),
+    * e.g. `class Dirt` registers under `'dirt'`.
+    *
+    * Returns an unregister function.
+    *
+    * @example
+    * game.register('clean', async () => {
+    *   const hadDirt = true;
+    *   return hadDirt;
+    * });
+    */
+   register<T = unknown>(
+      action: string,
+      handler: (...args: unknown[]) => T | Promise<T>,
+   ): () => void;
+   /**
+    * Call an action registered by another script.
+    *
+    * @example
+    * const hadDirt = await game.call<boolean>('dirt', 'clean');
+    */
+   call<T = unknown>(
+      namespace: string,
+      action: string,
+      ...args: unknown[]
+   ): Promise<T>;
+   /**
     * Open a WebRTC connection to a game server.
     * The server's signaling WebSocket URL, e.g. `'ws://localhost:3002'`.
     * Resolves with the assigned player ID once both data channels are open and ready.
@@ -733,6 +787,17 @@ export interface DecalCanvasEntry {
 }
 
 /**
+ * A single canvas hit returned by `game.decalMap.apply()`.
+ * Coordinates are in canvas pixel space for the hit context.
+ */
+export interface DecalApplyResult {
+   context: CanvasRenderingContext2D;
+   x: number;
+   y: number;
+   radius: number;
+}
+
+/**
  * Singleton API exposed by the FPS controller.
  * Retrieve with `game.get('fps.controller')`.
  */
@@ -766,6 +831,8 @@ export interface FpsControllerAPI {
  * Retrieve via `game.decalMap`.
  */
 export interface DecalMapAPI {
+   /** Return all decal canvas entries across every layer. */
+   get(key: 'context'): DecalCanvasEntry[];
    /**
     * Return every canvas decal entry whose layer name matches `layerName`.
     * Each entry carries `context`, `markDirty()`, `bounds`, and `position`.
@@ -782,7 +849,8 @@ export interface DecalMapAPI {
     * intersect the terrain, and erase a circular area of `size` world-units radius
     * at strength `strength` (0–1) on every canvas decal layer matching `layerName`.
     *
-    * Returns an array of every `CanvasRenderingContext2D` that was modified.
+   * Returns an array of every modified canvas, including brush hit
+   * coordinates (`x`, `y`) and `radius` in canvas pixel space.
     *
     * @example
     * const ctrl = game.get('fps.controller');
@@ -798,7 +866,33 @@ export interface DecalMapAPI {
          quaternion: { x: number; y: number; z: number; w: number };
       },
       options?: { strength?: number; size?: number; distanceLimit?: number },
-   ): CanvasRenderingContext2D[];
+   ): DecalApplyResult[];
+   /**
+    * Tween a color overlay onto nearby decal canvases for a single layer.
+    *
+    * The overlay is blended onto each affected canvas over `duration` ms.
+    * Useful for effects like temporarily greying out nearby dirt.
+    *
+    * @example
+    * const ctrl = game.get('fps.controller');
+      * game.decalMap.overlay('Layer 2', 'rgba(128, 128, 128, 0.5)', {
+    *   position: ctrl.get('body.position'),
+    *   distance: 5,
+    *   duration: 1000,
+      *   frameSkip: 1,
+    * });
+    */
+   overlay(
+         layerName: string,
+      color: string,
+      options: {
+         position: { x: number; y: number; z: number };
+         distance?: number;
+         duration?: number;
+            /** Skip N animation frames between redraws (e.g. 1 = redraw every other frame). */
+            frameSkip?: number;
+      },
+   ): void;
 }
 
 /** Interface every game script must implement. */

@@ -177,6 +177,10 @@ export class FpsController {
     this._currentEyeHeight = this.eyeHeight;
 
     this._onKeyDown = (e) => {
+      if (e.code === "Tab" && (this._locked || document.pointerLockElement === this.domElement)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       this.keys.add(e.code);
       if (e.code === "KeyC" && !this.frozen && this.crouchMode === "toggle") {
         this._setCrouching(!this._isCrouching);
@@ -189,6 +193,10 @@ export class FpsController {
       });
     };
     this._onKeyUp = (e) => {
+      if (e.code === "Tab" && (this._locked || document.pointerLockElement === this.domElement)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       this.keys.delete(e.code);
       this._fireEvent({
         type: CONTROLLER_EVENT_TYPE.KEY_UP,
