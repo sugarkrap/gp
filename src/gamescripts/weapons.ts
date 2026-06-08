@@ -197,8 +197,8 @@ class Weapons implements GameScript {
 
          prop.mountTo(model, {
             targetMountPointName: 'Mop too big',
-            position: [-0.22, 0.055, 0.191],
-            rotation: [0, -5, 53],
+            position: [0.51, -0.04, -0.11],
+            rotation: [-20, -130, -246],
             scale: [0.5, 0.5, 0.5],
          });
 
