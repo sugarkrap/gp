@@ -16,7 +16,7 @@ export const weapons: Partial<Record<WEAPON, WeaponDefinition<ModelName>>> = {
       },
       cooldown: {
          type: 'time',
-         duration: 1500,
+         duration: 750,
       },
    },
 };

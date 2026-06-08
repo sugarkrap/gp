@@ -460,10 +460,14 @@ export class ThreeService {
       if (!this._decalMapApi) {
          const three = this;
          this._decalMapApi = {
-            get: (layerNameOrKey) => {
+            get: (layerNameOrKey, field?) => {
                const entries = three.worldSvc.getDecalCanvasEntries();
                if (layerNameOrKey === 'context') return entries;
-               return entries.filter((e) => e.layer === layerNameOrKey);
+               const filtered = entries.filter((e) => e.layer === layerNameOrKey);
+               if (field === 'position') {
+                  return filtered.map((e) => ({ x: e.position.x, y: e.position.y, z: e.position.z }));
+               }
+               return filtered;
             },
             apply: (layerName, brush, options = {}) => {
                const { strength = 1, size = 1, distanceLimit } = options;
@@ -494,6 +498,24 @@ export class ThreeService {
                   strength,
                );
                return [hits, { x: worldPt.x, y: worldPt.y, z: worldPt.z }];
+            },
+            paint: (layerName, image, options) => {
+               return three.worldSvc.paintDecalLayer(
+                  layerName,
+                  image,
+                  options.position.x,
+                  options.position.z,
+                  options.radius,
+                  options.rotation ?? 0,
+                  (options.composite ?? 'source-over') as GlobalCompositeOperation,
+               );
+            },
+            create: (name, options) => {
+               three.worldSvc.createProgrammaticDecal(name, options.position, options.linkedLayer, options.tint);
+            },
+            set: (name: string, key: string, value: unknown) => {
+               if (key === 'texture') three.worldSvc.setProgrammaticDecalTexture(name, value as HTMLCanvasElement);
+               else if (key === 'opacity') three.worldSvc.setProgrammaticDecalOpacity(name, value as number);
             },
             overlay: (layerName, color, options) => {
                const {

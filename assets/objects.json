@@ -1879,5 +1879,16 @@
     "defaultColor": "#ffffff",
     "modelUrl": "/models/props/sponge3.gltf",
     "previewUrl": "/models/props/sponge3_preview.png"
+  },
+  {
+    "id": "obj-model-props-lamparina",
+    "name": "Lamparina",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/Lamparina.gltf",
+    "previewUrl": "/models/props/Lamparina_preview.png"
   }
 ]

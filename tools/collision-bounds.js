@@ -119,7 +119,8 @@ export async function analyzeCollisionBounds(gltfPath) {
 }
 
 /**
- * Save collision bounds metadata to a .collision.json file
+ * Save collision bounds metadata to a .collision.json file.
+ * Merges with any existing file so hand-authored fields like `mounts` survive.
  */
 export function saveCollisionMetadata(modelPath, bounds) {
   if (!bounds) return;
@@ -127,7 +128,13 @@ export function saveCollisionMetadata(modelPath, bounds) {
   const collisionPath = modelPath.replace(/\.[^.]+$/, ".collision.json");
 
   try {
-    fs.writeFileSync(collisionPath, JSON.stringify(bounds, null, 2));
+    let existing = {};
+    if (fs.existsSync(collisionPath)) {
+      try { existing = JSON.parse(fs.readFileSync(collisionPath, "utf8")); } catch {}
+    }
+    // Computed geometry fields overwrite stale values; everything else is preserved.
+    const merged = { ...existing, ...bounds };
+    fs.writeFileSync(collisionPath, JSON.stringify(merged, null, 2));
     return collisionPath;
   } catch (err) {
     console.warn(`  ⚠ Could not save collision metadata: ${err.message}`);

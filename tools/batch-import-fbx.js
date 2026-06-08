@@ -414,10 +414,11 @@ async function processFbxPack(fbxFile, group = false) {
 
   // 3. Run Blender: wire PBR per material, export glTF(s).
   const script = buildPackBlenderScript(fbxFile, texMap, outDir, { group, baseName, texturesDir: IMPORT_TEXTURES_DIR });
+  const gltfSnapshot = snapshotGltfMtimes(outDir);
   const ok = runBlender(script, baseName);
   if (!ok) return [];
 
-  // 4. Collect exported glTF files.
+  // 4. Collect exported glTF files (new or overwritten only — skip untouched neighbours).
   const entries = [];
   if (group) {
     const gltfPath = path.join(outDir, `${baseName}.gltf`);
@@ -434,10 +435,7 @@ async function processFbxPack(fbxFile, group = false) {
       });
     }
   } else {
-    const exportedGltfs = fs.readdirSync(outDir)
-      .filter((f) => f.endsWith(".gltf"))
-      .map((f) => path.join(outDir, f));
-    for (const gltfPath of exportedGltfs) {
+    for (const gltfPath of newOrModifiedGltfs(outDir, gltfSnapshot)) {
       await generateCollision(gltfPath);
       const meshName = path.basename(gltfPath, ".gltf");
       const relPath = path.relative(ASSETS_MODELS_DIR, gltfPath).split(path.sep).join("/");
@@ -597,6 +595,7 @@ async function processDaePack(daeFile, group = false) {
 
   // Step 2: Blender splits the combined glTF into per-mesh exports with material fixes.
   const script = buildDaeBlenderScript(tempGltf, outDir, { group, baseName, unitScale });
+  const gltfSnapshot = snapshotGltfMtimes(outDir);
   const ok = runBlender(script, baseName);
 
   // Clean up temp files
@@ -623,10 +622,132 @@ async function processDaePack(daeFile, group = false) {
       });
     }
   } else {
-    const exportedGltfs = fs.readdirSync(outDir)
-      .filter((f) => f.endsWith(".gltf"))
-      .map((f) => path.join(outDir, f));
-    for (const gltfPath of exportedGltfs) {
+    for (const gltfPath of newOrModifiedGltfs(outDir, gltfSnapshot)) {
+      await generateCollision(gltfPath);
+      const meshName = path.basename(gltfPath, ".gltf");
+      const relPath = path.relative(ASSETS_MODELS_DIR, gltfPath).split(path.sep).join("/");
+      entries.push({
+        id: toId(slugify(category + "-" + meshName)),
+        name: toTitle(meshName),
+        type: "model", kind: "mesh", category: "static", subcategory: category,
+        defaultColor: "#ffffff",
+        modelUrl: "/models/" + relPath,
+        previewUrl: "/models/" + relPath.replace(/\.gltf$/, "_preview.png"),
+      });
+    }
+  }
+  return entries;
+}
+
+// ── Helpers for tracking which glTFs were actually produced ───────────────────
+
+/** Record current mtime for every .gltf in dir so we can detect new/overwritten files. */
+function snapshotGltfMtimes(dir) {
+  const snap = new Map();
+  if (!fs.existsSync(dir)) return snap;
+  for (const f of fs.readdirSync(dir)) {
+    if (f.endsWith(".gltf"))
+      snap.set(f, fs.statSync(path.join(dir, f)).mtimeMs);
+  }
+  return snap;
+}
+
+/** Return full paths of .gltf files that are new or were modified since the snapshot. */
+function newOrModifiedGltfs(dir, snapshot) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter((f) => {
+      if (!f.endsWith(".gltf")) return false;
+      const prev = snapshot.get(f);
+      return prev === undefined || fs.statSync(path.join(dir, f)).mtimeMs > prev;
+    })
+    .map((f) => path.join(dir, f));
+}
+
+// ── .blend support ────────────────────────────────────────────────────────────
+
+/**
+ * Build a Blender Python script that operates on an already-open .blend scene
+ * (passed as the first CLI argument to blender) and exports glTFs from it.
+ */
+function buildBlendBlenderScript(outDir, opts = {}) {
+  const { group = false, baseName = "" } = opts;
+  return `
+import bpy, os
+out_dir = ${JSON.stringify(outDir)}
+os.makedirs(out_dir, exist_ok=True)
+
+# Ensure reasonable material defaults (blend file may have cycles-only materials).
+for mat in bpy.data.materials:
+    if not mat.use_nodes:
+        mat.use_nodes = True
+    mat.blend_method = 'OPAQUE'
+    bsdf = mat.node_tree.nodes.get('Principled BSDF')
+    if bsdf:
+        if bsdf.inputs['Roughness'].default_value < 0.1:
+            bsdf.inputs['Roughness'].default_value = 0.85
+
+exported = []
+${group ? `
+out_path = os.path.join(out_dir, ${JSON.stringify(baseName)} + '.gltf')
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.export_scene.gltf(
+    filepath=out_path, check_existing=False, use_selection=False,
+    export_format='GLTF_SEPARATE', export_image_format='AUTO', export_yup=True)
+exported.append(out_path)
+print(f"✓ Exported group: {out_path}")
+` : `
+all_objects = [o for o in bpy.data.objects if o.type == 'MESH' and not o.name.lower().endswith('_mc')]
+for obj in all_objects:
+    safe_name = obj.name.replace('/', '_').replace('\\\\', '_')
+    out_path = os.path.join(out_dir, safe_name + '.gltf')
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    saved_loc = obj.location.copy()
+    saved_rot = obj.rotation_euler.copy()
+    obj.location = (0, 0, 0)
+    obj.rotation_euler = (0, 0, 0)
+    bpy.ops.export_scene.gltf(
+        filepath=out_path, check_existing=False, use_selection=True,
+        export_format='GLTF_SEPARATE', export_image_format='AUTO', export_yup=True)
+    obj.location = saved_loc
+    obj.rotation_euler = saved_rot
+    exported.append(out_path)
+    print(f"✓ Exported: {out_path}")
+`}
+print(f"Blend total: {len(exported)} file(s)")
+`;
+}
+
+async function processBlendPack(blendFile, group = false) {
+  const baseName = path.basename(blendFile, ".blend");
+  const category = getCategory(baseName);
+  const outDir = path.join(ASSETS_MODELS_DIR, category);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const script = buildBlendBlenderScript(outDir, { group, baseName });
+  const gltfSnapshot = snapshotGltfMtimes(outDir);
+  const ok = runBlender(script, baseName, blendFile);
+  if (!ok) return [];
+
+  const entries = [];
+  if (group) {
+    const gltfPath = path.join(outDir, `${baseName}.gltf`);
+    if (fs.existsSync(gltfPath)) {
+      await generateCollision(gltfPath);
+      const relPath = path.relative(ASSETS_MODELS_DIR, gltfPath).split(path.sep).join("/");
+      entries.push({
+        id: toId(slugify(category + "-" + baseName)),
+        name: toTitle(baseName),
+        type: "model", kind: "mesh", category: "static", subcategory: category,
+        defaultColor: "#ffffff",
+        modelUrl: "/models/" + relPath,
+        previewUrl: "/models/" + relPath.replace(/\.gltf$/, "_preview.png"),
+      });
+    }
+  } else {
+    for (const gltfPath of newOrModifiedGltfs(outDir, gltfSnapshot)) {
       await generateCollision(gltfPath);
       const meshName = path.basename(gltfPath, ".gltf");
       const relPath = path.relative(ASSETS_MODELS_DIR, gltfPath).split(path.sep).join("/");
@@ -645,15 +766,18 @@ async function processDaePack(daeFile, group = false) {
 
 // ── Blender runner + collision helper ─────────────────────────────────────────
 
-function runBlender(script, label) {
+function runBlender(script, label, blendFile = null) {
   const scriptPath = path.join(ROOT, "uploads", "temp", `blender-${label}.py`);
   fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
   fs.writeFileSync(scriptPath, script);
 
   console.log(`  Running Blender for ${label}…`);
-  const result = spawnSync("blender", [
-    "--background", "--python-exit-code", "1", "--python", scriptPath,
-  ], { stdio: "pipe" });
+  // .blend files are passed as the first positional argument so Blender opens
+  // the scene before executing the Python script.
+  const args = blendFile
+    ? [blendFile, "--background", "--python-exit-code", "1", "--python", scriptPath]
+    : ["--background", "--python-exit-code", "1", "--python", scriptPath];
+  const result = spawnSync("blender", args, { stdio: "pipe" });
 
   try { fs.unlinkSync(scriptPath); } catch {}
 
@@ -680,12 +804,12 @@ async function main() {
   }
 
   const allFiles = fs.readdirSync(IMPORT_MODELS_DIR)
-    .filter((f) => /\.(fbx|dae)$/i.test(f))
+    .filter((f) => /\.(fbx|dae|blend)$/i.test(f))
     .map((f) => path.join(IMPORT_MODELS_DIR, f))
     .sort();
 
   if (allFiles.length === 0) {
-    console.log("✓ No FBX/DAE files found in tools/import/models/");
+    console.log("✓ No FBX/DAE/BLEND files found in tools/import/models/");
     return;
   }
 
@@ -696,7 +820,8 @@ async function main() {
 
   const fbxCount = allFiles.filter((f) => /\.fbx$/i.test(f)).length;
   const daeCount = allFiles.filter((f) => /\.dae$/i.test(f)).length;
-  console.log(`📦 Found ${fbxCount} FBX + ${daeCount} DAE file(s) to convert\n`);
+  const blendCount = allFiles.filter((f) => /\.blend$/i.test(f)).length;
+  console.log(`📦 Found ${fbxCount} FBX + ${daeCount} DAE + ${blendCount} BLEND file(s) to convert\n`);
 
   const newEntries = [];
   for (const file of allFiles) {
@@ -705,7 +830,9 @@ async function main() {
     console.log(`\n▶ ${baseName} (${ext})`);
     const entries = ext === ".dae"
       ? await processDaePack(file, group)
-      : await processFbxPack(file, group);
+      : ext === ".blend"
+        ? await processBlendPack(file, group)
+        : await processFbxPack(file, group);
     newEntries.push(...entries);
   }
 

@@ -837,6 +837,7 @@ export interface DecalCanvasEntry {
    position: { x: number; y: number; z: number };
    context: CanvasRenderingContext2D;
    layer: string;
+   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
    /** Call after drawing on `context` to push the changes to the GPU texture. */
    markDirty(): void;
 }
@@ -906,6 +907,43 @@ export interface DecalMapAPI {
     * }
     */
    get(layerName: string): DecalCanvasEntry[];
+   /** Return the world positions of all canvas entries matching `layerName`. */
+   get(layerName: string, key: 'position'): { x: number; y: number; z: number }[];
+   /**
+    * Create a programmatic decal overlay at the given world position.
+    * Finds every canvas entry whose XZ bounds contain the position and clones
+    * its terrain-conforming geometry to build the overlay mesh.
+    *
+    * `linkedLayer` shares the named layer's live GPU texture so erases
+    * propagate automatically — no need to call `set(name, 'texture', ...)`.
+    * `tint` applies a CSS rgba color effect via material emissive/color split.
+    */
+   create(name: string, options: {
+      position: [number, number, number];
+      /** Layer whose live CanvasTexture to share (stays in sync with erases). */
+      linkedLayer?: string;
+      /** CSS rgba color to tint, e.g. 'rgba(255,255,255,0.85)'. */
+      tint?: string;
+   }): void;
+   /**
+    * Draw an image onto every canvas entry matching `layerName` whose bounds
+    * contain the given world position. Handles world→canvas coordinate
+    * conversion internally. Returns the hit list (same shape as `apply`).
+    */
+   paint(
+      layerName: string,
+      image: HTMLImageElement,
+      options: {
+         position: { x: number; z: number };
+         radius: number;
+         rotation?: number;
+         composite?: string;
+      },
+   ): DecalApplyResult[];
+   /** Set the canvas texture for a programmatic decal (uploaded to GPU once). */
+   set(name: string, key: 'texture', value: HTMLCanvasElement): void;
+   /** Set the opacity (0–1) of a programmatic decal's material. */
+   set(name: string, key: 'opacity', value: number): void;
    /**
     * Cast a ray from `brush.position` in the forward direction of `brush.quaternion`,
     * intersect the terrain, and erase a circular area of `size` world-units radius

@@ -1,4 +1,5 @@
 import { GameScript, GameScriptAPI, PreloadAPI } from '../api/game-api.types';
+import { DIRT_PATTERNS } from './dirt-registry';
 
 const DIRT_THRESHOLD = 24;
 const DIRT_MIN_PERCENTAGE = 0.02;
@@ -9,6 +10,9 @@ const CLEAN_DISTANCE_LIMIT = 3;
 const SPLASH_MIN_INTERVAL_MS = 90;
 const SPLASH_PARTICLE_COUNT = 14;
 const SPLASH_PREWARM_INSTANCES = 6;
+const OVERLAY_DECAL_NAME = '_dirt_overlay';
+const OVERLAY_COLOR = 'rgba(255, 255, 255, 0.85)';
+const OVERLAY_DURATION_MS = 1000;
 
 type ShadowContext = {
    context: CanvasRenderingContext2D;
@@ -22,6 +26,8 @@ class Dirt implements GameScript {
    >();
    private readonly shadowContexts: ShadowContext[] = [];
    private _lastSplashAt = 0;
+   private _overlayRafId: number | null = null;
+   private readonly _dirtImages: HTMLImageElement[] = [];
 
    preload(game: PreloadAPI): void {
       game.sfx.preload('splash', {
@@ -91,6 +97,13 @@ class Dirt implements GameScript {
 
    onLoad(game: GameScriptAPI): void {
       game.register('clean', () => this.clean(game));
+      game.register('smear', () => this.smear(game));
+
+      for (const url of DIRT_PATTERNS) {
+         const img = new Image();
+         img.src = url;
+         this._dirtImages.push(img);
+      }
 
       const entries = game.decalMap.get('context');
       for (const entry of entries) {
@@ -110,13 +123,30 @@ class Dirt implements GameScript {
          this.shadowContexts.push(shadowEntry);
       }
 
-      game.onEvent('dirt:displayOverlay', () => {
-         const controller = game.get('fps.controller');
-         game.decalMap.overlay('Layer 2', 'rgba(255, 255, 255, 0.85)', {
-            position: controller.get('body.position'),
-            distance: 5,
-            duration: 1000,
+      const layer2Positions = game.decalMap.get('Layer 2', 'position');
+      if (layer2Positions.length > 0) {
+         const { x, y, z } = layer2Positions[0];
+         game.decalMap.create(OVERLAY_DECAL_NAME, {
+            position: [x, y + 0.001, z],
+            linkedLayer: 'Layer 2',
+            tint: OVERLAY_COLOR,
          });
+         game.decalMap.set(OVERLAY_DECAL_NAME, 'opacity', 0);
+      }
+
+      game.onEvent('dirt:displayOverlay', () => {
+         if (this._overlayRafId !== null) cancelAnimationFrame(this._overlayRafId);
+         const start = performance.now();
+         const tick = (now: number): void => {
+            const t = Math.min((now - start) / OVERLAY_DURATION_MS, 1);
+            game.decalMap.set(OVERLAY_DECAL_NAME, 'opacity', Math.sin(Math.PI * t));
+            if (t < 1) {
+               this._overlayRafId = requestAnimationFrame(tick);
+            } else {
+               this._overlayRafId = null;
+            }
+         };
+         this._overlayRafId = requestAnimationFrame(tick);
       });
    }
 
@@ -148,6 +178,44 @@ class Dirt implements GameScript {
       }
       const percentage = baseline > 0 ? (current / baseline) * 100 : 0;
       console.log(`[dirt] total dirt left: ${percentage.toFixed(2)}%`);
+   }
+
+   private smear(game: GameScriptAPI): void {
+      const ready = this._dirtImages.filter(
+         (img) => img.complete && img.naturalWidth > 0,
+      );
+      if (ready.length === 0) return;
+
+      const img = ready[Math.floor(Math.random() * ready.length)];
+      const controller = game.get('fps.controller');
+      const pos = controller.get('position');
+      const radius = 0.3 + Math.random() * 0.3;
+      const rotation = Math.random() * Math.PI * 2;
+
+      const results = game.decalMap.paint('Layer 2', img, {
+         position: { x: pos.x, z: pos.z },
+         radius,
+         rotation,
+      });
+
+      for (const result of results) {
+         const shadow = this.shadowByLiveContext.get(result.context);
+         if (!shadow) continue;
+         const ctx = shadow.context;
+         ctx.save();
+         ctx.translate(result.x, result.y);
+         ctx.rotate(rotation);
+         const size = result.radius * 2;
+         ctx.drawImage(img, -size / 2, -size / 2, size, size);
+         ctx.restore();
+         const newTotal = this.totalAlpha(ctx);
+         if (newTotal > shadow.baselineAlpha) {
+            shadow.baselineAlpha = newTotal;
+         }
+      }
+
+      game.emitEvent('dirt:displayOverlay', {});
+      this.logTotalDirtLeftPercentage();
    }
 
    private clean(game: GameScriptAPI): boolean {
