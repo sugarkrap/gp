@@ -38,8 +38,12 @@ import {
 /** Per-bone physics entry created when a weighted prop is mounted. */
 interface _BonePhysicsEntry {
    bone: THREE.Bone;
-   /** The lagging quaternion applied back to the bone each frame after animations run. */
-   physicalQuat: THREE.Quaternion;
+   /**
+    * Current physical orientation stored in **world space**.
+    * Working in world space means both animation-driven pose changes AND model-root
+    * rotation contribute to the target, so the arm lags correctly in both cases.
+    */
+   physicalWorldQuat: THREE.Quaternion;
    /** Weight [0,1]: higher = more inertia, slower to follow the animation target. */
    weight: number;
    /** ID of the mounted prop that registered this entry; used for cleanup on unmount. */
@@ -112,6 +116,7 @@ export class ThreeService {
    /** Scratch quaternions reused each frame to avoid per-frame allocation. */
    private static readonly _tmpQA = new THREE.Quaternion();
    private static readonly _tmpQB = new THREE.Quaternion();
+   private static readonly _tmpQC = new THREE.Quaternion();
 
    /** Active FOV tween (null when inactive). */
    private _fovTween: {
@@ -1257,11 +1262,15 @@ export class ThreeService {
       spawnId: string,
       weight: number,
    ): void {
+      // Ensure world matrices are up-to-date before sampling.
+      mountBone.updateWorldMatrix(true, false);
       const chain = this._armChainFromBone(mountBone);
+      const worldQuat = new THREE.Quaternion();
       for (const bone of chain) {
+         bone.getWorldQuaternion(worldQuat);
          this._bonePhysicsEntries.push({
             bone,
-            physicalQuat: bone.quaternion.clone(),
+            physicalWorldQuat: worldQuat.clone(), // seed with current world pose — no snap on attach
             weight,
             spawnId,
          });
@@ -1276,62 +1285,82 @@ export class ThreeService {
    }
 
    /**
-    * Post-animation bone-physics pass.  Called every frame AFTER the animation
-    * mixer has run so that the mixer's output is used as the "target" and the
-    * physical quaternion lags behind it.
+    * Post-animation bone-physics pass — runs every frame AFTER the animation mixer.
     *
-    * Design goals:
-    *  • The arm bones holding a heavy prop drag behind the animation target.
-    *  • Deviation from the animation target is capped so the arm never bends
-    *    into a pose the camera would clip through or that looks unnatural.
-    *  • At weight = 0 the behaviour is identical to no physics (exact mixer output).
+    * All state is kept in **world space** so that both the animation pose and the
+    * model-root rotation contribute to the lag target.  That means:
+    *
+    *  • Turning the character → the arm lags in world space, just like carrying
+    *    a real heavy object that has rotational inertia.
+    *  • The prop (child of the bone) stays at the correct local offset from the
+    *    bone; its world position drifts smoothly rather than snapping.
+    *
+    * Per bone:
+    *  1. Ensure world matrices are current after the mixer ran.
+    *  2. Sample animation-driven world quaternion (target).
+    *  3. Slerp physicalWorldQuat toward target — heavier → slower follow.
+    *  4. Clamp: cap angular deviation from target to weight × 45° so the arm
+    *     never bends into an unnatural or camera-clipping pose.
+    *  5. Convert physicalWorldQuat back to bone-local space and write it,
+    *     overriding the mixer output for that bone.
     */
    private _updateBonePhysics(delta: number): void {
       if (this._bonePhysicsEntries.length === 0) return;
 
-      // Maximum angular deviation the physics is allowed to create relative to
-      // the animation target.  Scales with weight so a light prop (0.2) only
-      // causes a small lag while a heavy one (0.9) can lag more, but never
-      // more than MAX_DEV_RAD from the animation-driven pose.
-      const MAX_DEV_RAD = Math.PI / 4; // 45° hard cap
+      // Hard cap on how far the physical pose can deviate from the animation target.
+      const MAX_DEV_RAD = Math.PI / 4; // 45°
 
-      const qa = ThreeService._tmpQA;
-      const qb = ThreeService._tmpQB;
+      // Reusable scratch quaternions.
+      const animWorldQuat   = ThreeService._tmpQA;
+      const parentWorldQuat = ThreeService._tmpQB;
+      const localQuat       = ThreeService._tmpQC;
 
       for (const entry of this._bonePhysicsEntries) {
          const w = Math.max(0, Math.min(1, entry.weight));
          if (w <= 0) continue;
 
-         // The animation mixer has already written the target into bone.quaternion.
-         const animQuat = entry.bone.quaternion;
+         // Step 1: refresh world matrices up the parent chain (ancestors may have
+         // moved due to animation or model-root rotation this frame).
+         entry.bone.updateWorldMatrix(true, false);
 
-         // Lerp the physical quaternion toward the animation target.
-         // Heavier prop → slower follow (lower alpha → more lag).
-         const followSpeed = (1 - w) * 8; // rad/s equivalent
-         const alpha = Math.min(1, followSpeed * delta);
-         entry.physicalQuat.slerp(animQuat, alpha);
+         // Step 2: animation-driven world orientation.
+         entry.bone.getWorldQuaternion(animWorldQuat);
 
-         // Clamp: the physical quat must not deviate more than (weight × MAX_DEV_RAD)
-         // from the animation target.  This prevents unnatural bends and stops the
-         // arm from rotating into view-frustum-clipping territory.
+         // Step 3: lag physicalWorldQuat toward the animation world target.
+         // followSpeed → 0 as weight → 1 (completely frozen at w=1).
+         const followSpeed = (1 - w) * 8; // ~rad/s
+         entry.physicalWorldQuat.slerp(animWorldQuat, Math.min(1, followSpeed * delta));
+
+         // Step 4: clamp deviation so the arm stays within a natural range.
          const maxDev = w * MAX_DEV_RAD;
-         // dot between unit quaternions: |dot| ≡ cos(half-angle).
-         const dot = Math.min(1, Math.abs(entry.physicalQuat.dot(animQuat)));
+         const dot = Math.min(1, Math.abs(entry.physicalWorldQuat.dot(animWorldQuat)));
          const halfAngle = Math.acos(dot);
          if (halfAngle > maxDev / 2) {
-            // Slerp back toward animQuat until deviation equals maxDev.
+            // Pull physicalWorldQuat back toward animWorldQuat until it sits on the
+            // boundary of the allowed cone.
             const t = (maxDev / 2) / halfAngle;
-            qa.slerpQuaternions(animQuat, entry.physicalQuat, t);
-            entry.physicalQuat.copy(qa);
+            entry.physicalWorldQuat.slerpQuaternions(
+               animWorldQuat,
+               entry.physicalWorldQuat,
+               t,
+            );
          }
 
-         // Write the physics-adjusted quaternion back, overriding the mixer output.
-         animQuat.copy(entry.physicalQuat);
+         // Step 5: convert world-space physical quat → bone-local quat.
+         // localQuat = parent_world_quat⁻¹ × physicalWorldQuat
+         if (entry.bone.parent) {
+            entry.bone.parent.getWorldQuaternion(parentWorldQuat);
+            localQuat
+               .copy(parentWorldQuat)
+               .invert()
+               .multiply(entry.physicalWorldQuat);
+         } else {
+            localQuat.copy(entry.physicalWorldQuat);
+         }
 
-         // Ensure the bone's local matrix is marked dirty for the next world-matrix
-         // update (Three.js marks it automatically when quaternion is mutated through
-         // the setter; direct .copy() skips the setter, so we mark it manually).
-         entry.bone.matrixWorldNeedsUpdate = true;
+         // Write back — .copy() calls the Quaternion onChange callback, which
+         // automatically marks the bone's local matrix dirty.
+         entry.bone.quaternion.copy(localQuat);
       }
    }
 
