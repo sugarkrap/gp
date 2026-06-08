@@ -1,4 +1,5 @@
 import { GameScript, GameScriptAPI, PreloadAPI } from '../api/game-api.types';
+import { PlayerAction } from '../serverscripts/main';
 
 const DIRT_THRESHOLD = 24;
 const DIRT_MIN_PERCENTAGE = 0.02;
@@ -90,7 +91,12 @@ class Dirt implements GameScript {
    }
 
    onLoad(game: GameScriptAPI): void {
-      game.register('clean', () => this.clean(game));
+      game.register('clean', () => {
+         const controller = game.get('fps.controller');
+         const position = controller.get('position');
+         const quaternion = controller.get('quaternion');
+         this.clean(game, position, quaternion);
+      });
 
       const entries = game.decalMap.get('context');
       for (const entry of entries) {
@@ -117,6 +123,10 @@ class Dirt implements GameScript {
             distance: 5,
             duration: 1000,
          });
+      });
+
+      game.onEvent<PlayerAction>('server:playerClean', ({ transform }) => {
+         this.clean(game, transform.position, transform.rotation);
       });
    }
 
@@ -150,13 +160,16 @@ class Dirt implements GameScript {
       console.log(`[dirt] total dirt left: ${percentage.toFixed(2)}%`);
    }
 
-   private clean(game: GameScriptAPI): boolean {
-      const controller = game.get('fps.controller');
+   private clean(
+      game: GameScriptAPI,
+      position: { x: number; y: number; z: number },
+      quaternion: { x: number; y: number; z: number; w: number },
+   ): boolean {
       const [hits, hitPosition] = game.decalMap.apply(
          'Layer 2',
          {
-            position: controller.get('position'),
-            quaternion: controller.get('quaternion'),
+            position: position,
+            quaternion: quaternion,
          },
          {
             strength: CLEAN_STRENGTH,
