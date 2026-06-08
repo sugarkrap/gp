@@ -770,7 +770,7 @@ export class GameEntitiesService {
    findBone(modelName: string, boneName: string): THREE.Object3D | null {
       const group = this.findGroupByName(modelName);
       return group?.getObjectByName(boneName) ?? null;
-   }   /**
+   } /**
     * Play a named animation clip on a spawned model.
     * `target` can be a model display name or a prop instance ID.
     * Stops all currently playing actions on that model first.
@@ -785,6 +785,7 @@ export class GameEntitiesService {
               duration?: number;
               easing?: EasingType;
               loop?: boolean;
+              mustCompleteOnce?: boolean;
               blend?: boolean;
               immediate?: boolean;
               exclude?: string[];
@@ -858,6 +859,21 @@ export class GameEntitiesService {
       const processedOptions =
          typeof options === 'object' && options !== null ? options : null;
 
+      const lockUntil = group.userData['mustCompleteLockUntil'] as
+         | number
+         | undefined;
+      const now = performance.now();
+      if (lockUntil && now < lockUntil) {
+         group.userData['pendingAnimationRequest'] = {
+            clipName,
+            options,
+         };
+         return;
+      }
+      if (lockUntil && now >= lockUntil) {
+         group.userData['mustCompleteLockUntil'] = undefined;
+      }
+
       const isArray = Array.isArray(clipName);
       const clipNames = isArray ? clipName : [clipName];
 
@@ -928,9 +944,7 @@ export class GameEntitiesService {
          },
       ): THREE.AnimationClip => {
          const { include, exclude } = _resolveBodyPartFilters(gltfScene, opts);
-         return include || exclude
-            ? _filterClip(clip, include, exclude)
-            : clip;
+         return include || exclude ? _filterClip(clip, include, exclude) : clip;
       };
 
       const applyLoopMode = (
@@ -965,11 +979,10 @@ export class GameEntitiesService {
       }
 
       // Build actions for all clips (single or array).
-      const namedActions = (
-         group.userData['namedActions'] as
+      const namedActions =
+         (group.userData['namedActions'] as
             | Map<string, THREE.AnimationAction>
-            | undefined
-      ) ?? new Map<string, THREE.AnimationAction>();
+            | undefined) ?? new Map<string, THREE.AnimationAction>();
       group.userData['namedActions'] = namedActions;
 
       const newActions: THREE.AnimationAction[] = [];
@@ -1000,7 +1013,10 @@ export class GameEntitiesService {
             ...blendEntry,
          };
          const effectiveClip = buildEffectiveClip(clip, merged);
-         const action = applyLoopMode(mixer.clipAction(effectiveClip), shouldLoop);
+         const action = applyLoopMode(
+            mixer.clipAction(effectiveClip),
+            shouldLoop,
+         );
          namedActions.set(name, action);
          newActions.push(action);
       }
@@ -1100,6 +1116,18 @@ export class GameEntitiesService {
       }
 
       group.userData['currentAction'] = newActions[0];
+
+      if (processedOptions?.mustCompleteOnce) {
+         const clipDurationsMs = resolvedClips
+            .map((clip) => (clip.duration || 0) * 1000)
+            .filter((ms) => Number.isFinite(ms) && ms > 0);
+         const firstCycleMs =
+            clipDurationsMs.length > 0 ? Math.min(...clipDurationsMs) : 0;
+         if (firstCycleMs > 0) {
+            group.userData['mustCompleteLockUntil'] =
+               performance.now() + firstCycleMs;
+         }
+      }
    }
 
    /**
@@ -1337,7 +1365,8 @@ export class GameEntitiesService {
     */
    updateStaticBounds(spawnId: string): void {
       const entry = this._spawnEntries.find((e) => e.id === spawnId);
-      if (!entry || !entry.collisionData || entry.collisionEnabled === false) return;
+      if (!entry || !entry.collisionData || entry.collisionEnabled === false)
+         return;
 
       // Remove old bounds belonging to this spawn.
       this._staticBoundEntries = this._staticBoundEntries.filter(
@@ -1482,12 +1511,60 @@ export class GameEntitiesService {
 
    /** Update animation mixers on all spawned objects. Call once per frame. */
    updateAnimations(delta: number): void {
+      const now = performance.now();
       for (const entry of this._spawnEntries) {
          const mixer = entry.group.userData['mixer'] as
             | THREE.AnimationMixer
             | undefined;
          if (mixer) {
             mixer.update(delta);
+         }
+
+         const lockUntil = entry.group.userData['mustCompleteLockUntil'] as
+            | number
+            | undefined;
+         if (lockUntil && now < lockUntil) continue;
+
+         const pending = entry.group.userData['pendingAnimationRequest'] as
+            | {
+                 clipName: string | string[];
+                 options?:
+                    | boolean
+                    | {
+                         duration?: number;
+                         easing?: EasingType;
+                         loop?: boolean;
+                         mustCompleteOnce?: boolean;
+                         blend?: boolean;
+                         immediate?: boolean;
+                         exclude?: string[];
+                         include?: string[];
+                         upperBodyAnimation?: boolean;
+                         lowerBodyAnimation?: boolean;
+                         upperRightAnimation?: boolean;
+                         upperLeftAnimation?: boolean;
+                         lowerRightAnimation?: boolean;
+                         lowerLeftAnimation?: boolean;
+                         blending?: Record<
+                            string,
+                            {
+                               exclude?: string[];
+                               include?: string[];
+                               upperBodyAnimation?: boolean;
+                               lowerBodyAnimation?: boolean;
+                               upperRightAnimation?: boolean;
+                               upperLeftAnimation?: boolean;
+                               lowerRightAnimation?: boolean;
+                               lowerLeftAnimation?: boolean;
+                            }
+                         >;
+                         lazyApply?: boolean;
+                      };
+              }
+            | undefined;
+         if (pending) {
+            entry.group.userData['pendingAnimationRequest'] = undefined;
+            this.playAnimation(entry.id, pending.clipName, pending.options);
          }
       }
    }

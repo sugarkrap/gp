@@ -1,10 +1,14 @@
-import { GameScript, GameScriptAPI } from '../api/game-api.types';
+import { GameScript, GameScriptAPI, PreloadAPI } from '../api/game-api.types';
 
-const DIRT_THRESHOLD = 128;
-const DIRT_MIN_PERCENTAGE = 0.1;
+const DIRT_THRESHOLD = 24;
+const DIRT_MIN_PERCENTAGE = 0.02;
+const DIRT_MIN_ALPHA_COVERAGE = 0.015;
 const CLEAN_STRENGTH = 0.8;
-const CLEAN_SIZE = 0.5;
+const CLEAN_SIZE = 1.5;
 const CLEAN_DISTANCE_LIMIT = 3;
+const SPLASH_MIN_INTERVAL_MS = 90;
+const SPLASH_PARTICLE_COUNT = 14;
+const SPLASH_PREWARM_INSTANCES = 6;
 
 type ShadowContext = {
    context: CanvasRenderingContext2D;
@@ -17,6 +21,14 @@ class Dirt implements GameScript {
       ShadowContext
    >();
    private readonly shadowContexts: ShadowContext[] = [];
+   private _lastSplashAt = 0;
+
+   preload(game: PreloadAPI): void {
+      game.sfx.preload('splash', {
+         count: SPLASH_PARTICLE_COUNT,
+         instances: SPLASH_PREWARM_INSTANCES,
+      });
+   }
 
    update(_game: GameScriptAPI): void {}
 
@@ -36,6 +48,7 @@ class Dirt implements GameScript {
       radius: number,
       threshold: number = DIRT_THRESHOLD,
       minPercentage: number = DIRT_MIN_PERCENTAGE,
+      minAlphaCoverage: number = DIRT_MIN_ALPHA_COVERAGE,
    ): boolean {
       const { width, height } = context.canvas;
       if (width === 0 || height === 0) return false;
@@ -51,6 +64,7 @@ class Dirt implements GameScript {
       const { data } = context.getImageData(x0, y0, sampleW, sampleH);
       let visiblePixelCount = 0;
       let sampledPixelCount = 0;
+      let alphaSum = 0;
       const radiusSq = radius * radius;
 
       for (let py = 0; py < sampleH; py++) {
@@ -63,12 +77,16 @@ class Dirt implements GameScript {
 
             sampledPixelCount++;
             const alphaIndex = (py * sampleW + px) * 4 + 3;
-            if (data[alphaIndex] > threshold) visiblePixelCount++;
+            const alpha = data[alphaIndex];
+            alphaSum += alpha;
+            if (alpha > threshold) visiblePixelCount++;
          }
       }
 
       if (sampledPixelCount === 0) return false;
-      return visiblePixelCount / sampledPixelCount > minPercentage;
+      const visibleRatio = visiblePixelCount / sampledPixelCount;
+      const alphaCoverage = alphaSum / (sampledPixelCount * 255);
+      return visibleRatio > minPercentage || alphaCoverage > minAlphaCoverage;
    }
 
    onLoad(game: GameScriptAPI): void {
@@ -134,7 +152,7 @@ class Dirt implements GameScript {
 
    private clean(game: GameScriptAPI): boolean {
       const controller = game.get('fps.controller');
-      const hits = game.decalMap.apply(
+      const [hits, hitPosition] = game.decalMap.apply(
          'Layer 2',
          {
             position: controller.get('position'),
@@ -168,6 +186,20 @@ class Dirt implements GameScript {
             hit.radius,
             CLEAN_STRENGTH,
          );
+      }
+
+      if (hadDirt && hitPosition) {
+         const now = performance.now();
+         if (now - this._lastSplashAt >= SPLASH_MIN_INTERVAL_MS) {
+            this._lastSplashAt = now;
+            game.sfx.add({
+               type: 'splash',
+               position: [hitPosition.x, hitPosition.y, hitPosition.z],
+               size: CLEAN_SIZE,
+               count: SPLASH_PARTICLE_COUNT,
+               loop: false,
+            });
+         }
       }
 
       this.logTotalDirtLeftPercentage();

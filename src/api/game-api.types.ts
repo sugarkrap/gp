@@ -26,6 +26,51 @@ export type {
 } from './generated-asset-types';
 export { ModelIcon } from './generated-asset-types';
 
+/** Options for spawning a runtime splash particle effect. */
+export type SfxType = 'splash';
+
+export interface SfxAddOptions {
+   /** SFX identifier. Currently supports `'splash'`. */
+   type: SfxType;
+   /** World position where the effect should spawn. */
+   position: [number, number, number] | { x: number; y: number; z: number };
+   /**
+    * When true, the burst respawns continuously.
+    * Defaults to `false` (one-shot SFX).
+    */
+   loop?: boolean;
+   /** Number of particles per burst. Defaults to 14. */
+   count?: number;
+   /** Effect lifetime in milliseconds. Defaults to 550. */
+   duration?: number;
+   /** Particle tint. Defaults to a light water-blue. */
+   color?: string;
+   /** Horizontal spread in world units. Defaults to `size` when omitted. */
+   spread?: number;
+   /** Overall splash size in world units. Defaults to 0.45. */
+   size?: number;
+}
+
+/** Optional SFX prewarm settings for reducing runtime hitching. */
+export interface SfxPreloadOptions {
+   /** Expected particles per splash instance. Defaults to 14. */
+   count?: number;
+   /** Number of pooled instances to prewarm. Defaults to 1. */
+   instances?: number;
+}
+
+/** Runtime particle SFX API. Retrieve via `game.sfx`. */
+export interface SfxAPI {
+   /** Preload assets for an SFX type to avoid first-play hitching. */
+   preload(type: SfxType, options?: SfxPreloadOptions): void;
+   /** Spawn a runtime SFX instance and return its id. */
+   add(options: SfxAddOptions): string;
+   /** Remove a running looping effect by id. Returns true if removed. */
+   remove(id: string): boolean;
+   /** Remove all active effects. */
+   clear(): void;
+}
+
 /**
  * Interpolation curve for tweens. Matches the easing types used by
  * the prop-animation editor so the same feel is available in scripts.
@@ -70,6 +115,12 @@ export interface AnimateOptions {
     * Set to `false` for one-shot actions or poses.
     */
    loop?: boolean;
+   /**
+    * Ensure this animation cannot be interrupted before completing one full cycle.
+    * If another `animate()` call arrives during that window, it is deferred and
+    * applied immediately after the first cycle completes.
+    */
+   mustCompleteOnce?: boolean;
    /**
     * Snap straight to the clip with no cross-fade, overriding `duration`/`easing`.
     * Intended for poses, where you want the target stance set instantly.
@@ -526,6 +577,8 @@ export interface PreloadAPI {
    ): void;
    /** Declare a named procedural camera. No-op in preload — wire it with attachModel/attachBone in onLoad. */
    camera: Pick<CameraAPI, 'create'>;
+   /** Preload particle SFX assets to avoid first-use runtime allocation. */
+   sfx: Pick<SfxAPI, 'preload'>;
    /**
     * Start loading a map ZIP file. The returned Promise resolves to a
     * `LoadedScene` handle that can be passed to `game.setScene()` in `onLoad()`.
@@ -771,6 +824,8 @@ export interface GameScriptAPI {
    get(key: string): unknown;
    /** FPS-view decal erase brush. */
    decalMap: DecalMapAPI;
+   /** Runtime particle SFX controls. */
+   sfx: SfxAPI;
 }
 
 /**
@@ -795,6 +850,13 @@ export interface DecalApplyResult {
    x: number;
    y: number;
    radius: number;
+}
+
+/** World-space terrain hit returned alongside `game.decalMap.apply()` hits. */
+export interface DecalHitPosition {
+   x: number;
+   y: number;
+   z: number;
 }
 
 /**
@@ -849,8 +911,9 @@ export interface DecalMapAPI {
     * intersect the terrain, and erase a circular area of `size` world-units radius
     * at strength `strength` (0–1) on every canvas decal layer matching `layerName`.
     *
-   * Returns an array of every modified canvas, including brush hit
-   * coordinates (`x`, `y`) and `radius` in canvas pixel space.
+    * Returns a tuple `[hits, hitPosition]` where:
+    * - `hits`: every modified canvas hit (`x`, `y`, `radius` in canvas pixel space)
+    * - `hitPosition`: world-space terrain impact point, or `null` when nothing was hit
     *
     * @example
     * const ctrl = game.get('fps.controller');
@@ -866,7 +929,7 @@ export interface DecalMapAPI {
          quaternion: { x: number; y: number; z: number; w: number };
       },
       options?: { strength?: number; size?: number; distanceLimit?: number },
-   ): DecalApplyResult[];
+   ): [DecalApplyResult[], DecalHitPosition | null];
    /**
     * Tween a color overlay onto nearby decal canvases for a single layer.
     *
@@ -875,22 +938,22 @@ export interface DecalMapAPI {
     *
     * @example
     * const ctrl = game.get('fps.controller');
-      * game.decalMap.overlay('Layer 2', 'rgba(128, 128, 128, 0.5)', {
+    * game.decalMap.overlay('Layer 2', 'rgba(128, 128, 128, 0.5)', {
     *   position: ctrl.get('body.position'),
     *   distance: 5,
     *   duration: 1000,
-      *   frameSkip: 1,
+    *   frameSkip: 1,
     * });
     */
    overlay(
-         layerName: string,
+      layerName: string,
       color: string,
       options: {
          position: { x: number; y: number; z: number };
          distance?: number;
          duration?: number;
-            /** Skip N animation frames between redraws (e.g. 1 = redraw every other frame). */
-            frameSkip?: number;
+         /** Skip N animation frames between redraws (e.g. 1 = redraw every other frame). */
+         frameSkip?: number;
       },
    ): void;
 }

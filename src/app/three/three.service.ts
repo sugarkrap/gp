@@ -1,1618 +1,2143 @@
-import { Injectable, signal, inject, Injector } from "@angular/core";
-import * as THREE from "three";
-import { Subscription } from "rxjs";
-import { MapLoaderService } from "../common/services/map-loader.service";
+import { Injectable, signal, inject, Injector } from '@angular/core';
+import * as THREE from 'three';
+import { Subscription } from 'rxjs';
+import { MapLoaderService } from '../common/services/map-loader.service';
 import type {
-  GameScript,
-  GameScriptAPI,
-  PreloadAPI,
-  LoadModelOptions,
-  LoadedScene,
-  FpsControllerAPI,
-  DecalMapAPI,
-} from "../../api/game-api.types";
-import { UI, type SpawnPropOptions, type SpawnedProp, type PropMountOptions } from "../../api/game-api.types";
-import { FpsController } from "./controller/fps-controller";
-import type { MountConfig } from "./controller/fps-controller";
-import { GameBridgeService } from "../../api/game-bridge.service";
-import { GameSceneService } from "./game-scene.service";
-import { GameWorldService } from "./game-world.service";
-import { GameEntitiesService } from "./game-entities.service";
-import type { SpawnEntry, EntityEntry } from "./game-entities.service";
-import { ModelVisibilityService } from "./model-visibility.service";
-import { DebugRaycastService } from "./debug-raycast.service";
-import { RoadService } from "./world/road.service";
-import { GameNetworkService } from "./game-network.service";
+   GameScript,
+   GameScriptAPI,
+   PreloadAPI,
+   LoadModelOptions,
+   LoadedScene,
+   FpsControllerAPI,
+   DecalMapAPI,
+   SfxAddOptions,
+   SfxPreloadOptions,
+   SfxType,
+   UI,
+   type SpawnPropOptions,
+   type SpawnedProp,
+   type PropMountOptions,
+} from '../../api/game-api.types';
+import { FpsController } from './controller/fps-controller';
+import type { MountConfig } from './controller/fps-controller';
+import { GameBridgeService } from '../../api/game-bridge.service';
+import { GameSceneService } from './game-scene.service';
+import { GameWorldService } from './game-world.service';
+import { GameEntitiesService } from './game-entities.service';
+import type { SpawnEntry, EntityEntry } from './game-entities.service';
+import { ModelVisibilityService } from './model-visibility.service';
+import { DebugRaycastService } from './debug-raycast.service';
+import { RoadService } from './world/road.service';
+import { GameNetworkService } from './game-network.service';
 
 export type { SpawnEntry, EntityEntry };
 
-@Injectable({ providedIn: "root" })
+@Injectable({ providedIn: 'root' })
 export class ThreeService {
-  private readonly sceneSvc = inject(GameSceneService);
-  private readonly worldSvc = inject(GameWorldService);
-  private readonly entitiesSvc = inject(GameEntitiesService);
-  private readonly mapLoader = inject(MapLoaderService);
-  private readonly injector = inject(Injector);
-  private readonly bridge = inject(GameBridgeService);
-  private readonly modelVis = inject(ModelVisibilityService);
-  private readonly debugSvc = inject(DebugRaycastService);
-  private readonly roadSvc    = inject(RoadService);
-  private readonly networkSvc = inject(GameNetworkService);
+   private readonly sceneSvc = inject(GameSceneService);
+   private readonly worldSvc = inject(GameWorldService);
+   private readonly entitiesSvc = inject(GameEntitiesService);
+   private readonly mapLoader = inject(MapLoaderService);
+   private readonly injector = inject(Injector);
+   private readonly bridge = inject(GameBridgeService);
+   private readonly modelVis = inject(ModelVisibilityService);
+   private readonly debugSvc = inject(DebugRaycastService);
+   private readonly roadSvc = inject(RoadService);
+   private readonly networkSvc = inject(GameNetworkService);
 
-  readonly fps = signal<number | null>(null);
-  readonly loadingProgress = signal<number | null>(null);
-  /** True while the player is sitting in a camera mount. */
-  readonly isMounted = signal(false);
+   readonly fps = signal<number | null>(null);
+   readonly loadingProgress = signal<number | null>(null);
+   /** True while the player is sitting in a camera mount. */
+   readonly isMounted = signal(false);
 
-  private fpsController: FpsController | null = null;
-  private _decalMapEntries: import("../common/models/map.model").DecalMapEntry[] | undefined;
-  private _missingDecalMap = false;
-  private _controllerApi: FpsControllerAPI | null = null;
-  private _decalMapApi: DecalMapAPI | null = null;
-  private readonly _eventBus = new Map<string, Set<(data: unknown) => void>>();
-  private readonly scripts: GameScript[] = Object.values(
-    import.meta.glob<{ default: new () => GameScript }>(
-      "../../gamescripts/*.ts",
-      { eager: true },
-    ),
-  )
-    .filter((m) => typeof m.default === "function")
-    .map((m) => new m.default());
-  private scriptAPI: GameScriptAPI | null = null;
-  private _scriptApis = new WeakMap<GameScript, GameScriptAPI>();
-  private _scriptActions = new Map<
-    string,
-    (...args: unknown[]) => unknown | Promise<unknown>
-  >();
-  private scriptFrameToggle = false;
-  private prevFrameTime = performance.now();
-  private lastTime = performance.now();
-  private frames = 0;
-  private _lastPositionSend = 0;
-  private rafId = 0;
-  private _prevCrouching = false;
-  private _inputSub: Subscription | null = null;
-  /**
-   * Optional model whose Y rotation tracks the player heading each frame.
-   * Set via `game.set('fps.controller.model', name)`.
-   */
-  private _followModel: THREE.Group | null = null;
+   private fpsController: FpsController | null = null;
+   private _decalMapEntries:
+      | import('../common/models/map.model').DecalMapEntry[]
+      | undefined;
+   private _missingDecalMap = false;
+   private _controllerApi: FpsControllerAPI | null = null;
+   private _decalMapApi: DecalMapAPI | null = null;
+   private readonly _eventBus = new Map<string, Set<(data: unknown) => void>>();
+   private readonly scripts: GameScript[] = Object.values(
+      import.meta.glob<{ default: new () => GameScript }>(
+         '../../gamescripts/*.ts',
+         { eager: true },
+      ),
+   )
+      .filter((m) => typeof m.default === 'function')
+      .map((m) => new m.default());
+   private scriptAPI: GameScriptAPI | null = null;
+   private _scriptApis = new WeakMap<GameScript, GameScriptAPI>();
+   private _scriptActions = new Map<
+      string,
+      (...args: unknown[]) => unknown | Promise<unknown>
+   >();
+   private _sfxIdCounter = 0;
+   private _splashTexture: THREE.CanvasTexture | null = null;
+   private readonly _activeSfx = new Map<string, RuntimeSfxEffect>();
+   private readonly _sfxPool: RuntimeSfxEffect[] = [];
+   private scriptFrameToggle = false;
+   private prevFrameTime = performance.now();
+   private lastTime = performance.now();
+   private frames = 0;
+   private _lastPositionSend = 0;
+   private rafId = 0;
+   private _prevCrouching = false;
+   private _inputSub: Subscription | null = null;
+   /**
+    * Optional model whose Y rotation tracks the player heading each frame.
+    * Set via `game.set('fps.controller.model', name)`.
+    */
+   private _followModel: THREE.Group | null = null;
 
-  /** Active FOV tween (null when inactive). */
-  private _fovTween: {
-    from: number;
-    to: number;
-    elapsed: number;
-    duration: number;
-  } | null = null;
+   /** Active FOV tween (null when inactive). */
+   private _fovTween: {
+      from: number;
+      to: number;
+      elapsed: number;
+      duration: number;
+   } | null = null;
 
-  /** Active camera lerp tween (null when inactive). */
-  private _cameraTween: {
-    fromPos: THREE.Vector3;
-    /**
-     * Target position for the lerp.  `null` when tweening a mounted camera:
-     * each frame we lerp toward wherever `_updateMounted` just placed the
-     * camera, so the target naturally tracks a moving model.
-     */
-    toPos: THREE.Vector3 | null;
-    tweenPosition: boolean;
-    tweenRotation: boolean;
-    fromYaw: number;
-    toYaw: number;
-    fromPitch: number;
-    toPitch: number;
-    elapsed: number;
-    duration: number;
-    /** Model the tween follows (mounted tweens only) — used to re-base
-     *  `fromPos` by the model's movement so a walking model doesn't leave the
-     *  lerp origin behind. Null for fixed-target (teleport) tweens. */
-    modelRoot: THREE.Object3D | null;
-    /** World position of `modelRoot` when the tween began. */
-    modelStartPos: THREE.Vector3 | null;
-  } | null = null;
+   /** Active camera lerp tween (null when inactive). */
+   private _cameraTween: {
+      fromPos: THREE.Vector3;
+      /**
+       * Target position for the lerp.  `null` when tweening a mounted camera:
+       * each frame we lerp toward wherever `_updateMounted` just placed the
+       * camera, so the target naturally tracks a moving model.
+       */
+      toPos: THREE.Vector3 | null;
+      tweenPosition: boolean;
+      tweenRotation: boolean;
+      fromYaw: number;
+      toYaw: number;
+      fromPitch: number;
+      toPitch: number;
+      elapsed: number;
+      duration: number;
+      /** Model the tween follows (mounted tweens only) — used to re-base
+       *  `fromPos` by the model's movement so a walking model doesn't leave the
+       *  lerp origin behind. Null for fixed-target (teleport) tweens. */
+      modelRoot: THREE.Object3D | null;
+      /** World position of `modelRoot` when the tween began. */
+      modelStartPos: THREE.Vector3 | null;
+   } | null = null;
 
-  private readonly _onDocKeyDown = (e: KeyboardEvent): void => {
-    if (e.code === "KeyH" && this.fpsController && !this.fpsController.frozen) {
-      const on = this.debugSvc.toggle();
-      console.log(`[Debug] Raycast debug ${on ? "ON" : "OFF"}`);
-      return;
-    }
-    if (!this.scriptAPI || this.fpsController?.frozen) return;
-    for (const s of this.scripts)
-      this._runScript(s, () => s.onKeyPressed?.(e.code, this._getScriptApi(s)));
-  };
-
-  private _scriptNamespace(s: GameScript): string {
-    const raw = s.constructor?.name ?? "script";
-    return raw.replace(/script$/i, "").toLowerCase();
-  }
-
-  private _scriptActionKey(namespace: string, action: string): string {
-    return `${namespace.toLowerCase()}::${action.toLowerCase()}`;
-  }
-
-  registerScriptAction(
-    namespace: string,
-    action: string,
-    handler: (...args: unknown[]) => unknown | Promise<unknown>,
-  ): () => void {
-    const key = this._scriptActionKey(namespace, action);
-    this._scriptActions.set(key, handler);
-    return () => {
-      const current = this._scriptActions.get(key);
-      if (current === handler) this._scriptActions.delete(key);
-    };
-  }
-
-  async callScriptAction<T = unknown>(
-    namespace: string,
-    action: string,
-    ...args: unknown[]
-  ): Promise<T> {
-    const key = this._scriptActionKey(namespace, action);
-    const handler = this._scriptActions.get(key);
-    if (!handler) {
-      throw new Error(
-        `[game.call] Action '${action}' is not registered under namespace '${namespace}'.`,
-      );
-    }
-    const result = await handler(...args);
-    return result as T;
-  }
-
-  private _getScriptApi(script: GameScript): GameScriptAPI {
-    const cached = this._scriptApis.get(script);
-    if (cached) return cached;
-    if (!this.scriptAPI) {
-      throw new Error("[scripts] Script API not initialized.");
-    }
-
-    const namespace = this._scriptNamespace(script);
-    const scoped = new Proxy(this.scriptAPI as Record<string, unknown>, {
-      get: (target, prop) => {
-        if (prop === "register") {
-          return (
-            action: string,
-            handler: (...args: unknown[]) => unknown | Promise<unknown>,
-          ) => this.registerScriptAction(namespace, action, handler);
-        }
-        if (prop === "call") {
-          return <T = unknown>(
-            targetNamespace: string,
-            action: string,
-            ...args: unknown[]
-          ) => this.callScriptAction<T>(targetNamespace, action, ...args);
-        }
-
-        const value = Reflect.get(target, prop, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    }) as unknown as GameScriptAPI;
-
-    this._scriptApis.set(script, scoped);
-    return scoped;
-  }
-
-  async init(canvas: HTMLCanvasElement): Promise<void> {
-    this.disposeAll();
-
-    // Route server messages into the local event bus.
-    this.networkSvc.onServerMessage = (type, data) => this._emitLocal(type, data);
-
-    await this.sceneSvc.init(canvas);
-
-    this.fpsController = new FpsController(this.sceneSvc.camera, canvas);
-    this.fpsController.onEvent = (event) => {
-      if (!this.scriptAPI) return;
+   private readonly _onDocKeyDown = (e: KeyboardEvent): void => {
+      if (
+         e.code === 'KeyH' &&
+         this.fpsController &&
+         !this.fpsController.frozen
+      ) {
+         const on = this.debugSvc.toggle();
+         console.log(`[Debug] Raycast debug ${on ? 'ON' : 'OFF'}`);
+         return;
+      }
+      if (!this.scriptAPI || this.fpsController?.frozen) return;
       for (const s of this.scripts)
-        this._runScript(s, () => s.onControllerEvent?.(event, this._getScriptApi(s)));
-    };
+         this._runScript(s, () =>
+            s.onKeyPressed?.(e.code, this._getScriptApi(s)),
+         );
+   };
 
-    this.worldSvc.buildFallbackGround();
+   private _scriptNamespace(s: GameScript): string {
+      const raw = s.constructor?.name ?? 'script';
+      return raw.replace(/script$/i, '').toLowerCase();
+   }
 
-    document.addEventListener("keydown", this._onDocKeyDown);
-    this._inputSub = this.bridge.gameInput$.subscribe((evt) => {
-      if (!this.scriptAPI) return;
-      for (const s of this.scripts)
-        this._runScript(s, () => s.onInputEvent?.(evt.action, this._getScriptApi(s)));
-    });
-    this.animate();
+   private _scriptActionKey(namespace: string, action: string): string {
+      return `${namespace.toLowerCase()}::${action.toLowerCase()}`;
+   }
 
-    void import("../../api/game-api.service").then(
-      async ({ GameApiService }) => {
-        const api = this.injector.get(GameApiService);
-
-        // Split scripts into priority and normal.
-        const priorityScripts = this.scripts.filter(s => s.priority === true);
-        const normalScripts   = this.scripts.filter(s => !s.priority);
-
-        // ── Phase 1: dry-run preload() collecting model/anim manifests and scene loads ──
-        const manifest: Array<{ name: string; options?: LoadModelOptions }> = [];
-        const animManifest: Array<{ modelName: string; clipName: string }> = [];
-        const seen = new Set<string>();
-        const seenAnim = new Set<string>();
-        const sceneLoadPromises: Promise<LoadedScene>[] = [];
-        const three = this;
-
-        const makePreloadAPI = (): PreloadAPI => ({
-          loadModel: (name, options?) => {
-            const names = Array.isArray(name) ? name : [name];
-            for (const n of names) {
-              if (!seen.has(n)) { seen.add(n); manifest.push({ name: n, options }); }
-            }
-          },
-          loadAnimation: (modelName, clipName) => {
-            const clips = Array.isArray(clipName) ? clipName : [clipName];
-            for (const c of clips) {
-              const key = `${modelName}::${c}`;
-              if (!seenAnim.has(key)) {
-                seenAnim.add(key);
-                animManifest.push({ modelName, clipName: c });
-              }
-            }
-          },
-          camera: { create: (_name: string) => {} },
-          loadScene: (path: string): Promise<LoadedScene> => {
-            const p = three.mapLoader.load(path, (pct) =>
-              three.loadingProgress.set(pct),
-            ).then((map) => {
-              const scene: import("../../api/game-api.types").LoadedScene = { _data: map, path };
-              return scene;
-            });
-            sceneLoadPromises.push(p);
-            return p;
-          },
-        });
-
-        // Run priority scripts' preload first (may be async for scene loading).
-        const preloadAPI = makePreloadAPI();
-        for (const s of priorityScripts) await (s.preload?.(preloadAPI) ?? Promise.resolve());
-        // Wait for all scene loads initiated by priority scripts.
-        await Promise.all(sceneLoadPromises);
-        // Run normal scripts' preload (sync only — no scene loading expected here).
-        for (const s of normalScripts) s.preload?.(preloadAPI);
-
-        // ── Phase 2: load all declared models in parallel, tracking progress ────
-        if (manifest.length > 0) {
-          let done = 0;
-          this.loadingProgress.set(0);
-          await Promise.all(
-            manifest.map(async (entry) => {
-              try {
-                await this.entitiesSvc.spawnByName(entry.name, entry.options);
-              } catch (err) {
-                console.error(`[Preload] Failed to load '${entry.name}':`, err);
-              }
-              this.loadingProgress.set(Math.round((++done / manifest.length) * 100));
-            }),
-          );
-          this.loadingProgress.set(null);
-        }
-
-        // ── Phase 2.5: load declared animation clips ─────────────────────────────
-        if (animManifest.length > 0) {
-          await Promise.all(
-            animManifest.map(async ({ modelName, clipName }) => {
-              try {
-                await this.entitiesSvc.loadAnimationForModel(modelName, clipName);
-              } catch (err) {
-                console.error(`[Preload] Failed to load animation '${clipName}' for '${modelName}':`, err);
-              }
-            }),
-          );
-        }
-
-        // ── Phase 3: build script API and call onLoad ─────────────────────────────
-        this.scriptAPI = api as GameScriptAPI;
-        api.exposeOnWindow();
-
-        // Priority scripts first, then normal.
-        for (const s of priorityScripts) await this._runScriptAsync(s, () => s.onLoad?.(this._getScriptApi(s)));
-        for (const s of normalScripts)   this._runScript(s, () => s.onLoad?.(this._getScriptApi(s)));
-      },
-    );
-  }
-
-  getCameraRef(): THREE.PerspectiveCamera {
-    return this.sceneSvc.camera;
-  }
-
-  /** Returns true if the map was loaded without a decalMap.json (old format). */
-  isMissingDecalMap(): boolean {
-    return this._missingDecalMap;
-  }
-
-  /** Returns the decal canvas entries built from the loaded map. */
-  getDecalCanvasEntries(): import("../three/game-world.service").DecalCanvasEntry[] {
-    return this.worldSvc.getDecalCanvasEntries();
-  }
-
-  /**
-   * Returns the FPS controller API singleton — created once after the controller
-   * is initialized, then cached.
-   */
-  getControllerApi(objectQuerySvc: { getFacingObject(distance?: number): import("../../api/game-api.types").SceneObject | null }): FpsControllerAPI {
-    if (!this._controllerApi) {
-      const three = this;
-      this._controllerApi = {
-        get: (key: string) => {
-          const camera = three.sceneSvc.camera;
-          if (key === 'position') return camera.position.clone();
-          if (key === 'model.position') return three.fpsController?.bodyPosition.clone() ?? camera.position.clone();
-          if (key === 'body.position') return three.fpsController?.bodyPosition.clone() ?? camera.position.clone();
-          if (key === 'body.rotation') {
-            const y = three.fpsController?.bodyRotation ?? 0;
-            return { x: 0, y, z: 0 };
-          }
-          if (key === 'quaternion') return camera.quaternion.clone();
-          throw new Error(`[fps.controller.get] Unknown key '${key}'. Known: 'position', 'model.position', 'body.position', 'body.rotation', 'quaternion'.`);
-        },
-        getFacingObject: (minDistOrMax = 2, maxDist?: number) =>
-          objectQuerySvc.getFacingObject(minDistOrMax, maxDist),
-        getFacingDecalContext: (minDistOrMax = 2, maxDist?: number) => {
-          if (three._missingDecalMap) {
-            console.warn("[game.get] getFacingDecalContext: map is missing decalMap.json — re-save the map in the editor first.");
-            return [];
-          }
-          const far     = maxDist !== undefined ? maxDist      : minDistOrMax;
-          const minDist = maxDist !== undefined ? minDistOrMax : 0;
-          const camera  = three.sceneSvc.camera;
-          const entries = three.worldSvc.getDecalCanvasEntries();
-          if (!entries.length) return [];
-          const dir    = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-          const worldPt = three.worldSvc.raycastTerrain(camera.position, dir);
-          if (!worldPt) return [];
-          const dist = camera.position.distanceTo(worldPt);
-          if (dist < minDist || dist > far) return [];
-          // Return every layer whose bounds contain the terrain hit point.
-          return entries.filter(e => {
-            const { minX, maxX, minZ, maxZ } = e.bounds;
-            return worldPt.x >= minX && worldPt.x <= maxX &&
-                   worldPt.z >= minZ && worldPt.z <= maxZ;
-          });
-        },
+   registerScriptAction(
+      namespace: string,
+      action: string,
+      handler: (...args: unknown[]) => unknown | Promise<unknown>,
+   ): () => void {
+      const key = this._scriptActionKey(namespace, action);
+      this._scriptActions.set(key, handler);
+      return () => {
+         const current = this._scriptActions.get(key);
+         if (current === handler) this._scriptActions.delete(key);
       };
-    }
-    return this._controllerApi;
-  }
+   }
 
-  getDecalMapApi(): DecalMapAPI {
-    if (!this._decalMapApi) {
-      const three = this;
-      this._decalMapApi = {
-        get: (layerNameOrKey) => {
-          const entries = three.worldSvc.getDecalCanvasEntries();
-          if (layerNameOrKey === 'context') return entries;
-          return entries.filter(e => e.layer === layerNameOrKey);
-        },
-        apply: (layerName, brush, options = {}) => {
-          const { strength = 1, size = 1, distanceLimit } = options;
-          const q = new THREE.Quaternion(brush.quaternion.x, brush.quaternion.y, brush.quaternion.z, brush.quaternion.w);
-          const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
-          const origin = new THREE.Vector3(brush.position.x, brush.position.y, brush.position.z);
-          const worldPt = three.worldSvc.raycastTerrain(origin, dir);
-          if (!worldPt) return [];
-          if (distanceLimit !== undefined && origin.distanceTo(worldPt) > distanceLimit) return [];
-          return three.worldSvc.eraseDecalLayer(layerName, worldPt.x, worldPt.z, size, strength);
-        },
-        overlay: (layerName, color, options) => {
-          const {
-            position,
-            distance = Infinity,
-            duration = 300,
-            frameSkip = 1,
-          } = options;
-          if (three._missingDecalMap) {
-            console.warn("[decalMap.overlay] Map is missing decalMap.json — re-save the map in the editor first.");
-            return;
-          }
+   async callScriptAction<T = unknown>(
+      namespace: string,
+      action: string,
+      ...args: unknown[]
+   ): Promise<T> {
+      const key = this._scriptActionKey(namespace, action);
+      const handler = this._scriptActions.get(key);
+      if (!handler) {
+         throw new Error(
+            `[game.call] Action '${action}' is not registered under namespace '${namespace}'.`,
+         );
+      }
+      const result = await handler(...args);
+      return result as T;
+   }
 
-          type OverlayTarget = {
-            context: CanvasRenderingContext2D;
-            markDirty: () => void;
-            baseCanvas: HTMLCanvasElement;
-            tintedCanvas: HTMLCanvasElement;
-            centerX: number;
-            centerY: number;
-            radius: number;
-          };
+   private _getScriptApi(script: GameScript): GameScriptAPI {
+      const cached = this._scriptApis.get(script);
+      if (cached) return cached;
+      if (!this.scriptAPI) {
+         throw new Error('[scripts] Script API not initialized.');
+      }
 
-          const targets: OverlayTarget[] = [];
-          const entries = three.worldSvc.getDecalCanvasEntries();
-          for (const entry of entries) {
-            if (entry.layer !== layerName) continue;
-            const minX = entry.bounds.minX;
-            const maxX = entry.bounds.maxX;
-            const minZ = entry.bounds.minZ;
-            const maxZ = entry.bounds.maxZ;
-            const nearestX = Math.max(minX, Math.min(position.x, maxX));
-            const nearestZ = Math.max(minZ, Math.min(position.z, maxZ));
-            const dx = position.x - nearestX;
-            const dz = position.z - nearestZ;
-            if (Math.hypot(dx, dz) > distance) continue;
+      const namespace = this._scriptNamespace(script);
+      const scoped = new Proxy(this.scriptAPI as Record<string, unknown>, {
+         get: (target, prop) => {
+            if (prop === 'register') {
+               return (
+                  action: string,
+                  handler: (...args: unknown[]) => unknown | Promise<unknown>,
+               ) => this.registerScriptAction(namespace, action, handler);
+            }
+            if (prop === 'call') {
+               return <T = unknown>(
+                  targetNamespace: string,
+                  action: string,
+                  ...args: unknown[]
+               ) => this.callScriptAction<T>(targetNamespace, action, ...args);
+            }
 
-            const width = entry.context.canvas.width;
-            const height = entry.context.canvas.height;
-            if (!width || !height) continue;
+            const value = Reflect.get(target, prop, target);
+            return typeof value === 'function' ? value.bind(target) : value;
+         },
+      }) as unknown as GameScriptAPI;
 
-            const spanX = Math.max(1e-6, maxX - minX);
-            const spanZ = Math.max(1e-6, maxZ - minZ);
-            const centerX = ((position.x - minX) / spanX) * width;
-            const centerY = ((position.z - minZ) / spanZ) * height;
-            const radiusX = (distance / spanX) * width;
-            const radiusY = (distance / spanZ) * height;
-            const radius = Math.max(radiusX, radiusY);
+      this._scriptApis.set(script, scoped);
+      return scoped;
+   }
 
-            const baseCanvas = document.createElement("canvas");
-            baseCanvas.width = width;
-            baseCanvas.height = height;
-            const baseContext = baseCanvas.getContext("2d");
-            if (!baseContext) continue;
-            baseContext.drawImage(entry.context.canvas, 0, 0);
+   async init(canvas: HTMLCanvasElement): Promise<void> {
+      this.disposeAll();
 
-            const tintedCanvas = document.createElement("canvas");
-            tintedCanvas.width = width;
-            tintedCanvas.height = height;
-            const tintedContext = tintedCanvas.getContext("2d");
-            if (!tintedContext) continue;
-            tintedContext.drawImage(baseCanvas, 0, 0);
-            tintedContext.globalCompositeOperation = "source-atop";
-            tintedContext.fillStyle = color;
-            tintedContext.fillRect(0, 0, width, height);
-            tintedContext.globalCompositeOperation = "source-over";
+      // Route server messages into the local event bus.
+      this.networkSvc.onServerMessage = (type, data) =>
+         this._emitLocal(type, data);
 
-            targets.push({
-              context: entry.context,
-              markDirty: entry.markDirty,
-              baseCanvas,
-              tintedCanvas,
-              centerX,
-              centerY,
-              radius,
-            });
-          }
+      await this.sceneSvc.init(canvas);
 
-          if (!targets.length) {
-            console.warn(
-              `[decalMap.overlay] No decal entries matched layer '${layerName}' within distance ${distance}.`,
+      this.fpsController = new FpsController(this.sceneSvc.camera, canvas);
+      this.fpsController.onEvent = (event) => {
+         if (!this.scriptAPI) return;
+         for (const s of this.scripts)
+            this._runScript(s, () =>
+               s.onControllerEvent?.(event, this._getScriptApi(s)),
             );
-            return;
-          }
-
-          const applyFrame = (alpha: number): void => {
-            for (const target of targets) {
-              const width = target.context.canvas.width;
-              const height = target.context.canvas.height;
-              target.context.clearRect(0, 0, width, height);
-              target.context.globalAlpha = 1;
-              target.context.drawImage(target.baseCanvas, 0, 0);
-              if (alpha > 0) {
-                target.context.save();
-                target.context.beginPath();
-                target.context.arc(
-                  target.centerX,
-                  target.centerY,
-                  target.radius,
-                  0,
-                  Math.PI * 2,
-                );
-                target.context.clip();
-                target.context.globalAlpha = alpha;
-                target.context.drawImage(target.tintedCanvas, 0, 0);
-                target.context.restore();
-              }
-              target.context.globalAlpha = 1;
-              target.markDirty();
-            }
-          };
-
-          if (duration <= 0) {
-            applyFrame(0);
-            return;
-          }
-
-          const start = performance.now();
-          const step = Math.max(0, Math.floor(frameSkip)) + 1;
-          let frameIndex = 0;
-          const tick = (): void => {
-            const elapsed = performance.now() - start;
-            const t = Math.min(elapsed / duration, 1);
-
-            frameIndex++;
-            const shouldRedraw = t >= 1 || frameIndex % step === 0;
-            if (!shouldRedraw) {
-              requestAnimationFrame(tick);
-              return;
-            }
-
-            // Temporary overlay: fade in, then fade out, ending at original texture.
-            const alpha = Math.sin(Math.PI * t);
-            applyFrame(alpha);
-            if (t < 1) {
-              requestAnimationFrame(tick);
-            } else {
-              applyFrame(0);
-            }
-          };
-          requestAnimationFrame(tick);
-        },
       };
-    }
-    return this._decalMapApi;
-  }
 
-  async _buildScene(map: import("../common/models/map.model").ParsedMap): Promise<void> {
-    this.sceneSvc.waterSvc.enabled.set(map.waterEnabled);
-    this.sceneSvc.fogSvc.enabled.set(map.fogEnabled);
-    this.sceneSvc.fogSvc.color.set(map.fogColor);
-    this.sceneSvc.fogSvc.distance.set(map.fogDistance);
-    this.sceneSvc.cloudSvc.enabled.set(map.cloudsEnabled);
-    this.sceneSvc.cloudSvc.coverage.set(map.cloudCoverage);
-    this.sceneSvc.cloudSvc.density.set(map.cloudDensity);
-    this.sceneSvc.cloudSvc.speed.set(map.cloudSpeed);
-    this.sceneSvc.moonSvc.enabled.set(map.moonEnabled);
-    this.sceneSvc.moonSvc.textureId.set(map.moonTextureId);
-    this.sceneSvc.moonSvc.elevation.set(map.moonElevation);
-    this.sceneSvc.moonSvc.azimuth.set(map.moonAzimuth);
-    this.sceneSvc.moonSvc.lightEnabled.set(map.moonLightEnabled);
-    this.sceneSvc.moonSvc.lightIntensity.set(map.moonLightIntensity);
-    this.sceneSvc.moonSvc.lightColor.set(map.moonLightColor);
-    this.sceneSvc.moonSvc.lightShadow.set(map.moonLightShadow);
-    this.sceneSvc.moonSvc.bloomEnabled.set(map.moonBloomEnabled);
-    this.sceneSvc.moonSvc.bloom.set(map.moonBloomStrength);
-    this.worldSvc.buildFromTiles(map.tiles);
-    this.worldSvc.displayCanvasDecal(map.decalLayer ?? null);
-    if (map.decalLayers && map.decalLayers.length > 0) {
-      this.worldSvc.displayCanvasDecalLayers(map.decalLayers, map.decalMapEntries ?? []);
-    }
-    this._decalMapEntries = map.decalMapEntries;
-    this._missingDecalMap = map.missingDecalMap ?? false;
-    this.roadSvc.loadSegments(map.roadSegments ?? []);
-    await this.entitiesSvc.spawnObjects(map.objects);
-    this.entitiesSvc.spawnEntities(map.spawners);
-  }
+      this.worldSvc.buildFallbackGround();
 
-  /** Fire event on the local bus only (used for incoming server messages). */
-  private _emitLocal(name: string, data?: unknown): void {
-    const handlers = this._eventBus.get(name);
-    if (handlers) for (const h of handlers) h(data);
-  }
-
-  /**
-   * Broadcast an event. If the name starts with `'client:'` and the client is
-   * connected to a server, the event is also forwarded over the events channel.
-   */
-  emitEvent(name: string, data?: unknown): void {
-    if (name.startsWith("client:") && this.networkSvc.isConnected) {
-      this.networkSvc.sendEvent(name, data);
-    }
-    this._emitLocal(name, data);
-  }
-
-  onEvent(name: string, handler: (data: unknown) => void): () => void {
-    let set = this._eventBus.get(name);
-    if (!set) { set = new Set(); this._eventBus.set(name, set); }
-    set.add(handler);
-    return () => set!.delete(handler);
-  }
-
-  async connectTo(url: string, nickname?: string): Promise<{ playerId: string; players: string[] }> {
-    return this.networkSvc.connectTo(url, nickname);
-  }
-
-  disconnect(): void {
-    this.networkSvc.disconnect();
-  }
-
-  get isConnected(): boolean {
-    return this.networkSvc.isConnected;
-  }
-
-  getServerPlayers(): readonly string[] {
-    return this.networkSvc.players;
-  }
-
-  async loadSceneFromPath(path: string): Promise<import("../../api/game-api.types").LoadedScene> {
-    const map = await this.mapLoader.load(path, (pct) => this.loadingProgress.set(pct));
-    this.loadingProgress.set(null);
-    return { _data: map, path };
-  }
-
-  async applyScene(scene: import("../../api/game-api.types").LoadedScene): Promise<void> {
-    const map = scene._data as import("../common/models/map.model").ParsedMap;
-    await this._buildScene(map);
-  }
-
-  getSpawnEntries(): readonly SpawnEntry[] {
-    return this.entitiesSvc.spawnEntries;
-  }
-
-  findBone(modelName: string, boneName: string): THREE.Object3D | null {
-    return this.entitiesSvc.findBone(modelName, boneName);
-  }
-
-  isActiveMountConfig(config: MountConfig): boolean {
-    return this.fpsController?.activeMount === config;
-  }
-
-  setFov(fov: number, durationMs = 0): void {
-    const camera = this.sceneSvc.camera;
-    if (durationMs <= 0) {
-      this._fovTween = null;
-      camera.fov = fov;
-      camera.updateProjectionMatrix();
-    } else {
-      this._fovTween = {
-        from: camera.fov,
-        to: fov,
-        elapsed: 0,
-        duration: durationMs / 1000,
-      };
-    }
-  }
-
-  getEntityEntries(): readonly EntityEntry[] {
-    return this.entitiesSvc.entityEntries;
-  }
-
-  /** The spawnId of the current follow model, or null when none is set. */
-  get followModelId(): string | null {
-    return (
-      (this._followModel?.userData["spawnId"] as string | undefined) ?? null
-    );
-  }
-
-  freezeController(): void {
-    this.fpsController?.freeze();
-  }
-
-  unfreezeController(): void {
-    this.fpsController?.unfreeze();
-  }
-
-  disableCrouchCamera(): void {
-    if (this.fpsController) this.fpsController.crouchCameraEnabled = false;
-  }
-
-  enableCrouchCamera(): void {
-    if (this.fpsController) this.fpsController.crouchCameraEnabled = true;
-  }
-
-  /** Minimum ms between crouch-state changes (0 = no cooldown). */
-  setCrouchCooldown(ms: number): void {
-    if (this.fpsController) this.fpsController.crouchCooldown = Math.max(0, ms);
-  }
-
-  /** Walk speed (FpsOptions.speed). */
-  setControllerSpeed(speed: number): void {
-    if (this.fpsController) this.fpsController.speed = Math.max(0, speed);
-  }
-
-  /** Crouch speed as a fraction of walk speed (FpsOptions.crouchSpeedFactor). */
-  setCrouchSpeedFactor(factor: number): void {
-    if (this.fpsController)
-      this.fpsController.crouchSpeedFactor = Math.max(0, factor);
-  }
-
-  /**
-   * Mount the player camera into the named prop-camera on the named model.
-   * Returns true on success, false when the mount path is not found.
-   */
-  mountCamera(
-    modelName: string,
-    cameraName: string,
-    tweenPos = false,
-    tweenRot = false,
-  ): boolean {
-    const mp = this.entitiesSvc.findMountByPath(modelName, cameraName);
-    if (!mp) return false;
-    const config: MountConfig = {
-      localPosition: mp.cam.position,
-      localQuaternion: mp.cam.quaternion ?? [0, 0, 0, 1],
-      modelRoot: mp.modelRoot,
-    };
-    return this._applyMount(config, tweenPos, tweenRot);
-  }
-
-  mountCameraFromConfig(
-    config: MountConfig,
-    tweenPos = false,
-    tweenRot = false,
-  ): boolean {
-    return this._applyMount(config, tweenPos, tweenRot);
-  }
-
-  private _applyMount(
-    config: MountConfig,
-    tweenPos: boolean,
-    tweenRot: boolean,
-  ): boolean {
-    if (!this.fpsController) return false;
-    // When already mounted, preserve the player's current look direction —
-    // only the delta between the two mounts' canonical forwards is applied.
-    const preserveLook = this.fpsController.isMounted;
-
-    if (tweenPos || tweenRot) {
-      const fromPos = this.fpsController.position.clone();
-      const fromYaw = this.fpsController.heading;
-      const fromPitch = (this.fpsController as unknown as { pitch: number })
-        .pitch;
-      this.fpsController.mountOn(config, true); // always preserve look during tween
-      this.isMounted.set(true);
-      const toYaw = this.fpsController.heading; // = fromYaw + delta (may be 0)
-      const toPitch = (this.fpsController as unknown as { pitch: number })
-        .pitch;
-      // For mounted tweens, toPos = null: each frame we lerp toward wherever
-      // _updateMounted places the camera, so a moving model is tracked live.
-      this._cameraTween = {
-        fromPos,
-        toPos: null,
-        tweenPosition: tweenPos,
-        tweenRotation: tweenRot,
-        fromYaw,
-        toYaw,
-        fromPitch,
-        toPitch,
-        elapsed: 0,
-        duration: 0.5,
-        modelRoot: config.modelRoot,
-        modelStartPos: config.modelRoot.getWorldPosition(new THREE.Vector3()),
-      };
-      // Only restore yaw/pitch if we're tweening rotation; otherwise leave
-      // the controller at its new values so mouse-look works immediately.
-      if (tweenRot) {
-        (this.fpsController as unknown as { yaw: number }).yaw = fromYaw;
-        (this.fpsController as unknown as { pitch: number }).pitch = fromPitch;
-      }
-    } else {
-      this.fpsController.mountOn(config, preserveLook);
-      this.isMounted.set(true);
-    }
-    return true;
-  }
-
-  private readonly _loadModelCache = new Map<string, Promise<void>>();
-
-  /** Load a model from the asset registry by name into the live scene. */
-  async loadModel(name: string, options?: LoadModelOptions): Promise<void> {
-    const cached = this._loadModelCache.get(name);
-    if (cached) return cached;
-    const promise = this.entitiesSvc.spawnByName(name, options);
-    this._loadModelCache.set(name, promise);
-    return promise;
-  }
-
-  /** Spawn an independent named instance; returns a rich prop object. */
-  async spawnProp(name: string, options?: SpawnPropOptions): Promise<SpawnedProp> {
-    const propId = crypto.randomUUID();
-    console.log(`[spawnProp] ${name} at`, options?.position, 'collision=', options?.collision !== false);
-    await this.entitiesSvc.spawnByName(
-      name,
-      { position: options?.position, rotation: options?.rotation },
-      propId,
-      options?.collision !== false,
-    );
-    if (options?.scale !== undefined) {
-      const [x, y, z] = options.scale;
-      this.setModelScale(propId, x, y, z);
-    }
-    const reserved = new Set(['scale', 'position', 'rotation', 'collision']);
-    for (const [nodePath, val] of Object.entries(options ?? {})) {
-      if (reserved.has(nodePath) || val == null) continue;
-      const nodeOpts = val as { visibility?: { visible: boolean; shadow: boolean } };
-      if (nodeOpts.visibility) {
-        this.setModelNodeVisibility(
-          propId,
-          nodePath,
-          nodeOpts.visibility.visible,
-          nodeOpts.visibility.shadow,
-        );
-      }
-    }
-    return this._makeSpawnedProp(propId);
-  }
-
-  /**
-   * Mount a spawned prop onto another model or prop.
-   *
-   * Reparents the source prop's Three.js group so it follows the target
-   * automatically when the target moves or animates.
-   */
-  propMountTo(
-    sourceNameOrId: string,
-    targetNameOrId: string,
-    options?: PropMountOptions,
-  ): void {
-    const sourceEntry = this._resolveSpawnEntry(sourceNameOrId);
-    if (!sourceEntry) {
-      console.warn(`[prop.mountTo] Source prop '${sourceNameOrId}' not found.`);
-      return;
-    }
-
-    const targetEntry = this._resolveSpawnEntry(targetNameOrId);
-    if (!targetEntry) {
-      console.warn(`[prop.mountTo] Target '${targetNameOrId}' not found.`);
-      return;
-    }
-
-    const sourceGroup = sourceEntry.group;
-    let parentObj: THREE.Object3D = targetEntry.group;
-    const basePos = new THREE.Vector3(0, 0, 0);
-    const baseQuat = new THREE.Quaternion(0, 0, 0, 1);
-    let mountPointUsed = false;
-
-    // Mount point?
-    if (options?.targetMountPointName) {
-      const mount = targetEntry.collisionData?.mounts?.find(
-        (m) => m.name === options!.targetMountPointName,
-      );
-      if (mount) {
-        basePos.set(mount.position[0], mount.position[1], mount.position[2]);
-        if (mount.quaternion) {
-          baseQuat.set(
-            mount.quaternion[0],
-            mount.quaternion[1],
-            mount.quaternion[2],
-            mount.quaternion[3],
-          );
-        }
-        mountPointUsed = true;
-
-        // If mount point is tied to a bone and user didn't override with targetBoneToMount
-        if (mount.boneName && !options?.targetBoneToMount) {
-          const bone = targetEntry.group.getObjectByName(mount.boneName);
-          if (bone) {
-            parentObj = bone;
-          } else {
-            console.warn(
-              `[prop.mountTo] Bone '${mount.boneName}' for mount point '${mount.name}' not found on '${targetNameOrId}', mounting to model root.`,
+      document.addEventListener('keydown', this._onDocKeyDown);
+      this._inputSub = this.bridge.gameInput$.subscribe((evt) => {
+         if (!this.scriptAPI) return;
+         for (const s of this.scripts)
+            this._runScript(s, () =>
+               s.onInputEvent?.(evt.action, this._getScriptApi(s)),
             );
-          }
-        }
-      } else {
-        console.warn(
-          `[prop.mountTo] Mount point '${options.targetMountPointName}' not found on '${targetNameOrId}'.`,
-        );
-      }
-    }
-
-    // Bone attachment? (explicit override)
-    if (options?.targetBoneToMount) {
-      const bone =
-        this.findBone(targetEntry.name, options.targetBoneToMount) ??
-        targetEntry.group.getObjectByName(options.targetBoneToMount);
-      if (bone) {
-        parentObj = bone;
-      } else {
-        console.warn(
-          `[prop.mountTo] Bone '${options.targetBoneToMount}' not found on '${targetNameOrId}', mounting to model root.`,
-        );
-      }
-    }
-
-    // Collect user position tweak separately — applied after coordinate conversion
-    // so it is always in parent-local space (matching the editor preview behaviour).
-    const userPosOffset = new THREE.Vector3(0, 0, 0);
-    if (options?.position) {
-      const p = options.position;
-      if (Array.isArray(p)) {
-        userPosOffset.set(p[0], p[1], p[2]);
-      } else {
-        userPosOffset.set(p.x, p.y, p.z);
-      }
-    }
-
-    // Apply user rotation tweak (in model-local space)
-    if (options?.rotation) {
-      const r = options.rotation;
-      let tweakQuat: THREE.Quaternion;
-      if (Array.isArray(r)) {
-        if (r.length === 3) {
-          const deg = Math.PI / 180;
-          tweakQuat = new THREE.Quaternion().setFromEuler(
-            new THREE.Euler(r[0] * deg, r[1] * deg, r[2] * deg),
-          );
-        } else {
-          tweakQuat = new THREE.Quaternion(r[0], r[1], r[2], r[3]);
-        }
-      } else if ("w" in r) {
-        tweakQuat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
-      } else {
-        tweakQuat = new THREE.Quaternion().setFromEuler(
-          new THREE.Euler(r.x, r.y, r.z),
-        );
-      }
-      baseQuat.multiply(tweakQuat);
-    }
-
-    // Preserve local scale across reparenting, unless overridden.
-    const localScale = options?.scale
-      ? new THREE.Vector3(...options.scale)
-      : sourceGroup.scale.clone();
-
-    // Reparent
-    if (sourceGroup.parent) {
-      sourceGroup.parent.remove(sourceGroup);
-    }
-    parentObj.add(sourceGroup);
-
-    // If parenting to a bone, convert basePos/baseQuat from model-local to bone-local.
-    // The mount point data is stored in model-local space, but once reparented to a bone
-    // the source's position/quaternion are interpreted in the bone's local space.
-    if (parentObj !== targetEntry.group) {
-      // Ensure the target hierarchy has up-to-date world matrices (critical for animated bones).
-      targetEntry.group.updateWorldMatrix(true, false);
-
-      const modelWorldQuat = new THREE.Quaternion().setFromRotationMatrix(targetEntry.group.matrixWorld);
-      const parentWorldQuat = new THREE.Quaternion().setFromRotationMatrix(parentObj.matrixWorld);
-      const parentWorldInv = new THREE.Matrix4().copy(parentObj.matrixWorld).invert();
-
-      // Position: mount point model-local → world → parent-local, then add user offset
-      // in parent-local space (same space the editor preview uses).
-      sourceGroup.position.copy(basePos).applyMatrix4(targetEntry.group.matrixWorld).applyMatrix4(parentWorldInv);
-      sourceGroup.position.add(userPosOffset);
-
-      // Rotation: model-local → world → parent-local
-      const worldQuat = modelWorldQuat.clone().multiply(baseQuat);
-      sourceGroup.quaternion.copy(parentWorldQuat.clone().invert().multiply(worldQuat));
-    } else {
-      // Parent is model root — both spaces are the same; add offset directly.
-      sourceGroup.position.copy(basePos).add(userPosOffset);
-      sourceGroup.quaternion.copy(baseQuat);
-    }
-
-    sourceGroup.scale.copy(localScale);
-    sourceGroup.updateMatrix();
-    sourceGroup.updateWorldMatrix(true, false);
-
-    // Remove collision bounds so the mounted prop doesn't push against its parent.
-    sourceEntry.mountedTo = targetEntry.id;
-    this.entitiesSvc.removeStaticBounds(sourceEntry.id);
-  }
-
-  /**
-   * Unmount a previously mounted prop and restore it as an independent
-   * world-root object. Collision bounds are re-enabled at the current world
-   * position.
-   */
-  propUnmount(sourceNameOrId: string): void {
-    const sourceEntry = this._resolveSpawnEntry(sourceNameOrId);
-    if (!sourceEntry) {
-      console.warn(`[prop.unmount] Source prop '${sourceNameOrId}' not found.`);
-      return;
-    }
-    if (!sourceEntry.mountedTo) {
-      console.warn(`[prop.unmount] Prop '${sourceNameOrId}' is not mounted.`);
-      return;
-    }
-
-    const sourceGroup = sourceEntry.group;
-    const scene = this.sceneSvc.scene;
-    if (!scene) {
-      console.warn(`[prop.unmount] No scene available.`);
-      return;
-    }
-
-    // Ensure world matrices are current before capturing the transform
-    // (critical when the parent bone is animated).
-    sourceGroup.updateWorldMatrix(true, false);
-
-    // Capture current world transform before reparenting.
-    const worldPos = new THREE.Vector3();
-    const worldQuat = new THREE.Quaternion();
-    const worldScl = new THREE.Vector3();
-    sourceGroup.matrixWorld.decompose(worldPos, worldQuat, worldScl);
-
-    // Reparent to scene root.
-    if (sourceGroup.parent) {
-      sourceGroup.parent.remove(sourceGroup);
-    }
-    scene.add(sourceGroup);
-
-    // Restore world transform in local space (now equals world space).
-    sourceGroup.position.copy(worldPos);
-    sourceGroup.quaternion.copy(worldQuat);
-    sourceGroup.scale.copy(worldScl);
-    sourceGroup.updateMatrix();
-    sourceGroup.updateWorldMatrix(true, false);
-
-    // Re-enable collision bounds.
-    sourceEntry.mountedTo = undefined;
-    this.entitiesSvc.updateStaticBounds(sourceEntry.id);
-  }
-
-  private _resolveSpawnEntry(nameOrId: string): import("./game-entities.service").SpawnEntry | undefined {
-    return this.entitiesSvc.spawnEntries.find(
-      (e) => e.id === nameOrId || e.name === nameOrId,
-    );
-  }
-
-  private _findNamedMaterials(root: THREE.Object3D, materialName: string): THREE.Material[] {
-    const out: THREE.Material[] = [];
-    root.traverse((node) => {
-      const mesh = node as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const m of mats) {
-        if (m && m.name === materialName) out.push(m);
-      }
-    });
-    return [...new Set(out)];
-  }
-
-  private _textureToContext(texture: THREE.Texture | null | undefined): CanvasRenderingContext2D | null {
-    const image = texture?.image as unknown;
-    if (!image || typeof document === "undefined") return null;
-
-    const width = (image as { width?: number; naturalWidth?: number }).width
-      ?? (image as { naturalWidth?: number }).naturalWidth;
-    const height = (image as { height?: number; naturalHeight?: number }).height
-      ?? (image as { naturalHeight?: number }).naturalHeight;
-    if (!width || !height) return null;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-
-    if (typeof ImageData !== "undefined" && image instanceof ImageData) {
-      ctx.putImageData(image, 0, 0);
-      return ctx;
-    }
-    ctx.drawImage(image as CanvasImageSource, 0, 0, width, height);
-    return ctx;
-  }
-
-  private _sourceToTexture(source: unknown): THREE.Texture | null {
-    if (!source || typeof source !== "object") return null;
-
-    if ((source as { isTexture?: boolean }).isTexture === true) {
-      return source as THREE.Texture;
-    }
-
-    if (source instanceof CanvasRenderingContext2D) {
-      return new THREE.CanvasTexture(source.canvas);
-    }
-
-    if (source instanceof HTMLCanvasElement) {
-      return new THREE.CanvasTexture(source);
-    }
-
-    if (typeof ImageBitmap !== "undefined" && source instanceof ImageBitmap) {
-      const tex = new THREE.Texture(source);
-      tex.needsUpdate = true;
-      return tex;
-    }
-
-    if (typeof ImageData !== "undefined" && source instanceof ImageData) {
-      const canvas = document.createElement("canvas");
-      canvas.width = source.width;
-      canvas.height = source.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-      ctx.putImageData(source, 0, 0);
-      return new THREE.CanvasTexture(canvas);
-    }
-
-    return null;
-  }
-
-  private _makeSpawnedProp(spawnId: string): SpawnedProp {
-    const three = this;
-    return {
-      get id() {
-        return spawnId;
-      },
-      get position() {
-        const g = three.entitiesSvc.spawnEntries.find((e) => e.id === spawnId)?.group;
-        if (!g) return { x: 0, y: 0, z: 0 };
-        return { x: g.position.x, y: g.position.y, z: g.position.z };
-      },
-      get rotation() {
-        const g = three.entitiesSvc.spawnEntries.find((e) => e.id === spawnId)?.group;
-        if (!g) return { x: 0, y: 0, z: 0 };
-        return { x: g.rotation.x, y: g.rotation.y, z: g.rotation.z };
-      },
-      get(key: 'texture', materialName: string): CanvasRenderingContext2D | null {
-        if (key !== 'texture') return null;
-        const g = three.entitiesSvc.spawnEntries.find((e) => e.id === spawnId)?.group;
-        if (!g) {
-          console.warn(`[SpawnedProp] Cannot get '${key}' — prop '${spawnId}' not found.`);
-          return null;
-        }
-        const materials = three._findNamedMaterials(g, materialName);
-        if (materials.length === 0) {
-          console.warn(`[SpawnedProp] Material '${materialName}' not found on prop '${spawnId}'.`);
-          return null;
-        }
-        for (const m of materials) {
-          const map = (m as THREE.Material & { map?: THREE.Texture | null }).map;
-          const ctx = three._textureToContext(map);
-          if (ctx) return ctx;
-        }
-        return null;
-      },
-      set(
-        key: 'position' | 'rotation' | 'scale' | 'texture',
-        valueOrMaterial: unknown,
-        maybeValue?: unknown,
-      ): void {
-        const entry = three.entitiesSvc.spawnEntries.find((e) => e.id === spawnId);
-        const g = entry?.group;
-        if (!g) {
-          console.warn(`[SpawnedProp] Cannot set '${key}' — prop '${spawnId}' not found.`);
-          return;
-        }
-
-        if (key === 'texture') {
-          const materialName = valueOrMaterial as string;
-          const nextTexture = three._sourceToTexture(maybeValue);
-          if (!nextTexture) {
-            console.warn(
-              `[SpawnedProp] Invalid texture source for material '${materialName}' on prop '${spawnId}'.`,
-            );
-            return;
-          }
-
-          const materials = three._findNamedMaterials(g, materialName);
-          if (materials.length === 0) {
-            console.warn(`[SpawnedProp] Material '${materialName}' not found on prop '${spawnId}'.`);
-            return;
-          }
-
-          for (const m of materials) {
-            const mat = m as THREE.Material & {
-              map?: THREE.Texture | null;
-              needsUpdate: boolean;
-            };
-            const prev = mat.map ?? null;
-            const tex = nextTexture.clone();
-
-            if (prev) {
-              tex.wrapS = prev.wrapS;
-              tex.wrapT = prev.wrapT;
-              tex.repeat.copy(prev.repeat);
-              tex.offset.copy(prev.offset);
-              tex.rotation = prev.rotation;
-              tex.center.copy(prev.center);
-              tex.flipY = prev.flipY;
-              tex.colorSpace = prev.colorSpace;
-            } else {
-              tex.colorSpace = THREE.SRGBColorSpace;
-            }
-
-            tex.needsUpdate = true;
-            mat.map = tex;
-            mat.needsUpdate = true;
-          }
-          return;
-        }
-
-        if (key === 'position') {
-          const v = valueOrMaterial as { x: number; y: number; z: number };
-          g.position.set(v.x, v.y, v.z);
-        } else if (key === 'rotation') {
-          const v = valueOrMaterial as { x: number; y: number; z: number };
-          g.rotation.set(v.x, v.y, v.z);
-        } else if (key === 'scale') {
-          const v = valueOrMaterial as [number, number, number];
-          g.scale.set(v[0], v[1], v[2]);
-        }
-        g.updateWorldMatrix(true, false);
-        three.entitiesSvc.updateStaticBounds(spawnId);
-      },
-      mountTo(target: string, options?: PropMountOptions): void {
-        three.propMountTo(spawnId, target, options);
-      },
-      unmount(): void {
-        three.propUnmount(spawnId);
-      },
-    };
-  }
-
-  /**
-   * Play a named animation clip on a spawned model.
-   * `target` can be a model display name or a prop instance ID.
-   */
-  playAnimation(
-    target: string,
-    clipName: string | string[],
-    options?:
-      | boolean
-      | {
-          duration?: number;
-          easing?: string;
-          loop?: boolean;
-          blend?: boolean;
-          immediate?: boolean;
-          exclude?: string[];
-          include?: string[];
-          upperBodyAnimation?: boolean;
-          lowerBodyAnimation?: boolean;
-          upperRightAnimation?: boolean;
-          upperLeftAnimation?: boolean;
-          lowerRightAnimation?: boolean;
-          lowerLeftAnimation?: boolean;
-          blending?: Record<string, {
-            exclude?: string[];
-            include?: string[];
-            upperBodyAnimation?: boolean;
-            lowerBodyAnimation?: boolean;
-            upperRightAnimation?: boolean;
-            upperLeftAnimation?: boolean;
-            lowerRightAnimation?: boolean;
-            lowerLeftAnimation?: boolean;
-          }>;
-        },
-  ): void {
-    this.entitiesSvc.playAnimation(target, clipName, options as never);
-  }
-
-  /** Dismount the player camera and return to free-roaming FPS. */
-  dismountCamera(): void {
-    if (this.fpsController) {
-      // Cancel any active tween so it doesn't overwrite the restored position.
-      this._cameraTween = null;
-
-      // When mounted on an external object the camera tracks the mount point.
-      // mountOff() only clears _mount, leaving fpsController.position at that
-      // world location. The next follow-model sync frame would then snap the
-      // player model to that spot (the "teleport" bug). Return the camera to
-      // the model's current eye position before dismounting.
-      if (this._followModel) {
-        const feet = this._followModel.position;
-        this.fpsController.position.set(
-          feet.x,
-          feet.y + this.fpsController.eyeHeight,
-          feet.z,
-        );
-      }
-
-      this.fpsController.mountOff();
-    }
-    this.isMounted.set(false);
-  }
-
-  /**
-   * Teleport the player to a standalone scene camera (placed via Spawn→Camera).
-   * Sets the player's position and look direction to the camera's world transform.
-   * Returns `false` if the camera is not found.
-   */
-  teleportToSceneCamera(
-    name: string,
-    tweenPos = false,
-    tweenRot = false,
-  ): boolean {
-    const sc = this.entitiesSvc.findSceneCamera(name);
-    if (!sc || !this.fpsController) return false;
-    if (tweenPos || tweenRot) {
-      const fromPos = this.fpsController.position.clone();
-      const fromYaw = this.fpsController.heading;
-      const fromPitch = (this.fpsController as unknown as { pitch: number })
-        .pitch;
-      this.fpsController.mountOff();
-      this.isMounted.set(false);
-      const euler = new THREE.Euler().setFromQuaternion(sc.quaternion, "YXZ");
-      this._cameraTween = {
-        fromPos,
-        toPos: sc.position.clone(),
-        tweenPosition: tweenPos,
-        tweenRotation: tweenRot,
-        fromYaw,
-        toYaw: euler.y,
-        fromPitch,
-        toPitch: euler.x,
-        elapsed: 0,
-        duration: 0.5,
-        modelRoot: null,
-        modelStartPos: null,
-      };
-      if (tweenRot) {
-        this.fpsController.position.copy(fromPos);
-        (this.fpsController as unknown as { yaw: number }).yaw = fromYaw;
-        (this.fpsController as unknown as { pitch: number }).pitch = fromPitch;
-      }
-    } else {
-      // Dismount if currently mounted
-      this.fpsController.mountOff();
-      this.isMounted.set(false);
-      // Extract yaw and pitch from the scene camera quaternion
-      const euler = new THREE.Euler().setFromQuaternion(sc.quaternion, "YXZ");
-      this.fpsController.teleportTo(sc.position, euler.y, euler.x);
-    }
-    return true;
-  }
-
-  /**
-   * Teleport the player to a named spawner's position and facing.
-   * Returns `false` if the spawner is not found.
-   */
-  teleportToSpawner(name: string): boolean {
-    const sp = this.entitiesSvc.findSpawner(name);
-    if (!sp || !this.fpsController) return false;
-    this.fpsController.mountOff();
-    this.isMounted.set(false);
-    this.entitiesSvc.removeEntityBySpawnerName(name);
-    // Move the follow model first so any bone-mounted camera reads the right
-    // world position when the mount activates in the same game.set() call.
-    if (this._followModel) {
-      this._followModel.position.set(
-        sp.position.x,
-        sp.position.y,
-        sp.position.z,
-      );
-      this._followModel.rotation.y = sp.rotationY;
-      this._followModel.updateMatrixWorld(true);
-    }
-    const eyePos = sp.position.clone();
-    eyePos.y += this.fpsController.eyeHeight;
-    this.fpsController.teleportTo(eyePos, sp.rotationY, 0);
-    const ry = sp.rotationY;
-    const halfY = ry / 2;
-    this.emitEvent("client:spawn", {
-      position: { x: sp.position.x, y: sp.position.y, z: sp.position.z },
-      rotation: { x: 0, y: Math.sin(halfY), z: 0, w: Math.cos(halfY) },
-    });
-    return true;
-  }
-
-  /** Set the scale of a spawned model's root group. Returns false if not found. */
-  setModelScale(name: string, x: number, y: number, z: number): boolean {
-    const group = this.entitiesSvc.findGroupByName(name);
-    if (!group) return false;
-    group.scale.set(x, y, z);
-    return true;
-  }
-
-  /**
-   * Assign a follow-model by display name. While assigned (and not mounted),
-   * the model's XZ position and Y rotation mirror the player every frame.
-   * Pass `null` to detach.
-   */
-  setFollowModel(name: string | null): void {
-    this._followModel = name
-      ? (this.entitiesSvc.findGroupByName(name) ?? null)
-      : null;
-  }
-
-  /**
-   * Set a model node's camera visibility + shadow casting independently.
-   * Delegates to {@link ModelVisibilityService}.
-   */
-  setModelNodeVisibility(
-    modelName: string,
-    nodeName: string,
-    visible: boolean,
-    shadow: boolean,
-  ): void {
-    this.modelVis.setNodeVisibility(modelName, nodeName, visible, shadow);
-  }
-
-  /**
-   * Enable or disable a named collision shape on a scene object.
-   * Returns `true` when the shape was found.
-   */
-  setCollisionEnabled(
-    modelName: string,
-    shapeName: string,
-    enabled: boolean,
-  ): boolean {
-    return this.entitiesSvc.setShapeEnabled(modelName, shapeName, enabled);
-  }
-
-  debugCollision(): void {
-    this.debugSvc.logCollision(this.fpsController);
-  }
-
-  private animate(): void {
-    this.rafId = requestAnimationFrame(this.animate.bind(this));
-
-    const now = performance.now();
-    const delta = Math.min((now - this.prevFrameTime) / 1000, 0.1);
-    this.prevFrameTime = now;
-
-    this.fpsController?.update(
-      delta,
-      (x, z) => this.worldSvc.getFloorHeight(x, z),
-      this.entitiesSvc.staticBounds,
-    );
-
-    if (this.fpsController && this.networkSvc.isConnected && now - this._lastPositionSend >= 50) {
-      this._lastPositionSend = now;
-      const pos = this.fpsController.bodyPosition;
-      const hy = this.fpsController.heading / 2;
-      this.networkSvc.sendPosition({
-        position: { x: pos.x, y: pos.y, z: pos.z },
-        rotation: { x: 0, y: Math.sin(hy), z: 0, w: Math.cos(hy) },
       });
-    }
+      this.animate();
 
-    // Follow-model: keep the assigned model's heading in sync with the player.
-    if (
-      this._followModel &&
-      this.fpsController &&
-      !this.fpsController.isMounted
-    ) {
-      const pos = this.fpsController.position;
-      this._followModel.position.set(
-        pos.x,
-        pos.y - this.fpsController.eyeHeight,
-        pos.z,
+      void import('../../api/game-api.service').then(
+         async ({ GameApiService }) => {
+            const api = this.injector.get(GameApiService);
+
+            // Split scripts into priority and normal.
+            const priorityScripts = this.scripts.filter(
+               (s) => s.priority === true,
+            );
+            const normalScripts = this.scripts.filter((s) => !s.priority);
+
+            // ── Phase 1: dry-run preload() collecting model/anim manifests and scene loads ──
+            const manifest: Array<{
+               name: string;
+               options?: LoadModelOptions;
+            }> = [];
+            const animManifest: Array<{ modelName: string; clipName: string }> =
+               [];
+            const seen = new Set<string>();
+            const seenAnim = new Set<string>();
+            const sceneLoadPromises: Promise<LoadedScene>[] = [];
+            const three = this;
+
+            const makePreloadAPI = (): PreloadAPI => ({
+               loadModel: (name, options?) => {
+                  const names = Array.isArray(name) ? name : [name];
+                  for (const n of names) {
+                     if (!seen.has(n)) {
+                        seen.add(n);
+                        manifest.push({ name: n, options });
+                     }
+                  }
+               },
+               loadAnimation: (modelName, clipName) => {
+                  const clips = Array.isArray(clipName) ? clipName : [clipName];
+                  for (const c of clips) {
+                     const key = `${modelName}::${c}`;
+                     if (!seenAnim.has(key)) {
+                        seenAnim.add(key);
+                        animManifest.push({ modelName, clipName: c });
+                     }
+                  }
+               },
+               camera: { create: (_name: string) => {} },
+               sfx: {
+                  preload: (type, options) => three.preloadSfx(type, options),
+               },
+               loadScene: (path: string): Promise<LoadedScene> => {
+                  const p = three.mapLoader
+                     .load(path, (pct) => three.loadingProgress.set(pct))
+                     .then((map) => {
+                        const scene: import('../../api/game-api.types').LoadedScene =
+                           { _data: map, path };
+                        return scene;
+                     });
+                  sceneLoadPromises.push(p);
+                  return p;
+               },
+            });
+
+            // Run priority scripts' preload first (may be async for scene loading).
+            const preloadAPI = makePreloadAPI();
+            for (const s of priorityScripts)
+               await (s.preload?.(preloadAPI) ?? Promise.resolve());
+            // Wait for all scene loads initiated by priority scripts.
+            await Promise.all(sceneLoadPromises);
+            // Run normal scripts' preload (sync only — no scene loading expected here).
+            for (const s of normalScripts) s.preload?.(preloadAPI);
+
+            // ── Phase 2: load all declared models in parallel, tracking progress ────
+            if (manifest.length > 0) {
+               let done = 0;
+               this.loadingProgress.set(0);
+               await Promise.all(
+                  manifest.map(async (entry) => {
+                     try {
+                        await this.entitiesSvc.spawnByName(
+                           entry.name,
+                           entry.options,
+                        );
+                     } catch (err) {
+                        console.error(
+                           `[Preload] Failed to load '${entry.name}':`,
+                           err,
+                        );
+                     }
+                     this.loadingProgress.set(
+                        Math.round((++done / manifest.length) * 100),
+                     );
+                  }),
+               );
+               this.loadingProgress.set(null);
+            }
+
+            // ── Phase 2.5: load declared animation clips ─────────────────────────────
+            if (animManifest.length > 0) {
+               await Promise.all(
+                  animManifest.map(async ({ modelName, clipName }) => {
+                     try {
+                        await this.entitiesSvc.loadAnimationForModel(
+                           modelName,
+                           clipName,
+                        );
+                     } catch (err) {
+                        console.error(
+                           `[Preload] Failed to load animation '${clipName}' for '${modelName}':`,
+                           err,
+                        );
+                     }
+                  }),
+               );
+            }
+
+            // ── Phase 3: build script API and call onLoad ─────────────────────────────
+            this.scriptAPI = api as GameScriptAPI;
+            api.exposeOnWindow();
+
+            // Priority scripts first, then normal.
+            for (const s of priorityScripts)
+               await this._runScriptAsync(s, () =>
+                  s.onLoad?.(this._getScriptApi(s)),
+               );
+            for (const s of normalScripts)
+               this._runScript(s, () => s.onLoad?.(this._getScriptApi(s)));
+         },
       );
-      this._followModel.rotation.y = this.fpsController.heading;
-    }
+   }
 
-    if (this.fpsController && this.entitiesSvc.entities.length > 0) {
-      // Use bodyPosition so entity push logic operates on the model feet,
-      // not the camera/eye position, when the player is mounted.
-      const playerPos = this.fpsController.bodyPosition;
-      for (const e of this.entitiesSvc.entities) {
-        e.update(
-          delta,
-          (x, z) => this.worldSvc.getFloorHeight(x, z),
-          playerPos,
-        );
+   getCameraRef(): THREE.PerspectiveCamera {
+      return this.sceneSvc.camera;
+   }
+
+   /** Returns true if the map was loaded without a decalMap.json (old format). */
+   isMissingDecalMap(): boolean {
+      return this._missingDecalMap;
+   }
+
+   /** Returns the decal canvas entries built from the loaded map. */
+   getDecalCanvasEntries(): import('../three/game-world.service').DecalCanvasEntry[] {
+      return this.worldSvc.getDecalCanvasEntries();
+   }
+
+   /**
+    * Returns the FPS controller API singleton — created once after the controller
+    * is initialized, then cached.
+    */
+   getControllerApi(objectQuerySvc: {
+      getFacingObject(
+         distance?: number,
+      ): import('../../api/game-api.types').SceneObject | null;
+   }): FpsControllerAPI {
+      if (!this._controllerApi) {
+         const three = this;
+         this._controllerApi = {
+            get: (key: string) => {
+               const camera = three.sceneSvc.camera;
+               if (key === 'position') return camera.position.clone();
+               if (key === 'model.position')
+                  return (
+                     three.fpsController?.bodyPosition.clone() ??
+                     camera.position.clone()
+                  );
+               if (key === 'body.position')
+                  return (
+                     three.fpsController?.bodyPosition.clone() ??
+                     camera.position.clone()
+                  );
+               if (key === 'body.rotation') {
+                  const y = three.fpsController?.bodyRotation ?? 0;
+                  return { x: 0, y, z: 0 };
+               }
+               if (key === 'quaternion') return camera.quaternion.clone();
+               throw new Error(
+                  `[fps.controller.get] Unknown key '${key}'. Known: 'position', 'model.position', 'body.position', 'body.rotation', 'quaternion'.`,
+               );
+            },
+            getFacingObject: (minDistOrMax = 2, maxDist?: number) =>
+               objectQuerySvc.getFacingObject(minDistOrMax, maxDist),
+            getFacingDecalContext: (minDistOrMax = 2, maxDist?: number) => {
+               if (three._missingDecalMap) {
+                  console.warn(
+                     '[game.get] getFacingDecalContext: map is missing decalMap.json — re-save the map in the editor first.',
+                  );
+                  return [];
+               }
+               const far = maxDist !== undefined ? maxDist : minDistOrMax;
+               const minDist = maxDist !== undefined ? minDistOrMax : 0;
+               const camera = three.sceneSvc.camera;
+               const entries = three.worldSvc.getDecalCanvasEntries();
+               if (!entries.length) return [];
+               const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(
+                  camera.quaternion,
+               );
+               const worldPt = three.worldSvc.raycastTerrain(
+                  camera.position,
+                  dir,
+               );
+               if (!worldPt) return [];
+               const dist = camera.position.distanceTo(worldPt);
+               if (dist < minDist || dist > far) return [];
+               // Return every layer whose bounds contain the terrain hit point.
+               return entries.filter((e) => {
+                  const { minX, maxX, minZ, maxZ } = e.bounds;
+                  return (
+                     worldPt.x >= minX &&
+                     worldPt.x <= maxX &&
+                     worldPt.z >= minZ &&
+                     worldPt.z <= maxZ
+                  );
+               });
+            },
+         };
       }
-      // Only sync camera from player pos in free-FPS mode; mounted mode has
-      // already placed the camera at the head bone in _updateMounted.
-      if (!this.fpsController.isMounted) {
-        this.sceneSvc.camera.position.copy(playerPos);
+      return this._controllerApi;
+   }
+
+   getDecalMapApi(): DecalMapAPI {
+      if (!this._decalMapApi) {
+         const three = this;
+         this._decalMapApi = {
+            get: (layerNameOrKey) => {
+               const entries = three.worldSvc.getDecalCanvasEntries();
+               if (layerNameOrKey === 'context') return entries;
+               return entries.filter((e) => e.layer === layerNameOrKey);
+            },
+            apply: (layerName, brush, options = {}) => {
+               const { strength = 1, size = 1, distanceLimit } = options;
+               const q = new THREE.Quaternion(
+                  brush.quaternion.x,
+                  brush.quaternion.y,
+                  brush.quaternion.z,
+                  brush.quaternion.w,
+               );
+               const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+               const origin = new THREE.Vector3(
+                  brush.position.x,
+                  brush.position.y,
+                  brush.position.z,
+               );
+               const worldPt = three.worldSvc.raycastTerrain(origin, dir);
+               if (!worldPt) return [[], null] as const;
+               if (
+                  distanceLimit !== undefined &&
+                  origin.distanceTo(worldPt) > distanceLimit
+               )
+                  return [[], null] as const;
+               const hits = three.worldSvc.eraseDecalLayer(
+                  layerName,
+                  worldPt.x,
+                  worldPt.z,
+                  size,
+                  strength,
+               );
+               return [hits, { x: worldPt.x, y: worldPt.y, z: worldPt.z }];
+            },
+            overlay: (layerName, color, options) => {
+               const {
+                  position,
+                  distance = Infinity,
+                  duration = 300,
+                  frameSkip = 1,
+               } = options;
+               if (three._missingDecalMap) {
+                  console.warn(
+                     '[decalMap.overlay] Map is missing decalMap.json — re-save the map in the editor first.',
+                  );
+                  return;
+               }
+
+               type OverlayTarget = {
+                  context: CanvasRenderingContext2D;
+                  markDirty: () => void;
+                  baseCanvas: HTMLCanvasElement;
+                  tintedCanvas: HTMLCanvasElement;
+                  centerX: number;
+                  centerY: number;
+                  radius: number;
+               };
+
+               const targets: OverlayTarget[] = [];
+               const entries = three.worldSvc.getDecalCanvasEntries();
+               for (const entry of entries) {
+                  if (entry.layer !== layerName) continue;
+                  const minX = entry.bounds.minX;
+                  const maxX = entry.bounds.maxX;
+                  const minZ = entry.bounds.minZ;
+                  const maxZ = entry.bounds.maxZ;
+                  const nearestX = Math.max(minX, Math.min(position.x, maxX));
+                  const nearestZ = Math.max(minZ, Math.min(position.z, maxZ));
+                  const dx = position.x - nearestX;
+                  const dz = position.z - nearestZ;
+                  if (Math.hypot(dx, dz) > distance) continue;
+
+                  const width = entry.context.canvas.width;
+                  const height = entry.context.canvas.height;
+                  if (!width || !height) continue;
+
+                  const spanX = Math.max(1e-6, maxX - minX);
+                  const spanZ = Math.max(1e-6, maxZ - minZ);
+                  const centerX = ((position.x - minX) / spanX) * width;
+                  const centerY = ((position.z - minZ) / spanZ) * height;
+                  const radiusX = (distance / spanX) * width;
+                  const radiusY = (distance / spanZ) * height;
+                  const radius = Math.max(radiusX, radiusY);
+
+                  const baseCanvas = document.createElement('canvas');
+                  baseCanvas.width = width;
+                  baseCanvas.height = height;
+                  const baseContext = baseCanvas.getContext('2d');
+                  if (!baseContext) continue;
+                  baseContext.drawImage(entry.context.canvas, 0, 0);
+
+                  const tintedCanvas = document.createElement('canvas');
+                  tintedCanvas.width = width;
+                  tintedCanvas.height = height;
+                  const tintedContext = tintedCanvas.getContext('2d');
+                  if (!tintedContext) continue;
+                  tintedContext.drawImage(baseCanvas, 0, 0);
+                  tintedContext.globalCompositeOperation = 'source-atop';
+                  tintedContext.fillStyle = color;
+                  tintedContext.fillRect(0, 0, width, height);
+                  tintedContext.globalCompositeOperation = 'source-over';
+
+                  targets.push({
+                     context: entry.context,
+                     markDirty: entry.markDirty,
+                     baseCanvas,
+                     tintedCanvas,
+                     centerX,
+                     centerY,
+                     radius,
+                  });
+               }
+
+               if (!targets.length) {
+                  console.warn(
+                     `[decalMap.overlay] No decal entries matched layer '${layerName}' within distance ${distance}.`,
+                  );
+                  return;
+               }
+
+               const applyFrame = (alpha: number): void => {
+                  for (const target of targets) {
+                     const width = target.context.canvas.width;
+                     const height = target.context.canvas.height;
+                     target.context.clearRect(0, 0, width, height);
+                     target.context.globalAlpha = 1;
+                     target.context.drawImage(target.baseCanvas, 0, 0);
+                     if (alpha > 0) {
+                        target.context.save();
+                        target.context.beginPath();
+                        target.context.arc(
+                           target.centerX,
+                           target.centerY,
+                           target.radius,
+                           0,
+                           Math.PI * 2,
+                        );
+                        target.context.clip();
+                        target.context.globalAlpha = alpha;
+                        target.context.drawImage(target.tintedCanvas, 0, 0);
+                        target.context.restore();
+                     }
+                     target.context.globalAlpha = 1;
+                     target.markDirty();
+                  }
+               };
+
+               if (duration <= 0) {
+                  applyFrame(0);
+                  return;
+               }
+
+               const start = performance.now();
+               const step = Math.max(0, Math.floor(frameSkip)) + 1;
+               let frameIndex = 0;
+               const tick = (): void => {
+                  const elapsed = performance.now() - start;
+                  const t = Math.min(elapsed / duration, 1);
+
+                  frameIndex++;
+                  const shouldRedraw = t >= 1 || frameIndex % step === 0;
+                  if (!shouldRedraw) {
+                     requestAnimationFrame(tick);
+                     return;
+                  }
+
+                  // Temporary overlay: fade in, then fade out, ending at original texture.
+                  const alpha = Math.sin(Math.PI * t);
+                  applyFrame(alpha);
+                  if (t < 1) {
+                     requestAnimationFrame(tick);
+                  } else {
+                     applyFrame(0);
+                  }
+               };
+               requestAnimationFrame(tick);
+            },
+         };
       }
-    }
+      return this._decalMapApi;
+   }
 
-    this.entitiesSvc.updateAnimations(delta);
-    this.entitiesSvc.separate(0.7);
-
-    const crouching = this.fpsController?.isCrouching ?? false;
-    if (crouching !== this._prevCrouching) {
-      this._prevCrouching = crouching;
-      this.bridge.emit(UI.CROUCH, crouching);
-    }
-
-    this.scriptFrameToggle = !this.scriptFrameToggle;
-    if (this.scriptFrameToggle && this.scriptAPI) {
-      for (const s of this.scripts)
-        this._runScript(s, () => s.update(this._getScriptApi(s)));
-    }
-
-    this.frames++;
-    if (now - this.lastTime >= 500) {
-      this.fps.set(Math.round((this.frames * 1000) / (now - this.lastTime)));
-      this.frames = 0;
-      this.lastTime = now;
-    }
-
-    // ── Camera lerp tween ───────────────────────────────────────────────────
-    if (this._cameraTween && this.fpsController) {
-      const tw = this._cameraTween;
-      tw.elapsed += delta;
-      const t = Math.min(tw.elapsed / tw.duration, 1);
-      const e = t * t * (3 - 2 * t); // smooth step
-
-      if (tw.tweenPosition) {
-        // For mounted tweens toPos is null: each frame _updateMounted has
-        // already placed camera at the mount world position — lerp toward that.
-        // For teleport tweens toPos is a fixed target.
-        const targetPos = tw.toPos ?? this.sceneSvc.camera.position;
-        // Re-base the start point by how far the model has moved since the
-        // tween began, so a walking model doesn't leave the lerp origin behind
-        // (which previously dragged the camera back/down into the body).
-        const fromPos = tw.fromPos.clone();
-        if (tw.toPos === null && tw.modelRoot && tw.modelStartPos) {
-          const drift = tw.modelRoot
-            .getWorldPosition(new THREE.Vector3())
-            .sub(tw.modelStartPos);
-          fromPos.add(drift);
-        }
-        const lerpedPos = new THREE.Vector3().lerpVectors(
-          fromPos,
-          targetPos,
-          e,
-        );
-        this.sceneSvc.camera.position.copy(lerpedPos);
-        this.fpsController.position.copy(lerpedPos);
+   async _buildScene(
+      map: import('../common/models/map.model').ParsedMap,
+   ): Promise<void> {
+      this.sceneSvc.waterSvc.enabled.set(map.waterEnabled);
+      this.sceneSvc.fogSvc.enabled.set(map.fogEnabled);
+      this.sceneSvc.fogSvc.color.set(map.fogColor);
+      this.sceneSvc.fogSvc.distance.set(map.fogDistance);
+      this.sceneSvc.cloudSvc.enabled.set(map.cloudsEnabled);
+      this.sceneSvc.cloudSvc.coverage.set(map.cloudCoverage);
+      this.sceneSvc.cloudSvc.density.set(map.cloudDensity);
+      this.sceneSvc.cloudSvc.speed.set(map.cloudSpeed);
+      this.sceneSvc.moonSvc.enabled.set(map.moonEnabled);
+      this.sceneSvc.moonSvc.textureId.set(map.moonTextureId);
+      this.sceneSvc.moonSvc.elevation.set(map.moonElevation);
+      this.sceneSvc.moonSvc.azimuth.set(map.moonAzimuth);
+      this.sceneSvc.moonSvc.lightEnabled.set(map.moonLightEnabled);
+      this.sceneSvc.moonSvc.lightIntensity.set(map.moonLightIntensity);
+      this.sceneSvc.moonSvc.lightColor.set(map.moonLightColor);
+      this.sceneSvc.moonSvc.lightShadow.set(map.moonLightShadow);
+      this.sceneSvc.moonSvc.bloomEnabled.set(map.moonBloomEnabled);
+      this.sceneSvc.moonSvc.bloom.set(map.moonBloomStrength);
+      this.worldSvc.buildFromTiles(map.tiles);
+      this.worldSvc.displayCanvasDecal(map.decalLayer ?? null);
+      if (map.decalLayers && map.decalLayers.length > 0) {
+         this.worldSvc.displayCanvasDecalLayers(
+            map.decalLayers,
+            map.decalMapEntries ?? [],
+         );
       }
+      this._decalMapEntries = map.decalMapEntries;
+      this._missingDecalMap = map.missingDecalMap ?? false;
+      this.roadSvc.loadSegments(map.roadSegments ?? []);
+      await this.entitiesSvc.spawnObjects(map.objects);
+      this.entitiesSvc.spawnEntities(map.spawners);
+   }
 
-      if (tw.tweenRotation) {
-        // Lock yaw/pitch to the lerped values, overriding mouse look.
-        const lerpedYaw = tw.fromYaw + (tw.toYaw - tw.fromYaw) * e;
-        const lerpedPitch = tw.fromPitch + (tw.toPitch - tw.fromPitch) * e;
-        (this.fpsController as unknown as { yaw: number }).yaw = lerpedYaw;
-        (this.fpsController as unknown as { pitch: number }).pitch =
-          lerpedPitch;
-        this.sceneSvc.camera.rotation.set(lerpedPitch, lerpedYaw, 0, "YXZ");
+   /** Fire event on the local bus only (used for incoming server messages). */
+   private _emitLocal(name: string, data?: unknown): void {
+      const handlers = this._eventBus.get(name);
+      if (handlers) for (const h of handlers) h(data);
+   }
+
+   /**
+    * Broadcast an event. If the name starts with `'client:'` and the client is
+    * connected to a server, the event is also forwarded over the events channel.
+    */
+   emitEvent(name: string, data?: unknown): void {
+      if (name.startsWith('client:') && this.networkSvc.isConnected) {
+         this.networkSvc.sendEvent(name, data);
       }
+      this._emitLocal(name, data);
+   }
 
-      if (t >= 1) this._cameraTween = null;
-    }
+   onEvent(name: string, handler: (data: unknown) => void): () => void {
+      let set = this._eventBus.get(name);
+      if (!set) {
+         set = new Set();
+         this._eventBus.set(name, set);
+      }
+      set.add(handler);
+      return () => set!.delete(handler);
+   }
 
-    // ── FOV tween ────────────────────────────────────────────────────────────
-    if (this._fovTween) {
-      const ft = this._fovTween;
-      ft.elapsed += delta;
-      const progress = Math.min(ft.elapsed / ft.duration, 1);
-      const e = progress * progress * (3 - 2 * progress); // smooth step
-      this.sceneSvc.camera.fov = ft.from + (ft.to - ft.from) * e;
-      this.sceneSvc.camera.updateProjectionMatrix();
-      if (progress >= 1) this._fovTween = null;
-    }
+   async connectTo(
+      url: string,
+      nickname?: string,
+   ): Promise<{ playerId: string; players: string[] }> {
+      return this.networkSvc.connectTo(url, nickname);
+   }
 
-    if (this.debugSvc.enabled) {
-      this.debugSvc.update(this.followModelId);
-    }
+   disconnect(): void {
+      this.networkSvc.disconnect();
+   }
 
-    // ── Shadow camera follows player ─────────────────────────────────────────
-    // Snap to shadow-map texel grid to prevent shadow swimming as the player moves.
-    if (this.fpsController && this.sceneSvc.sunLight) {
-      const sl = this.sceneSvc.sunLight;
-      const pos = this.fpsController.position;
-      const frustumSize = 80; // matches camera.top/right = 40
-      const texel = frustumSize / sl.shadow.mapSize.width;
-      const tx = Math.round(pos.x / texel) * texel;
-      const tz = Math.round(pos.z / texel) * texel;
-      sl.target.position.set(tx, 0, tz);
-      sl.target.updateMatrixWorld();
-      sl.position.copy(
-        new THREE.Vector3(tx, 0, tz).add(
-          this.sceneSvc.sun.clone().multiplyScalar(100),
-        ),
+   get isConnected(): boolean {
+      return this.networkSvc.isConnected;
+   }
+
+   getServerPlayers(): readonly string[] {
+      return this.networkSvc.players;
+   }
+
+   async loadSceneFromPath(
+      path: string,
+   ): Promise<import('../../api/game-api.types').LoadedScene> {
+      const map = await this.mapLoader.load(path, (pct) =>
+         this.loadingProgress.set(pct),
       );
-    }
+      this.loadingProgress.set(null);
+      return { _data: map, path };
+   }
 
-    this.sceneSvc.render(now);
-  }
+   async applyScene(
+      scene: import('../../api/game-api.types').LoadedScene,
+   ): Promise<void> {
+      const map = scene._data as import('../common/models/map.model').ParsedMap;
+      await this._buildScene(map);
+   }
 
-  /**
-   * Call a game-script method inside a safety net that catches both synchronous
-   * throws and async Promise rejections, logging a clear error without crashing
-   * the engine's render loop.
-   */
-  private _runScript(
-    script: { constructor: { name: string } },
-    fn: () => void | Promise<void> | undefined,
-  ): void {
-    let result: void | Promise<void> | undefined;
-    try {
-      result = fn();
-    } catch (err) {
-      console.error(`[GameScript:${script.constructor.name}]`, err);
-      return;
-    }
-    if (result instanceof Promise) {
-      result.catch((err) =>
-        console.error(`[GameScript:${script.constructor.name}]`, err),
+   getSpawnEntries(): readonly SpawnEntry[] {
+      return this.entitiesSvc.spawnEntries;
+   }
+
+   findBone(modelName: string, boneName: string): THREE.Object3D | null {
+      return this.entitiesSvc.findBone(modelName, boneName);
+   }
+
+   isActiveMountConfig(config: MountConfig): boolean {
+      return this.fpsController?.activeMount === config;
+   }
+
+   setFov(fov: number, durationMs = 0): void {
+      const camera = this.sceneSvc.camera;
+      if (durationMs <= 0) {
+         this._fovTween = null;
+         camera.fov = fov;
+         camera.updateProjectionMatrix();
+      } else {
+         this._fovTween = {
+            from: camera.fov,
+            to: fov,
+            elapsed: 0,
+            duration: durationMs / 1000,
+         };
+      }
+   }
+
+   getEntityEntries(): readonly EntityEntry[] {
+      return this.entitiesSvc.entityEntries;
+   }
+
+   /** The spawnId of the current follow model, or null when none is set. */
+   get followModelId(): string | null {
+      return (
+         (this._followModel?.userData['spawnId'] as string | undefined) ?? null
       );
-    }
-  }
+   }
 
-  private async _runScriptAsync(
-    s: GameScript,
-    fn: () => void | Promise<void>,
-  ): Promise<void> {
-    try {
-      await fn();
-    } catch (err) {
-      const name = s.constructor?.name ?? "unknown";
-      console.error(`[Script:${name}]`, err);
-    }
-  }
+   freezeController(): void {
+      this.fpsController?.freeze();
+   }
 
-  private disposeAll(): void {
-    if (this.rafId) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = 0;
-    }
-    document.removeEventListener("keydown", this._onDocKeyDown);
-    this._inputSub?.unsubscribe();
-    this._inputSub = null;
-    this.fpsController?.dispose();
-    this.fpsController = null;
-    this.worldSvc.disposeTerrain();
-    this.entitiesSvc.dispose();
-    this.scriptAPI = null;
-    this._scriptApis = new WeakMap<GameScript, GameScriptAPI>();
-    this._scriptActions.clear();
-    this.sceneSvc.dispose();
-  }
+   unfreezeController(): void {
+      this.fpsController?.unfreeze();
+   }
+
+   disableCrouchCamera(): void {
+      if (this.fpsController) this.fpsController.crouchCameraEnabled = false;
+   }
+
+   enableCrouchCamera(): void {
+      if (this.fpsController) this.fpsController.crouchCameraEnabled = true;
+   }
+
+   /** Minimum ms between crouch-state changes (0 = no cooldown). */
+   setCrouchCooldown(ms: number): void {
+      if (this.fpsController)
+         this.fpsController.crouchCooldown = Math.max(0, ms);
+   }
+
+   /** Walk speed (FpsOptions.speed). */
+   setControllerSpeed(speed: number): void {
+      if (this.fpsController) this.fpsController.speed = Math.max(0, speed);
+   }
+
+   /** Crouch speed as a fraction of walk speed (FpsOptions.crouchSpeedFactor). */
+   setCrouchSpeedFactor(factor: number): void {
+      if (this.fpsController)
+         this.fpsController.crouchSpeedFactor = Math.max(0, factor);
+   }
+
+   /**
+    * Mount the player camera into the named prop-camera on the named model.
+    * Returns true on success, false when the mount path is not found.
+    */
+   mountCamera(
+      modelName: string,
+      cameraName: string,
+      tweenPos = false,
+      tweenRot = false,
+   ): boolean {
+      const mp = this.entitiesSvc.findMountByPath(modelName, cameraName);
+      if (!mp) return false;
+      const config: MountConfig = {
+         localPosition: mp.cam.position,
+         localQuaternion: mp.cam.quaternion ?? [0, 0, 0, 1],
+         modelRoot: mp.modelRoot,
+      };
+      return this._applyMount(config, tweenPos, tweenRot);
+   }
+
+   mountCameraFromConfig(
+      config: MountConfig,
+      tweenPos = false,
+      tweenRot = false,
+   ): boolean {
+      return this._applyMount(config, tweenPos, tweenRot);
+   }
+
+   private _applyMount(
+      config: MountConfig,
+      tweenPos: boolean,
+      tweenRot: boolean,
+   ): boolean {
+      if (!this.fpsController) return false;
+      // When already mounted, preserve the player's current look direction —
+      // only the delta between the two mounts' canonical forwards is applied.
+      const preserveLook = this.fpsController.isMounted;
+
+      if (tweenPos || tweenRot) {
+         const fromPos = this.fpsController.position.clone();
+         const fromYaw = this.fpsController.heading;
+         const fromPitch = (this.fpsController as unknown as { pitch: number })
+            .pitch;
+         this.fpsController.mountOn(config, true); // always preserve look during tween
+         this.isMounted.set(true);
+         const toYaw = this.fpsController.heading; // = fromYaw + delta (may be 0)
+         const toPitch = (this.fpsController as unknown as { pitch: number })
+            .pitch;
+         // For mounted tweens, toPos = null: each frame we lerp toward wherever
+         // _updateMounted places the camera, so a moving model is tracked live.
+         this._cameraTween = {
+            fromPos,
+            toPos: null,
+            tweenPosition: tweenPos,
+            tweenRotation: tweenRot,
+            fromYaw,
+            toYaw,
+            fromPitch,
+            toPitch,
+            elapsed: 0,
+            duration: 0.5,
+            modelRoot: config.modelRoot,
+            modelStartPos: config.modelRoot.getWorldPosition(
+               new THREE.Vector3(),
+            ),
+         };
+         // Only restore yaw/pitch if we're tweening rotation; otherwise leave
+         // the controller at its new values so mouse-look works immediately.
+         if (tweenRot) {
+            (this.fpsController as unknown as { yaw: number }).yaw = fromYaw;
+            (this.fpsController as unknown as { pitch: number }).pitch =
+               fromPitch;
+         }
+      } else {
+         this.fpsController.mountOn(config, preserveLook);
+         this.isMounted.set(true);
+      }
+      return true;
+   }
+
+   private readonly _loadModelCache = new Map<string, Promise<void>>();
+
+   /** Load a model from the asset registry by name into the live scene. */
+   async loadModel(name: string, options?: LoadModelOptions): Promise<void> {
+      const cached = this._loadModelCache.get(name);
+      if (cached) return cached;
+      const promise = this.entitiesSvc.spawnByName(name, options);
+      this._loadModelCache.set(name, promise);
+      return promise;
+   }
+
+   /** Spawn an independent named instance; returns a rich prop object. */
+   async spawnProp(
+      name: string,
+      options?: SpawnPropOptions,
+   ): Promise<SpawnedProp> {
+      const propId = crypto.randomUUID();
+      console.log(
+         `[spawnProp] ${name} at`,
+         options?.position,
+         'collision=',
+         options?.collision !== false,
+      );
+      await this.entitiesSvc.spawnByName(
+         name,
+         { position: options?.position, rotation: options?.rotation },
+         propId,
+         options?.collision !== false,
+      );
+      if (options?.scale !== undefined) {
+         const [x, y, z] = options.scale;
+         this.setModelScale(propId, x, y, z);
+      }
+      const reserved = new Set(['scale', 'position', 'rotation', 'collision']);
+      for (const [nodePath, val] of Object.entries(options ?? {})) {
+         if (reserved.has(nodePath) || val == null) continue;
+         const nodeOpts = val as {
+            visibility?: { visible: boolean; shadow: boolean };
+         };
+         if (nodeOpts.visibility) {
+            this.setModelNodeVisibility(
+               propId,
+               nodePath,
+               nodeOpts.visibility.visible,
+               nodeOpts.visibility.shadow,
+            );
+         }
+      }
+      return this._makeSpawnedProp(propId);
+   }
+
+   /**
+    * Mount a spawned prop onto another model or prop.
+    *
+    * Reparents the source prop's Three.js group so it follows the target
+    * automatically when the target moves or animates.
+    */
+   propMountTo(
+      sourceNameOrId: string,
+      targetNameOrId: string,
+      options?: PropMountOptions,
+   ): void {
+      const sourceEntry = this._resolveSpawnEntry(sourceNameOrId);
+      if (!sourceEntry) {
+         console.warn(
+            `[prop.mountTo] Source prop '${sourceNameOrId}' not found.`,
+         );
+         return;
+      }
+
+      const targetEntry = this._resolveSpawnEntry(targetNameOrId);
+      if (!targetEntry) {
+         console.warn(`[prop.mountTo] Target '${targetNameOrId}' not found.`);
+         return;
+      }
+
+      const sourceGroup = sourceEntry.group;
+      let parentObj: THREE.Object3D = targetEntry.group;
+      const basePos = new THREE.Vector3(0, 0, 0);
+      const baseQuat = new THREE.Quaternion(0, 0, 0, 1);
+      let mountPointUsed = false;
+
+      // Mount point?
+      if (options?.targetMountPointName) {
+         const mount = targetEntry.collisionData?.mounts?.find(
+            (m) => m.name === options!.targetMountPointName,
+         );
+         if (mount) {
+            basePos.set(
+               mount.position[0],
+               mount.position[1],
+               mount.position[2],
+            );
+            if (mount.quaternion) {
+               baseQuat.set(
+                  mount.quaternion[0],
+                  mount.quaternion[1],
+                  mount.quaternion[2],
+                  mount.quaternion[3],
+               );
+            }
+            mountPointUsed = true;
+
+            // If mount point is tied to a bone and user didn't override with targetBoneToMount
+            if (mount.boneName && !options?.targetBoneToMount) {
+               const bone = targetEntry.group.getObjectByName(mount.boneName);
+               if (bone) {
+                  parentObj = bone;
+               } else {
+                  console.warn(
+                     `[prop.mountTo] Bone '${mount.boneName}' for mount point '${mount.name}' not found on '${targetNameOrId}', mounting to model root.`,
+                  );
+               }
+            }
+         } else {
+            console.warn(
+               `[prop.mountTo] Mount point '${options.targetMountPointName}' not found on '${targetNameOrId}'.`,
+            );
+         }
+      }
+
+      // Bone attachment? (explicit override)
+      if (options?.targetBoneToMount) {
+         const bone =
+            this.findBone(targetEntry.name, options.targetBoneToMount) ??
+            targetEntry.group.getObjectByName(options.targetBoneToMount);
+         if (bone) {
+            parentObj = bone;
+         } else {
+            console.warn(
+               `[prop.mountTo] Bone '${options.targetBoneToMount}' not found on '${targetNameOrId}', mounting to model root.`,
+            );
+         }
+      }
+
+      // Collect user position tweak separately — applied after coordinate conversion
+      // so it is always in parent-local space (matching the editor preview behaviour).
+      const userPosOffset = new THREE.Vector3(0, 0, 0);
+      if (options?.position) {
+         const p = options.position;
+         if (Array.isArray(p)) {
+            userPosOffset.set(p[0], p[1], p[2]);
+         } else {
+            userPosOffset.set(p.x, p.y, p.z);
+         }
+      }
+
+      // Apply user rotation tweak (in model-local space)
+      if (options?.rotation) {
+         const r = options.rotation;
+         let tweakQuat: THREE.Quaternion;
+         if (Array.isArray(r)) {
+            if (r.length === 3) {
+               const deg = Math.PI / 180;
+               tweakQuat = new THREE.Quaternion().setFromEuler(
+                  new THREE.Euler(r[0] * deg, r[1] * deg, r[2] * deg),
+               );
+            } else {
+               tweakQuat = new THREE.Quaternion(r[0], r[1], r[2], r[3]);
+            }
+         } else if ('w' in r) {
+            tweakQuat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+         } else {
+            tweakQuat = new THREE.Quaternion().setFromEuler(
+               new THREE.Euler(r.x, r.y, r.z),
+            );
+         }
+         baseQuat.multiply(tweakQuat);
+      }
+
+      // Preserve local scale across reparenting, unless overridden.
+      const localScale = options?.scale
+         ? new THREE.Vector3(...options.scale)
+         : sourceGroup.scale.clone();
+
+      // Reparent
+      if (sourceGroup.parent) {
+         sourceGroup.parent.remove(sourceGroup);
+      }
+      parentObj.add(sourceGroup);
+
+      // If parenting to a bone, convert basePos/baseQuat from model-local to bone-local.
+      // The mount point data is stored in model-local space, but once reparented to a bone
+      // the source's position/quaternion are interpreted in the bone's local space.
+      if (parentObj !== targetEntry.group) {
+         // Ensure the target hierarchy has up-to-date world matrices (critical for animated bones).
+         targetEntry.group.updateWorldMatrix(true, false);
+
+         const modelWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
+            targetEntry.group.matrixWorld,
+         );
+         const parentWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
+            parentObj.matrixWorld,
+         );
+         const parentWorldInv = new THREE.Matrix4()
+            .copy(parentObj.matrixWorld)
+            .invert();
+
+         // Position: mount point model-local → world → parent-local, then add user offset
+         // in parent-local space (same space the editor preview uses).
+         sourceGroup.position
+            .copy(basePos)
+            .applyMatrix4(targetEntry.group.matrixWorld)
+            .applyMatrix4(parentWorldInv);
+         sourceGroup.position.add(userPosOffset);
+
+         // Rotation: model-local → world → parent-local
+         const worldQuat = modelWorldQuat.clone().multiply(baseQuat);
+         sourceGroup.quaternion.copy(
+            parentWorldQuat.clone().invert().multiply(worldQuat),
+         );
+      } else {
+         // Parent is model root — both spaces are the same; add offset directly.
+         sourceGroup.position.copy(basePos).add(userPosOffset);
+         sourceGroup.quaternion.copy(baseQuat);
+      }
+
+      sourceGroup.scale.copy(localScale);
+      sourceGroup.updateMatrix();
+      sourceGroup.updateWorldMatrix(true, false);
+
+      // Remove collision bounds so the mounted prop doesn't push against its parent.
+      sourceEntry.mountedTo = targetEntry.id;
+      this.entitiesSvc.removeStaticBounds(sourceEntry.id);
+   }
+
+   /**
+    * Unmount a previously mounted prop and restore it as an independent
+    * world-root object. Collision bounds are re-enabled at the current world
+    * position.
+    */
+   propUnmount(sourceNameOrId: string): void {
+      const sourceEntry = this._resolveSpawnEntry(sourceNameOrId);
+      if (!sourceEntry) {
+         console.warn(
+            `[prop.unmount] Source prop '${sourceNameOrId}' not found.`,
+         );
+         return;
+      }
+      if (!sourceEntry.mountedTo) {
+         console.warn(
+            `[prop.unmount] Prop '${sourceNameOrId}' is not mounted.`,
+         );
+         return;
+      }
+
+      const sourceGroup = sourceEntry.group;
+      const scene = this.sceneSvc.scene;
+      if (!scene) {
+         console.warn(`[prop.unmount] No scene available.`);
+         return;
+      }
+
+      // Ensure world matrices are current before capturing the transform
+      // (critical when the parent bone is animated).
+      sourceGroup.updateWorldMatrix(true, false);
+
+      // Capture current world transform before reparenting.
+      const worldPos = new THREE.Vector3();
+      const worldQuat = new THREE.Quaternion();
+      const worldScl = new THREE.Vector3();
+      sourceGroup.matrixWorld.decompose(worldPos, worldQuat, worldScl);
+
+      // Reparent to scene root.
+      if (sourceGroup.parent) {
+         sourceGroup.parent.remove(sourceGroup);
+      }
+      scene.add(sourceGroup);
+
+      // Restore world transform in local space (now equals world space).
+      sourceGroup.position.copy(worldPos);
+      sourceGroup.quaternion.copy(worldQuat);
+      sourceGroup.scale.copy(worldScl);
+      sourceGroup.updateMatrix();
+      sourceGroup.updateWorldMatrix(true, false);
+
+      // Re-enable collision bounds.
+      sourceEntry.mountedTo = undefined;
+      this.entitiesSvc.updateStaticBounds(sourceEntry.id);
+   }
+
+   private _resolveSpawnEntry(
+      nameOrId: string,
+   ): import('./game-entities.service').SpawnEntry | undefined {
+      return this.entitiesSvc.spawnEntries.find(
+         (e) => e.id === nameOrId || e.name === nameOrId,
+      );
+   }
+
+   private _findNamedMaterials(
+      root: THREE.Object3D,
+      materialName: string,
+   ): THREE.Material[] {
+      const out: THREE.Material[] = [];
+      root.traverse((node) => {
+         const mesh = node as THREE.Mesh;
+         if (!mesh.isMesh) return;
+         const mats = Array.isArray(mesh.material)
+            ? mesh.material
+            : [mesh.material];
+         for (const m of mats) {
+            if (m && m.name === materialName) out.push(m);
+         }
+      });
+      return [...new Set(out)];
+   }
+
+   private _textureToContext(
+      texture: THREE.Texture | null | undefined,
+   ): CanvasRenderingContext2D | null {
+      const image = texture?.image as unknown;
+      if (!image || typeof document === 'undefined') return null;
+
+      const width =
+         (image as { width?: number; naturalWidth?: number }).width ??
+         (image as { naturalWidth?: number }).naturalWidth;
+      const height =
+         (image as { height?: number; naturalHeight?: number }).height ??
+         (image as { naturalHeight?: number }).naturalHeight;
+      if (!width || !height) return null;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+
+      if (typeof ImageData !== 'undefined' && image instanceof ImageData) {
+         ctx.putImageData(image, 0, 0);
+         return ctx;
+      }
+      ctx.drawImage(image as CanvasImageSource, 0, 0, width, height);
+      return ctx;
+   }
+
+   private _sourceToTexture(source: unknown): THREE.Texture | null {
+      if (!source || typeof source !== 'object') return null;
+
+      if ((source as { isTexture?: boolean }).isTexture === true) {
+         return source as THREE.Texture;
+      }
+
+      if (source instanceof CanvasRenderingContext2D) {
+         return new THREE.CanvasTexture(source.canvas);
+      }
+
+      if (source instanceof HTMLCanvasElement) {
+         return new THREE.CanvasTexture(source);
+      }
+
+      if (typeof ImageBitmap !== 'undefined' && source instanceof ImageBitmap) {
+         const tex = new THREE.Texture(source);
+         tex.needsUpdate = true;
+         return tex;
+      }
+
+      if (typeof ImageData !== 'undefined' && source instanceof ImageData) {
+         const canvas = document.createElement('canvas');
+         canvas.width = source.width;
+         canvas.height = source.height;
+         const ctx = canvas.getContext('2d');
+         if (!ctx) return null;
+         ctx.putImageData(source, 0, 0);
+         return new THREE.CanvasTexture(canvas);
+      }
+
+      return null;
+   }
+
+   addSfx(options: SfxAddOptions): string {
+      const scene = this.sceneSvc.scene;
+      if (!scene) {
+         throw new Error('[sfx.add] Scene is not ready yet.');
+      }
+
+      if (options.type !== 'splash') {
+         throw new Error(
+            `[sfx.add] Unsupported sfx type '${String(options.type)}'.`,
+         );
+      }
+
+      const origin = this._toVector3(options.position);
+      const loop = options.loop ?? false;
+      const burstCount = this._clampInt(options.count ?? 14, 1, 64);
+      const durationMs = Math.max(50, options.duration ?? 550);
+      const durationSec = durationMs / 1000;
+      const effectSize = Math.max(0.05, options.size ?? 0.45);
+      const spread = Math.max(0.05, options.spread ?? effectSize);
+      const baseSize = Math.max(0.02, effectSize * 0.42);
+      const color = options.color ?? '#9fdcff';
+
+      const effect = this._acquireSfxEffect(burstCount);
+      effect.id = `sfx-${++this._sfxIdCounter}`;
+      effect.group.position.copy(origin);
+      effect.activeParticleCount = burstCount;
+      scene.add(effect.group);
+
+      for (let i = 0; i < effect.particles.length; i++) {
+         const p = effect.particles[i];
+         const active = i < burstCount;
+         p.sprite.visible = active;
+         p.sprite.material.opacity = 0;
+         if (active) {
+            p.sprite.material.color.set(color);
+         }
+      }
+
+      effect.group.visible = true;
+      effect.group.matrixAutoUpdate = true;
+
+      effect.loop = loop;
+      effect.durationSec = durationSec;
+      effect.spread = spread;
+      effect.baseSize = baseSize;
+      effect.elapsed = 0;
+
+      this._respawnSfxBurst(effect);
+      this._activeSfx.set(effect.id, effect);
+      return effect.id;
+   }
+
+   preloadSfx(type: SfxType, options: SfxPreloadOptions = {}): void {
+      if (type !== 'splash') {
+         throw new Error(
+            `[sfx.preload] Unsupported sfx type '${String(type)}'.`,
+         );
+      }
+
+      // Ensure texture is baked once before first playback.
+      this._getSplashTexture();
+
+      const targetCount = this._clampInt(options.count ?? 14, 1, 64);
+      const targetInstances = this._clampInt(options.instances ?? 1, 1, 32);
+
+      // Keep enough prewarmed pooled effects for expected burst concurrency.
+      let pooledOfSize = this._sfxPool.filter(
+         (e) => e.capacity >= targetCount,
+      ).length;
+      while (pooledOfSize < targetInstances) {
+         this._sfxPool.push(this._createSfxEffect(targetCount));
+         pooledOfSize++;
+      }
+   }
+
+   private _acquireSfxEffect(particleCount: number): RuntimeSfxEffect {
+      for (let i = 0; i < this._sfxPool.length; i++) {
+         const candidate = this._sfxPool[i];
+         if (candidate.capacity >= particleCount) {
+            this._sfxPool.splice(i, 1);
+            return candidate;
+         }
+      }
+      return this._createSfxEffect(particleCount);
+   }
+
+   private _createSfxEffect(capacity: number): RuntimeSfxEffect {
+      const group = new THREE.Group();
+      const particles: RuntimeSfxParticle[] = [];
+      const texture = this._getSplashTexture();
+
+      for (let i = 0; i < capacity; i++) {
+         const material = new THREE.SpriteMaterial({
+            map: texture,
+            color: new THREE.Color('#9fdcff'),
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            opacity: 0,
+         });
+         const sprite = new THREE.Sprite(material);
+         sprite.visible = false;
+         group.add(sprite);
+         particles.push({
+            sprite,
+            velocity: new THREE.Vector3(),
+            age: 0,
+            life: 0,
+            startScale: 0,
+         });
+      }
+
+      return {
+         id: '',
+         group,
+         particles,
+         capacity,
+         activeParticleCount: 0,
+         loop: false,
+         durationSec: 0.55,
+         spread: 0.45,
+         baseSize: 0.2,
+         elapsed: 0,
+      };
+   }
+
+   removeSfx(id: string): boolean {
+      const effect = this._activeSfx.get(id);
+      if (!effect) return false;
+      this._releaseSfx(effect);
+      this._activeSfx.delete(id);
+      return true;
+   }
+
+   clearSfx(): void {
+      for (const effect of this._activeSfx.values()) {
+         this._releaseSfx(effect);
+      }
+      this._activeSfx.clear();
+
+      while (this._sfxPool.length) {
+         const pooled = this._sfxPool.pop();
+         if (!pooled) continue;
+         this._destroySfxEffect(pooled);
+      }
+   }
+
+   private _toVector3(
+      position: [number, number, number] | { x: number; y: number; z: number },
+   ): THREE.Vector3 {
+      if (Array.isArray(position)) {
+         const [x = 0, y = 0, z = 0] = position;
+         return new THREE.Vector3(x, y, z);
+      }
+      return new THREE.Vector3(position.x, position.y, position.z);
+   }
+
+   private _clampInt(value: number, min: number, max: number): number {
+      return Math.max(min, Math.min(max, Math.round(value)));
+   }
+
+   private _getSplashTexture(): THREE.CanvasTexture {
+      if (this._splashTexture) return this._splashTexture;
+
+      const size = 64;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+         const fallback = new THREE.CanvasTexture(canvas);
+         fallback.needsUpdate = true;
+         this._splashTexture = fallback;
+         return fallback;
+      }
+
+      const r = size * 0.5;
+      const gradient = ctx.createRadialGradient(r, r, 0, r, r, r);
+      gradient.addColorStop(0, 'rgba(255,255,255,0.95)');
+      gradient.addColorStop(0.45, 'rgba(185,225,255,0.65)');
+      gradient.addColorStop(1, 'rgba(185,225,255,0)');
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(r, r, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      this._splashTexture = tex;
+      return tex;
+   }
+
+   private _respawnSfxBurst(effect: RuntimeSfxEffect): void {
+      effect.elapsed = 0;
+      for (let i = 0; i < effect.activeParticleCount; i++) {
+         const p = effect.particles[i];
+         p.sprite.visible = true;
+         const angle = Math.random() * Math.PI * 2;
+         const radial = Math.random() * effect.spread;
+         const vx = Math.cos(angle) * radial * 1.2;
+         const vz = Math.sin(angle) * radial * 1.2;
+         const vy = 0.75 + Math.random() * 1.35;
+         p.velocity.set(vx, vy, vz);
+         p.age = 0;
+         p.life = effect.durationSec * (0.6 + Math.random() * 0.5);
+         p.startScale = effect.baseSize * (0.65 + Math.random() * 0.9);
+         p.sprite.position.set(0, 0, 0);
+         p.sprite.scale.setScalar(p.startScale);
+         p.sprite.material.opacity = 0.85;
+      }
+
+      for (
+         let i = effect.activeParticleCount;
+         i < effect.particles.length;
+         i++
+      ) {
+         const p = effect.particles[i];
+         p.sprite.visible = false;
+         p.sprite.material.opacity = 0;
+      }
+   }
+
+   private _updateSfx(delta: number): void {
+      if (!this._activeSfx.size) return;
+
+      const gravity = -4.2;
+      const drag = 0.92;
+      const expired: string[] = [];
+
+      for (const [id, effect] of this._activeSfx.entries()) {
+         effect.elapsed += delta;
+
+         let anyAlive = false;
+         for (let i = 0; i < effect.activeParticleCount; i++) {
+            const p = effect.particles[i];
+            p.age += delta;
+            if (p.age >= p.life) {
+               p.sprite.material.opacity = 0;
+               continue;
+            }
+            anyAlive = true;
+
+            p.velocity.y += gravity * delta;
+            p.velocity.x *= drag;
+            p.velocity.z *= drag;
+            p.sprite.position.addScaledVector(p.velocity, delta);
+
+            const t = p.age / p.life;
+            const alpha = 1 - t;
+            const scale = p.startScale * (0.6 + 0.9 * alpha);
+            p.sprite.material.opacity = Math.max(0, alpha * 0.9);
+            p.sprite.scale.setScalar(scale);
+         }
+
+         if (!anyAlive) {
+            if (effect.loop) {
+               this._respawnSfxBurst(effect);
+            } else {
+               expired.push(id);
+            }
+         }
+      }
+
+      for (const id of expired) {
+         const effect = this._activeSfx.get(id);
+         if (!effect) continue;
+         this._releaseSfx(effect);
+         this._activeSfx.delete(id);
+      }
+   }
+
+   private _releaseSfx(effect: RuntimeSfxEffect): void {
+      effect.group.removeFromParent();
+      effect.group.visible = false;
+      effect.id = '';
+      effect.activeParticleCount = 0;
+      for (const p of effect.particles) {
+         p.sprite.visible = false;
+         p.sprite.material.opacity = 0;
+         p.sprite.position.set(0, 0, 0);
+      }
+
+      if (this._sfxPool.length < 32) {
+         this._sfxPool.push(effect);
+      } else {
+         this._destroySfxEffect(effect);
+      }
+   }
+
+   private _destroySfxEffect(effect: RuntimeSfxEffect): void {
+      effect.group.removeFromParent();
+      for (const p of effect.particles) {
+         p.sprite.material.dispose();
+      }
+      effect.particles.length = 0;
+   }
+
+   private _makeSpawnedProp(spawnId: string): SpawnedProp {
+      const three = this;
+      return {
+         get id() {
+            return spawnId;
+         },
+         get position() {
+            const g = three.entitiesSvc.spawnEntries.find(
+               (e) => e.id === spawnId,
+            )?.group;
+            if (!g) return { x: 0, y: 0, z: 0 };
+            return { x: g.position.x, y: g.position.y, z: g.position.z };
+         },
+         get rotation() {
+            const g = three.entitiesSvc.spawnEntries.find(
+               (e) => e.id === spawnId,
+            )?.group;
+            if (!g) return { x: 0, y: 0, z: 0 };
+            return { x: g.rotation.x, y: g.rotation.y, z: g.rotation.z };
+         },
+         get(
+            key: 'texture',
+            materialName: string,
+         ): CanvasRenderingContext2D | null {
+            if (key !== 'texture') return null;
+            const g = three.entitiesSvc.spawnEntries.find(
+               (e) => e.id === spawnId,
+            )?.group;
+            if (!g) {
+               console.warn(
+                  `[SpawnedProp] Cannot get '${key}' — prop '${spawnId}' not found.`,
+               );
+               return null;
+            }
+            const materials = three._findNamedMaterials(g, materialName);
+            if (materials.length === 0) {
+               console.warn(
+                  `[SpawnedProp] Material '${materialName}' not found on prop '${spawnId}'.`,
+               );
+               return null;
+            }
+            for (const m of materials) {
+               const map = (
+                  m as THREE.Material & { map?: THREE.Texture | null }
+               ).map;
+               const ctx = three._textureToContext(map);
+               if (ctx) return ctx;
+            }
+            return null;
+         },
+         set(
+            key: 'position' | 'rotation' | 'scale' | 'texture',
+            valueOrMaterial: unknown,
+            maybeValue?: unknown,
+         ): void {
+            const entry = three.entitiesSvc.spawnEntries.find(
+               (e) => e.id === spawnId,
+            );
+            const g = entry?.group;
+            if (!g) {
+               console.warn(
+                  `[SpawnedProp] Cannot set '${key}' — prop '${spawnId}' not found.`,
+               );
+               return;
+            }
+
+            if (key === 'texture') {
+               const materialName = valueOrMaterial as string;
+               const nextTexture = three._sourceToTexture(maybeValue);
+               if (!nextTexture) {
+                  console.warn(
+                     `[SpawnedProp] Invalid texture source for material '${materialName}' on prop '${spawnId}'.`,
+                  );
+                  return;
+               }
+
+               const materials = three._findNamedMaterials(g, materialName);
+               if (materials.length === 0) {
+                  console.warn(
+                     `[SpawnedProp] Material '${materialName}' not found on prop '${spawnId}'.`,
+                  );
+                  return;
+               }
+
+               for (const m of materials) {
+                  const mat = m as THREE.Material & {
+                     map?: THREE.Texture | null;
+                     needsUpdate: boolean;
+                  };
+                  const prev = mat.map ?? null;
+                  const tex = nextTexture.clone();
+
+                  if (prev) {
+                     tex.wrapS = prev.wrapS;
+                     tex.wrapT = prev.wrapT;
+                     tex.repeat.copy(prev.repeat);
+                     tex.offset.copy(prev.offset);
+                     tex.rotation = prev.rotation;
+                     tex.center.copy(prev.center);
+                     tex.flipY = prev.flipY;
+                     tex.colorSpace = prev.colorSpace;
+                  } else {
+                     tex.colorSpace = THREE.SRGBColorSpace;
+                  }
+
+                  tex.needsUpdate = true;
+                  mat.map = tex;
+                  mat.needsUpdate = true;
+               }
+               return;
+            }
+
+            if (key === 'position') {
+               const v = valueOrMaterial as { x: number; y: number; z: number };
+               g.position.set(v.x, v.y, v.z);
+            } else if (key === 'rotation') {
+               const v = valueOrMaterial as { x: number; y: number; z: number };
+               g.rotation.set(v.x, v.y, v.z);
+            } else if (key === 'scale') {
+               const v = valueOrMaterial as [number, number, number];
+               g.scale.set(v[0], v[1], v[2]);
+            }
+            g.updateWorldMatrix(true, false);
+            three.entitiesSvc.updateStaticBounds(spawnId);
+         },
+         mountTo(target: string, options?: PropMountOptions): void {
+            three.propMountTo(spawnId, target, options);
+         },
+         unmount(): void {
+            three.propUnmount(spawnId);
+         },
+      };
+   }
+
+   /**
+    * Play a named animation clip on a spawned model.
+    * `target` can be a model display name or a prop instance ID.
+    */
+   playAnimation(
+      target: string,
+      clipName: string | string[],
+      options?:
+         | boolean
+         | {
+              duration?: number;
+              easing?: string;
+              loop?: boolean;
+              mustCompleteOnce?: boolean;
+              blend?: boolean;
+              immediate?: boolean;
+              exclude?: string[];
+              include?: string[];
+              upperBodyAnimation?: boolean;
+              lowerBodyAnimation?: boolean;
+              upperRightAnimation?: boolean;
+              upperLeftAnimation?: boolean;
+              lowerRightAnimation?: boolean;
+              lowerLeftAnimation?: boolean;
+              blending?: Record<
+                 string,
+                 {
+                    exclude?: string[];
+                    include?: string[];
+                    upperBodyAnimation?: boolean;
+                    lowerBodyAnimation?: boolean;
+                    upperRightAnimation?: boolean;
+                    upperLeftAnimation?: boolean;
+                    lowerRightAnimation?: boolean;
+                    lowerLeftAnimation?: boolean;
+                 }
+              >;
+           },
+   ): void {
+      this.entitiesSvc.playAnimation(target, clipName, options as never);
+   }
+
+   /** Dismount the player camera and return to free-roaming FPS. */
+   dismountCamera(): void {
+      if (this.fpsController) {
+         // Cancel any active tween so it doesn't overwrite the restored position.
+         this._cameraTween = null;
+
+         // When mounted on an external object the camera tracks the mount point.
+         // mountOff() only clears _mount, leaving fpsController.position at that
+         // world location. The next follow-model sync frame would then snap the
+         // player model to that spot (the "teleport" bug). Return the camera to
+         // the model's current eye position before dismounting.
+         if (this._followModel) {
+            const feet = this._followModel.position;
+            this.fpsController.position.set(
+               feet.x,
+               feet.y + this.fpsController.eyeHeight,
+               feet.z,
+            );
+         }
+
+         this.fpsController.mountOff();
+      }
+      this.isMounted.set(false);
+   }
+
+   /**
+    * Teleport the player to a standalone scene camera (placed via Spawn→Camera).
+    * Sets the player's position and look direction to the camera's world transform.
+    * Returns `false` if the camera is not found.
+    */
+   teleportToSceneCamera(
+      name: string,
+      tweenPos = false,
+      tweenRot = false,
+   ): boolean {
+      const sc = this.entitiesSvc.findSceneCamera(name);
+      if (!sc || !this.fpsController) return false;
+      if (tweenPos || tweenRot) {
+         const fromPos = this.fpsController.position.clone();
+         const fromYaw = this.fpsController.heading;
+         const fromPitch = (this.fpsController as unknown as { pitch: number })
+            .pitch;
+         this.fpsController.mountOff();
+         this.isMounted.set(false);
+         const euler = new THREE.Euler().setFromQuaternion(
+            sc.quaternion,
+            'YXZ',
+         );
+         this._cameraTween = {
+            fromPos,
+            toPos: sc.position.clone(),
+            tweenPosition: tweenPos,
+            tweenRotation: tweenRot,
+            fromYaw,
+            toYaw: euler.y,
+            fromPitch,
+            toPitch: euler.x,
+            elapsed: 0,
+            duration: 0.5,
+            modelRoot: null,
+            modelStartPos: null,
+         };
+         if (tweenRot) {
+            this.fpsController.position.copy(fromPos);
+            (this.fpsController as unknown as { yaw: number }).yaw = fromYaw;
+            (this.fpsController as unknown as { pitch: number }).pitch =
+               fromPitch;
+         }
+      } else {
+         // Dismount if currently mounted
+         this.fpsController.mountOff();
+         this.isMounted.set(false);
+         // Extract yaw and pitch from the scene camera quaternion
+         const euler = new THREE.Euler().setFromQuaternion(
+            sc.quaternion,
+            'YXZ',
+         );
+         this.fpsController.teleportTo(sc.position, euler.y, euler.x);
+      }
+      return true;
+   }
+
+   /**
+    * Teleport the player to a named spawner's position and facing.
+    * Returns `false` if the spawner is not found.
+    */
+   teleportToSpawner(name: string): boolean {
+      const sp = this.entitiesSvc.findSpawner(name);
+      if (!sp || !this.fpsController) return false;
+      this.fpsController.mountOff();
+      this.isMounted.set(false);
+      this.entitiesSvc.removeEntityBySpawnerName(name);
+      // Move the follow model first so any bone-mounted camera reads the right
+      // world position when the mount activates in the same game.set() call.
+      if (this._followModel) {
+         this._followModel.position.set(
+            sp.position.x,
+            sp.position.y,
+            sp.position.z,
+         );
+         this._followModel.rotation.y = sp.rotationY;
+         this._followModel.updateMatrixWorld(true);
+      }
+      const eyePos = sp.position.clone();
+      eyePos.y += this.fpsController.eyeHeight;
+      this.fpsController.teleportTo(eyePos, sp.rotationY, 0);
+      const ry = sp.rotationY;
+      const halfY = ry / 2;
+      this.emitEvent('client:spawn', {
+         position: { x: sp.position.x, y: sp.position.y, z: sp.position.z },
+         rotation: { x: 0, y: Math.sin(halfY), z: 0, w: Math.cos(halfY) },
+      });
+      return true;
+   }
+
+   /** Set the scale of a spawned model's root group. Returns false if not found. */
+   setModelScale(name: string, x: number, y: number, z: number): boolean {
+      const group = this.entitiesSvc.findGroupByName(name);
+      if (!group) return false;
+      group.scale.set(x, y, z);
+      return true;
+   }
+
+   /**
+    * Assign a follow-model by display name. While assigned (and not mounted),
+    * the model's XZ position and Y rotation mirror the player every frame.
+    * Pass `null` to detach.
+    */
+   setFollowModel(name: string | null): void {
+      this._followModel = name
+         ? (this.entitiesSvc.findGroupByName(name) ?? null)
+         : null;
+   }
+
+   /**
+    * Set a model node's camera visibility + shadow casting independently.
+    * Delegates to {@link ModelVisibilityService}.
+    */
+   setModelNodeVisibility(
+      modelName: string,
+      nodeName: string,
+      visible: boolean,
+      shadow: boolean,
+   ): void {
+      this.modelVis.setNodeVisibility(modelName, nodeName, visible, shadow);
+   }
+
+   /**
+    * Enable or disable a named collision shape on a scene object.
+    * Returns `true` when the shape was found.
+    */
+   setCollisionEnabled(
+      modelName: string,
+      shapeName: string,
+      enabled: boolean,
+   ): boolean {
+      return this.entitiesSvc.setShapeEnabled(modelName, shapeName, enabled);
+   }
+
+   debugCollision(): void {
+      this.debugSvc.logCollision(this.fpsController);
+   }
+
+   private animate(): void {
+      this.rafId = requestAnimationFrame(this.animate.bind(this));
+
+      const now = performance.now();
+      const delta = Math.min((now - this.prevFrameTime) / 1000, 0.1);
+      this.prevFrameTime = now;
+
+      this.fpsController?.update(
+         delta,
+         (x, z) => this.worldSvc.getFloorHeight(x, z),
+         this.entitiesSvc.staticBounds,
+      );
+
+      if (
+         this.fpsController &&
+         this.networkSvc.isConnected &&
+         now - this._lastPositionSend >= 50
+      ) {
+         this._lastPositionSend = now;
+         const pos = this.fpsController.bodyPosition;
+         const hy = this.fpsController.heading / 2;
+         this.networkSvc.sendPosition({
+            position: { x: pos.x, y: pos.y, z: pos.z },
+            rotation: { x: 0, y: Math.sin(hy), z: 0, w: Math.cos(hy) },
+         });
+      }
+
+      // Follow-model: keep the assigned model's heading in sync with the player.
+      if (
+         this._followModel &&
+         this.fpsController &&
+         !this.fpsController.isMounted
+      ) {
+         const pos = this.fpsController.position;
+         this._followModel.position.set(
+            pos.x,
+            pos.y - this.fpsController.eyeHeight,
+            pos.z,
+         );
+         this._followModel.rotation.y = this.fpsController.heading;
+      }
+
+      if (this.fpsController && this.entitiesSvc.entities.length > 0) {
+         // Use bodyPosition so entity push logic operates on the model feet,
+         // not the camera/eye position, when the player is mounted.
+         const playerPos = this.fpsController.bodyPosition;
+         for (const e of this.entitiesSvc.entities) {
+            e.update(
+               delta,
+               (x, z) => this.worldSvc.getFloorHeight(x, z),
+               playerPos,
+            );
+         }
+         // Only sync camera from player pos in free-FPS mode; mounted mode has
+         // already placed the camera at the head bone in _updateMounted.
+         if (!this.fpsController.isMounted) {
+            this.sceneSvc.camera.position.copy(playerPos);
+         }
+      }
+
+      this.entitiesSvc.updateAnimations(delta);
+      this._updateSfx(delta);
+      this.entitiesSvc.separate(0.7);
+
+      const crouching = this.fpsController?.isCrouching ?? false;
+      if (crouching !== this._prevCrouching) {
+         this._prevCrouching = crouching;
+         this.bridge.emit(UI.CROUCH, crouching);
+      }
+
+      this.scriptFrameToggle = !this.scriptFrameToggle;
+      if (this.scriptFrameToggle && this.scriptAPI) {
+         for (const s of this.scripts)
+            this._runScript(s, () => s.update(this._getScriptApi(s)));
+      }
+
+      this.frames++;
+      if (now - this.lastTime >= 500) {
+         this.fps.set(Math.round((this.frames * 1000) / (now - this.lastTime)));
+         this.frames = 0;
+         this.lastTime = now;
+      }
+
+      // ── Camera lerp tween ───────────────────────────────────────────────────
+      if (this._cameraTween && this.fpsController) {
+         const tw = this._cameraTween;
+         tw.elapsed += delta;
+         const t = Math.min(tw.elapsed / tw.duration, 1);
+         const e = t * t * (3 - 2 * t); // smooth step
+
+         if (tw.tweenPosition) {
+            // For mounted tweens toPos is null: each frame _updateMounted has
+            // already placed camera at the mount world position — lerp toward that.
+            // For teleport tweens toPos is a fixed target.
+            const targetPos = tw.toPos ?? this.sceneSvc.camera.position;
+            // Re-base the start point by how far the model has moved since the
+            // tween began, so a walking model doesn't leave the lerp origin behind
+            // (which previously dragged the camera back/down into the body).
+            const fromPos = tw.fromPos.clone();
+            if (tw.toPos === null && tw.modelRoot && tw.modelStartPos) {
+               const drift = tw.modelRoot
+                  .getWorldPosition(new THREE.Vector3())
+                  .sub(tw.modelStartPos);
+               fromPos.add(drift);
+            }
+            const lerpedPos = new THREE.Vector3().lerpVectors(
+               fromPos,
+               targetPos,
+               e,
+            );
+            this.sceneSvc.camera.position.copy(lerpedPos);
+            this.fpsController.position.copy(lerpedPos);
+         }
+
+         if (tw.tweenRotation) {
+            // Lock yaw/pitch to the lerped values, overriding mouse look.
+            const lerpedYaw = tw.fromYaw + (tw.toYaw - tw.fromYaw) * e;
+            const lerpedPitch = tw.fromPitch + (tw.toPitch - tw.fromPitch) * e;
+            (this.fpsController as unknown as { yaw: number }).yaw = lerpedYaw;
+            (this.fpsController as unknown as { pitch: number }).pitch =
+               lerpedPitch;
+            this.sceneSvc.camera.rotation.set(lerpedPitch, lerpedYaw, 0, 'YXZ');
+         }
+
+         if (t >= 1) this._cameraTween = null;
+      }
+
+      // ── FOV tween ────────────────────────────────────────────────────────────
+      if (this._fovTween) {
+         const ft = this._fovTween;
+         ft.elapsed += delta;
+         const progress = Math.min(ft.elapsed / ft.duration, 1);
+         const e = progress * progress * (3 - 2 * progress); // smooth step
+         this.sceneSvc.camera.fov = ft.from + (ft.to - ft.from) * e;
+         this.sceneSvc.camera.updateProjectionMatrix();
+         if (progress >= 1) this._fovTween = null;
+      }
+
+      if (this.debugSvc.enabled) {
+         this.debugSvc.update(this.followModelId);
+      }
+
+      // ── Shadow camera follows player ─────────────────────────────────────────
+      // Snap to shadow-map texel grid to prevent shadow swimming as the player moves.
+      if (this.fpsController && this.sceneSvc.sunLight) {
+         const sl = this.sceneSvc.sunLight;
+         const pos = this.fpsController.position;
+         const frustumSize = 80; // matches camera.top/right = 40
+         const texel = frustumSize / sl.shadow.mapSize.width;
+         const tx = Math.round(pos.x / texel) * texel;
+         const tz = Math.round(pos.z / texel) * texel;
+         sl.target.position.set(tx, 0, tz);
+         sl.target.updateMatrixWorld();
+         sl.position.copy(
+            new THREE.Vector3(tx, 0, tz).add(
+               this.sceneSvc.sun.clone().multiplyScalar(100),
+            ),
+         );
+      }
+
+      this.sceneSvc.render(now);
+   }
+
+   /**
+    * Call a game-script method inside a safety net that catches both synchronous
+    * throws and async Promise rejections, logging a clear error without crashing
+    * the engine's render loop.
+    */
+   private _runScript(
+      script: { constructor: { name: string } },
+      fn: () => void | Promise<void> | undefined,
+   ): void {
+      let result: void | Promise<void> | undefined;
+      try {
+         result = fn();
+      } catch (err) {
+         console.error(`[GameScript:${script.constructor.name}]`, err);
+         return;
+      }
+      if (result instanceof Promise) {
+         result.catch((err) =>
+            console.error(`[GameScript:${script.constructor.name}]`, err),
+         );
+      }
+   }
+
+   private async _runScriptAsync(
+      s: GameScript,
+      fn: () => void | Promise<void>,
+   ): Promise<void> {
+      try {
+         await fn();
+      } catch (err) {
+         const name = s.constructor?.name ?? 'unknown';
+         console.error(`[Script:${name}]`, err);
+      }
+   }
+
+   private disposeAll(): void {
+      if (this.rafId) {
+         cancelAnimationFrame(this.rafId);
+         this.rafId = 0;
+      }
+      document.removeEventListener('keydown', this._onDocKeyDown);
+      this._inputSub?.unsubscribe();
+      this._inputSub = null;
+      this.fpsController?.dispose();
+      this.fpsController = null;
+      this.worldSvc.disposeTerrain();
+      this.entitiesSvc.dispose();
+      this.scriptAPI = null;
+      this._scriptApis = new WeakMap<GameScript, GameScriptAPI>();
+      this._scriptActions.clear();
+      this.clearSfx();
+      if (this._splashTexture) {
+         this._splashTexture.dispose();
+         this._splashTexture = null;
+      }
+      this.sceneSvc.dispose();
+   }
 }
+
+type RuntimeSfxParticle = {
+   sprite: THREE.Sprite;
+   velocity: THREE.Vector3;
+   age: number;
+   life: number;
+   startScale: number;
+};
+
+type RuntimeSfxEffect = {
+   id: string;
+   group: THREE.Group;
+   particles: RuntimeSfxParticle[];
+   capacity: number;
+   activeParticleCount: number;
+   loop: boolean;
+   durationSec: number;
+   spread: number;
+   baseSize: number;
+   elapsed: number;
+};

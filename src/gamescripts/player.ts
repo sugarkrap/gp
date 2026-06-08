@@ -109,7 +109,8 @@ export class PlayerScript implements GameScript {
                         upperBodyAnimation: true,
                      }, // the lantern will also live here
                   },
-                  loop: false,
+                  loop: true,
+                  mustCompleteOnce: true,
                },
             );
          }
@@ -117,15 +118,18 @@ export class PlayerScript implements GameScript {
    } // there must be a better way...
 
    private onPlayerWeaponUse(game: GameScriptAPI, weapon: WEAPON) {
-      // now this is where we have fun!
-      // first, the animation part, again, i think we should have some sort of orchestrator
+      // Gameplay tick hook only; animation state is controlled by
+      // weaponUseStart (enter looping use) and weaponUseStop (return idle/equipped).
+      void game;
+      void weapon;
+   }
+
+   private onPlayerWeaponUseStop(game: GameScriptAPI, weapon: WEAPON) {
       if (weapon === WEAPON.EMPTY_HAND) {
-         // yeah we're really going to need to not differentiate EMPTY_HAND
          this.playFPSIdle(game);
       } else {
          this.playFPSEquipped(game, weapon);
       }
-      // no wait, the fun part is in weapons.ts... sadge
    }
 
    onWeaponChange(game: GameScriptAPI, weapon: WEAPON) {
@@ -215,6 +219,10 @@ export class PlayerScript implements GameScript {
 
       game.onEvent<{ weapon: WEAPON }>('player:weaponUse', ({ weapon }) => {
          this.onPlayerWeaponUse(game, weapon);
+      });
+
+      game.onEvent<{ weapon: WEAPON }>('player:weaponUseStop', ({ weapon }) => {
+         this.onPlayerWeaponUseStop(game, weapon);
       });
    }
 

@@ -18,6 +18,7 @@ import { WEAPON, weapons } from './definitions/weapon-registry';
 
 const WEAPON_SWITCH_COOLDOWN = 150; // ms
 const MOP_STEP = 5;
+const ACTION_POINT_RATIO = 0.6;
 
 enum MopTextures {
    CLEAN = 'mop_clean',
@@ -40,6 +41,7 @@ class Weapons implements GameScript {
 
    private switchCooldownTimer: ReturnType<typeof setTimeout> | null = null;
    private actionCooldownTimer: ReturnType<typeof setTimeout> | null = null;
+   private actionImpactTimer: ReturnType<typeof setTimeout> | null = null;
    private isPrimaryActionHeld = false;
 
    private mopDirtiness = 0; // just an example of a weapon state, this is going to be fun to manage - oi thank you copilot you lad
@@ -66,20 +68,76 @@ class Weapons implements GameScript {
          if (context) {
             const canvas = context.canvas;
 
-            Object.values(MopTextures)
-               .filter((texture) => texture !== MopTextures.CLEAN)
-               .forEach((texture) => {
-                  const textureCanvas = document.createElement('canvas');
-                  textureCanvas.width = canvas.width;
-                  textureCanvas.height = canvas.height;
+            const profiles: Record<
+               Exclude<MopTextures, MopTextures.CLEAN>,
+               { tint: number; darken: number; contrast: number }
+            > = {
+               [MopTextures.SLIGHTLY_DIRTY]: {
+                  tint: 0.16,
+                  darken: 0.04,
+                  contrast: 1.05,
+               },
+               [MopTextures.DIRTY]: {
+                  tint: 0.28,
+                  darken: 0.1,
+                  contrast: 1.14,
+               },
+               [MopTextures.VERY_DIRTY]: {
+                  tint: 0.42,
+                  darken: 0.18,
+                  contrast: 1.26,
+               },
+            };
 
-                  const textureContext = textureCanvas.getContext('2d')!;
-                  textureContext.drawImage(canvas, 0, 0);
+            const clamp = (v: number) => Math.max(0, Math.min(255, v));
 
-                  textureContext.fillStyle = 'rgba(238, 83, 83, 0.25)';
-                  textureContext.fillRect(0, 0, canvas.width, canvas.height);
-                  this.mopTextureRegistry.set(texture, textureContext);
-               }); // this should be baked into the model ideally, but like copilot is saying, for now it's fair game
+            (
+               Object.keys(profiles) as Array<
+                  Exclude<MopTextures, MopTextures.CLEAN>
+               >
+            ).forEach((texture) => {
+               const textureCanvas = document.createElement('canvas');
+               textureCanvas.width = canvas.width;
+               textureCanvas.height = canvas.height;
+
+               const textureContext = textureCanvas.getContext('2d');
+               if (!textureContext) return;
+
+               const profile = profiles[texture];
+               textureContext.drawImage(canvas, 0, 0);
+
+               textureContext.fillStyle = `rgba(90, 45, 32, ${profile.darken})`;
+               textureContext.fillRect(0, 0, canvas.width, canvas.height);
+
+               textureContext.fillStyle = `rgba(190, 58, 48, ${profile.tint})`;
+               textureContext.fillRect(0, 0, canvas.width, canvas.height);
+
+               const imageData = textureContext.getImageData(
+                  0,
+                  0,
+                  canvas.width,
+                  canvas.height,
+               );
+               const { data } = imageData;
+               for (let i = 0; i < data.length; i += 4) {
+                  const r = data[i];
+                  const g = data[i + 1];
+                  const b = data[i + 2];
+
+                  data[i] = clamp(
+                     (r - 128) * profile.contrast + 128 + profile.tint * 24,
+                  );
+                  data[i + 1] = clamp(
+                     (g - 128) * profile.contrast + 128 - profile.darken * 18,
+                  );
+                  data[i + 2] = clamp(
+                     (b - 128) * profile.contrast + 128 - profile.darken * 26,
+                  );
+               }
+               textureContext.putImageData(imageData, 0, 0);
+               this.mopTextureRegistry.set(texture, textureContext);
+            });
+            // this should be baked into the model ideally, but like copilot is saying, for now it's fair game
          }
       }
    }
@@ -98,7 +156,7 @@ class Weapons implements GameScript {
 
    private changeToWeapon(game: GameScriptAPI, weapon: WEAPON) {
       if (this.canSwitch()) {
-         this.stopWeaponActionLoop();
+         this.stopWeaponActionLoop(game, { cancelPendingImpact: true });
          this.current = weapon;
 
          game.output(UI.INVENTORY, {
@@ -161,11 +219,22 @@ class Weapons implements GameScript {
       game.emitEvent('player:weaponUseStart', { weapon: this.current });
    }
 
-   private stopWeaponActionLoop() {
+   private stopWeaponActionLoop(
+      game: GameScriptAPI,
+      options?: { cancelPendingImpact?: boolean },
+   ) {
+      const wasHeld = this.isPrimaryActionHeld;
       this.isPrimaryActionHeld = false;
       if (this.actionCooldownTimer) {
          clearTimeout(this.actionCooldownTimer);
          this.actionCooldownTimer = null;
+      }
+      if (options?.cancelPendingImpact && this.actionImpactTimer) {
+         clearTimeout(this.actionImpactTimer);
+         this.actionImpactTimer = null;
+      }
+      if (wasHeld) {
+         game.emitEvent('player:weaponUseStop', { weapon: this.current });
       }
    }
 
@@ -211,37 +280,45 @@ class Weapons implements GameScript {
    private startWeaponActionLoop(game: GameScriptAPI) {
       if (this.actionCooldownTimer) return;
 
-      this.startWeaponAction(game);
-
-      const getCooldownMs = () => {
+      const getCooldownMs = (): number => {
          const weaponCooldown = weapons[this.current]?.cooldown;
          if (weaponCooldown?.type !== 'time') return 0;
-         return weaponCooldown.duration ?? 0;
+         const raw = weaponCooldown.duration;
+         if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0;
+         return Math.max(0, Math.round(raw));
       };
 
-      const run = () => {
+      const getActionPointMs = (cooldownMs: number): number => {
+         if (cooldownMs <= 0) return 0;
+         // Keep the impact inside the cycle so it cannot collide with the next cycle timer.
+         const impact = Math.round(cooldownMs * ACTION_POINT_RATIO);
+         return Math.max(0, Math.min(cooldownMs - 1, impact));
+      };
+
+      const runCycle = () => {
          if (!this.isPrimaryActionHeld) {
             this.actionCooldownTimer = null;
             return;
          }
 
-         this.performWeaponAction(game);
+         this.startWeaponAction(game);
 
          const cooldownMs = getCooldownMs();
+         const actionPointMs = getActionPointMs(cooldownMs);
+
+         this.actionImpactTimer = setTimeout(() => {
+            this.actionImpactTimer = null;
+            this.performWeaponAction(game);
+         }, actionPointMs);
+
          if (cooldownMs > 0) {
-            this.startWeaponAction(game);
-            this.actionCooldownTimer = setTimeout(run, cooldownMs);
+            this.actionCooldownTimer = setTimeout(runCycle, cooldownMs);
          } else {
             this.actionCooldownTimer = null;
          }
       };
 
-      const initialCooldownMs = getCooldownMs();
-      if (initialCooldownMs > 0) {
-         this.actionCooldownTimer = setTimeout(run, initialCooldownMs);
-      } else {
-         run();
-      }
+      runCycle();
    }
 
    async onLoad(game: GameScriptAPI): Promise<void> {
@@ -306,6 +383,7 @@ class Weapons implements GameScript {
       if (event.type === CONTROLLER_EVENT_TYPE.MOUSE_DOWN) {
          // this is where we have the fun, but let's debug first
          if (event.mouse?.press.indexOf(0) !== -1) {
+            if (this.isPrimaryActionHeld) return;
             // left click, we really need an input manager lol
             console.log('Left click detected');
             this.isPrimaryActionHeld = true;
@@ -317,7 +395,9 @@ class Weapons implements GameScript {
       if (event.type === CONTROLLER_EVENT_TYPE.MOUSE_UP) {
          const isPrimaryStillPressed = event.mouse?.press.includes(0) ?? false;
          if (!isPrimaryStillPressed) {
-            this.stopWeaponActionLoop();
+            // Keep a pending impact from the current cycle for tap behavior,
+            // but stop scheduling new cycles.
+            this.stopWeaponActionLoop(game, { cancelPendingImpact: false });
          }
       }
    }
