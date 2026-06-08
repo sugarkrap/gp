@@ -188,15 +188,27 @@ class Dirt implements GameScript {
 
       const img = ready[Math.floor(Math.random() * ready.length)];
       const controller = game.get('fps.controller');
-      const pos = controller.get('position');
-      const radius = 0.3 + Math.random() * 0.3;
+
+      const [, hitPosition] = game.decalMap.apply(
+         'Layer 2',
+         {
+            position: controller.get('position'),
+            quaternion: controller.get('quaternion'),
+         },
+         { strength: 0, size: CLEAN_SIZE, distanceLimit: CLEAN_DISTANCE_LIMIT },
+      );
+      if (!hitPosition) return;
+
+      const radius = 0.5 + Math.random() * 0.5;
       const rotation = Math.random() * Math.PI * 2;
 
       const results = game.decalMap.paint('Layer 2', img, {
-         position: { x: pos.x, z: pos.z },
+         position: { x: hitPosition.x, z: hitPosition.z },
          radius,
          rotation,
       });
+
+      if (results.length === 0) return;
 
       for (const result of results) {
          const shadow = this.shadowByLiveContext.get(result.context);
@@ -214,7 +226,6 @@ class Dirt implements GameScript {
          }
       }
 
-      game.emitEvent('dirt:displayOverlay', {});
       this.logTotalDirtLeftPercentage();
    }
 

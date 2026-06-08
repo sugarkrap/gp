@@ -671,11 +671,33 @@ function newOrModifiedGltfs(dir, snapshot) {
  * (passed as the first CLI argument to blender) and exports glTFs from it.
  */
 function buildBlendBlenderScript(outDir, opts = {}) {
-  const { group = false, baseName = "" } = opts;
+  const { group = false, baseName = "", texturesDir = "" } = opts;
   return `
 import bpy, os
-out_dir = ${JSON.stringify(outDir)}
+out_dir  = ${JSON.stringify(outDir)}
+tex_dir  = ${JSON.stringify(texturesDir)}
 os.makedirs(out_dir, exist_ok=True)
+
+# Fix broken image paths: .blend files often store absolute paths from the
+# author's machine. Build a basename → local path index and remap anything
+# that can't be found at its stored path.
+if tex_dir and os.path.isdir(tex_dir):
+    basename_map = {}
+    for f in os.listdir(tex_dir):
+        if f.lower().endswith(('.png', '.jpg', '.jpeg')):
+            norm = os.path.basename(f).lower().replace(' ', '_')
+            basename_map[norm] = os.path.join(tex_dir, f)
+    for img in bpy.data.images:
+        if not img.filepath:
+            continue
+        abs_path = bpy.path.abspath(img.filepath)
+        if os.path.exists(abs_path):
+            continue
+        base = os.path.basename(img.filepath).lower().replace(' ', '_')
+        if base in basename_map:
+            img.filepath = basename_map[base]
+            img.reload()
+            print(f"  Fixed image path: {base} → {basename_map[base]}")
 
 # Ensure reasonable material defaults (blend file may have cycles-only materials).
 for mat in bpy.data.materials:
@@ -726,7 +748,7 @@ async function processBlendPack(blendFile, group = false) {
   const outDir = path.join(ASSETS_MODELS_DIR, category);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const script = buildBlendBlenderScript(outDir, { group, baseName });
+  const script = buildBlendBlenderScript(outDir, { group, baseName, texturesDir: IMPORT_TEXTURES_DIR });
   const gltfSnapshot = snapshotGltfMtimes(outDir);
   const ok = runBlender(script, baseName, blendFile);
   if (!ok) return [];

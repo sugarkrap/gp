@@ -1890,5 +1890,16 @@
     "defaultColor": "#ffffff",
     "modelUrl": "/models/props/Lamparina.gltf",
     "previewUrl": "/models/props/Lamparina_preview.png"
+  },
+  {
+    "id": "obj-model-old-low-poly-lantern",
+    "name": "old_low_poly_lantern",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/old-low-poly-lantern/old-low-poly-lantern.gltf",
+    "previewUrl": "/models/old-low-poly-lantern/old-low-poly-lantern_preview.png"
   }
 ]

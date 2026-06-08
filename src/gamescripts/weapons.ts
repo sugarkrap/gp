@@ -251,10 +251,6 @@ class Weapons implements GameScript {
             if (this.mopDirtiness >= 100) {
                void game
                   .call('dirt', 'smear')
-                  .then(() => {
-                     this.mopDirtiness = 0;
-                     this.changeMopTexture(game, MopTextures.CLEAN);
-                  })
                   .catch((err) => {
                      console.warn('[weapons] dirt.smear failed:', err);
                   });
