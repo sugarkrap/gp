@@ -70,4 +70,7 @@ export interface PlacedObjectInfo {
   /** Whether the loaded model contains bones / a rig. */
   hasRig?: boolean;
   scale?: { x: number; y: number; z: number };
+  /** Physics configuration. When set, the placed object simulates gravity and floor collision. */
+  physic?: { weight: number };
+  shadowDebugSrc?: string;
 }

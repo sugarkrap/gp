@@ -927,7 +927,22 @@ export class ThreeService {
          const [x, y, z] = options.scale;
          this.setModelScale(propId, x, y, z);
       }
-      const reserved = new Set(['scale', 'position', 'rotation', 'collision']);
+      if (options?.physic !== undefined) {
+         const entry = this.entitiesSvc.spawnEntries.find((e) => e.id === propId);
+         if (entry) {
+            const phys = options.physic;
+            entry.physic =
+               phys === true
+                  ? { weight: 0.5 }
+                  : typeof phys === 'object' && phys !== null
+                    ? { weight: (phys as { weight: number }).weight }
+                    : undefined;
+            if (entry.physic) {
+               entry.physicVelocity = new THREE.Vector3(0, 0, 0);
+            }
+         }
+      }
+      const reserved = new Set(['scale', 'position', 'rotation', 'collision', 'physic']);
       for (const [nodePath, val] of Object.entries(options ?? {})) {
          if (reserved.has(nodePath) || val == null) continue;
          const nodeOpts = val as {
@@ -1118,6 +1133,12 @@ export class ThreeService {
       // Remove collision bounds so the mounted prop doesn't push against its parent.
       sourceEntry.mountedTo = targetEntry.id;
       this.entitiesSvc.removeStaticBounds(sourceEntry.id);
+
+      // Store physic weight and refresh the FPS controller's resistance.
+      if (options?.physic !== undefined) {
+         sourceEntry.physic = { weight: options.physic.weight };
+      }
+      this._updateFpsControllerMountedWeight();
    }
 
    /**
@@ -1173,6 +1194,79 @@ export class ThreeService {
       // Re-enable collision bounds.
       sourceEntry.mountedTo = undefined;
       this.entitiesSvc.updateStaticBounds(sourceEntry.id);
+
+      this._updateFpsControllerMountedWeight();
+   }
+
+   /**
+    * Recompute the total physics weight of all props currently mounted onto the
+    * same model the player is sitting in, and push it to the FPS controller so
+    * the model rotation can be damped accordingly.
+    */
+   private _updateFpsControllerMountedWeight(): void {
+      if (!this.fpsController) return;
+      if (!this.fpsController.isMounted) {
+         this.fpsController.mountedWeight = 0;
+         return;
+      }
+      const mountModelRoot = this.fpsController.activeMount?.modelRoot;
+      if (!mountModelRoot) {
+         this.fpsController.mountedWeight = 0;
+         return;
+      }
+      // Find the SpawnEntry whose group IS the mount model root.
+      const mountEntry = this.entitiesSvc.spawnEntries.find(
+         (e) => e.group === mountModelRoot,
+      );
+      if (!mountEntry) {
+         this.fpsController.mountedWeight = 0;
+         return;
+      }
+      // Sum the weights of all props mounted onto this model.
+      const totalWeight = this.entitiesSvc.spawnEntries
+         .filter((e) => e.mountedTo === mountEntry.id && e.physic != null)
+         .reduce((sum, e) => sum + (e.physic!.weight ?? 0), 0);
+      this.fpsController.mountedWeight = Math.min(1, Math.max(0, totalWeight));
+   }
+
+   /**
+    * Advance physics simulation for all spawned props that have physics enabled.
+    * Applies gravity and settles them on the terrain floor.
+    */
+   private _updatePhysicsProps(delta: number): void {
+      for (const entry of this.entitiesSvc.spawnEntries) {
+         if (!entry.physic || !entry.physicVelocity || entry.mountedTo) continue;
+         const vel = entry.physicVelocity;
+         const group = entry.group;
+
+         // Apply gravity (affected by weight — heavier ≈ more inertia, same fall rate).
+         vel.y -= 15 * delta;
+
+         // Integrate position.
+         group.position.y += vel.y * delta;
+         group.position.x += vel.x * delta;
+         group.position.z += vel.z * delta;
+
+         // Floor collision.
+         const floorY = this.worldSvc.getFloorHeight(
+            group.position.x,
+            group.position.z,
+         );
+         if (group.position.y < floorY) {
+            group.position.y = floorY;
+            // Dampen bounce based on weight; heavier = less bounce.
+            const bounceFactor = Math.max(0, 0.3 - entry.physic.weight * 0.3);
+            vel.y = Math.abs(vel.y) > 0.2 ? -vel.y * bounceFactor : 0;
+            // Friction on XZ.
+            vel.x *= 0.8;
+            vel.z *= 0.8;
+         }
+
+         // Rebuild collision bounds after position change.
+         if (entry.collisionEnabled !== false) {
+            this.entitiesSvc.updateStaticBounds(entry.id);
+         }
+      }
    }
 
    private _resolveSpawnEntry(
@@ -1959,6 +2053,7 @@ export class ThreeService {
          }
       }
 
+      this._updatePhysicsProps(delta);
       this.entitiesSvc.updateAnimations(delta);
       this._updateSfx(delta);
       this.entitiesSvc.separate(0.7);

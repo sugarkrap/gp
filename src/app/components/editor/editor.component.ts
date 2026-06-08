@@ -264,6 +264,14 @@ export class EditorComponent implements HasUnsavedChanges {
   onLightTypeChange(type: "light-point" | "light-directional"): void {
     this.terrain?.updateSelectedLightType(type);
   }
+  onPhysicChange(enabled: boolean): void {
+    this.terrain?.updateSelectedPhysic(enabled);
+  }
+
+  onPhysicWeightChange(weight: number): void {
+    this.terrain?.updateSelectedPhysicWeight(weight);
+  }
+
   onShadowChange(enabled: boolean): void {
     this.terrain?.updateSelectedShadow(enabled);
   }

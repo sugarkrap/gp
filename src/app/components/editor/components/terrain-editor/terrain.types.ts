@@ -66,6 +66,8 @@ export interface PlacedObject {
   modelSize?: THREE.Vector3;
   /** Whether the loaded model contains bones / a rig. */
   hasRig?: boolean;
+  /** Physics configuration. When set, the placed object simulates gravity and floor collision. */
+  physic?: { weight: number };
   /** The actual glTF scene group loaded from the model file. */
   modelGroup?: THREE.Group;
   /** Custom collision-shape meshes (visible + pickable) when the model has a `.collision.json` with user-edited `boxes`. */

@@ -64,6 +64,8 @@ export class ScenePanelComponent {
   rimColorChange = output<string>();
   rimIntensityChange = output<number>();
   lightTypeChange = output<"light-point" | "light-directional">();
+  physicChange = output<boolean>();
+  physicWeightChange = output<number>();
   shadowChange = output<boolean>();
   shadowTypeChange = output<"simple" | "teardrop">();
   shadowColorChange = output<string>();
@@ -233,5 +235,14 @@ export class ScenePanelComponent {
   onObjectContextMenu(ev: MouseEvent, id: string): void {
     ev.preventDefault();
     this.objectContextMenu.emit({ id, x: ev.clientX, y: ev.clientY, ctrl: ev.ctrlKey });
+  }
+
+  onPhysicToggle(ev: Event): void {
+    this.physicChange.emit((ev.target as HTMLInputElement).checked);
+  }
+
+  onPhysicWeight(ev: Event): void {
+    const v = parseFloat((ev.target as HTMLInputElement).value);
+    if (!Number.isNaN(v)) this.physicWeightChange.emit(Math.max(0, Math.min(1, v)));
   }
 }

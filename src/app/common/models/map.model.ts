@@ -49,6 +49,8 @@ export interface ParsedMapObject {
   /** Ids of prop clips played together (layered) — "fused" animation. */
   fusedAnimationIds?: string[];
   scale?: { x: number; y: number; z: number };
+  /** Physics configuration for this object. When set, the object simulates gravity and floor collision. */
+  physic?: { weight: number };
   /** URL to a baked GLB inside the ZIP (runtime only). */
   bakedModelUrl?: string;
   /** URL to the .gltf file, for type === "model". Stored in scene.json for portability. */

@@ -330,6 +330,22 @@
           </div>
         }
 
+        <div class="sub-label">Physics</div>
+        <label class="toggle-row">
+          <input type="checkbox" [checked]="!!obj.physic"
+            (change)="onPhysicToggle($event)">
+          <span>Enable</span>
+        </label>
+        @if (obj.physic) {
+          <div class="row">
+            <span class="row-label">Weight</span>
+            <app-value-slider
+              [value]="obj.physic.weight" [min]="0" [max]="1" [step]="0.05" [decimals]="2"
+              (valueChange)="physicWeightChange.emit($event)"
+            />
+          </div>
+        }
+
         @if (canEditTexture()) {
           <div class="row">
             <span class="row-label">Texture</span>

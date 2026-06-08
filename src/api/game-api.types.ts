@@ -371,13 +371,30 @@ export type SpawnPropOptions = {
    rotation?: { x: number; y: number; z: number };
    /** Whether to register collision bounds. Defaults to `true`. */
    collision?: boolean;
+   /**
+    * Enable physics simulation for this prop.
+    * `true` assigns the default weight of 0.5.
+    * Pass `{ weight }` to customise the weight (0 = weightless, 1 = very heavy).
+    * Physics-enabled props are subject to gravity and floor collision.
+    */
+   physic?: boolean | PropPhysicOptions;
    [nodePath: string]:
       | _SpawnPropNodeOptions
       | [number, number, number]
       | { x: number; y: number; z: number }
       | boolean
+      | PropPhysicOptions
       | undefined;
 };
+
+/**
+ * Physics configuration for a prop.
+ * `weight` is a value in [0, 1] where 0 is weightless (no resistance) and 1
+ * is extremely heavy (barely moves / barely follows the player's look).
+ */
+export interface PropPhysicOptions {
+   weight: number;
+}
 
 /**
  * Options for mounting one prop onto another model or prop.
@@ -401,6 +418,13 @@ export interface PropMountOptions {
       | { x: number; y: number; z: number };
    /** Local scale applied to the mounted prop. Defaults to its current scale. */
    scale?: [number, number, number];
+   /**
+    * Physics configuration for this mount.
+    * A heavy prop fights back against the player's mouselook rotation and
+    * animation target — the rig is torn between the prop's inertia and the
+    * animation's intended pose. Higher weight = lazier, more resistant response.
+    */
+   physic?: PropPhysicOptions;
 }
 
 /**

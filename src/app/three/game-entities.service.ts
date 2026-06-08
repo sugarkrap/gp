@@ -112,6 +112,10 @@ export interface SpawnEntry {
    /** Whether this spawn should contribute static collision bounds.
     *  Script-spawned props with `collision: false` set this to `false`. */
    collisionEnabled?: boolean;
+   /** Physics configuration, when this prop has physics enabled. */
+   physic?: { weight: number };
+   /** Current velocity for physics-simulated props (gravity + floor settling). */
+   physicVelocity?: THREE.Vector3;
 }
 
 /** Metadata + Three.js group for a spawner entity. */

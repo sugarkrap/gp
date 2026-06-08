@@ -1610,6 +1610,16 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.historySvc.pushSnapshot();
   }
 
+  updateSelectedPhysic(enabled: boolean): void {
+    this.objectsSvc.updateSelectedPhysic(enabled);
+    this.historySvc.pushSnapshot();
+  }
+
+  updateSelectedPhysicWeight(weight: number): void {
+    this.objectsSvc.updateSelectedPhysicWeight(weight);
+    this.historySvc.pushSnapshot();
+  }
+
   updateSelectedShadow(enabled: boolean): void {
     this.objectsSvc.updateSelectedShadow(enabled);
     this.historySvc.pushSnapshot();

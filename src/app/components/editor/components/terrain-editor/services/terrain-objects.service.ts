@@ -997,6 +997,22 @@ export class TerrainObjectsService {
     this.sceneService.hasChanges.set(true);
   }
 
+  updateSelectedPhysic(enabled: boolean): void {
+    const sel = this.findSelected();
+    if (!sel || sel.kind !== "mesh") return;
+    sel.physic = enabled ? { weight: sel.physic?.weight ?? 0.5 } : undefined;
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
+  updateSelectedPhysicWeight(weight: number): void {
+    const sel = this.findSelected();
+    if (!sel || sel.kind !== "mesh" || !sel.physic) return;
+    sel.physic = { weight };
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
   updateSelectedShadow(enabled: boolean): void {
     const sel = this.findSelected();
     if (!sel || sel.kind !== "mesh") return;
@@ -1330,6 +1346,7 @@ export class TerrainObjectsService {
         : undefined,
       modelAnimations: p.modelAnimations,
       scale: { x: p.root.scale.x, y: p.root.scale.y, z: p.root.scale.z },
+      physic: p.physic ? { ...p.physic } : undefined,
     };
   }
 
@@ -1433,6 +1450,7 @@ export class TerrainObjectsService {
       fusedAnimationIds: p.fusedAnimationIds
         ? [...p.fusedAnimationIds]
         : undefined,
+      physic: p.physic ? { ...p.physic } : undefined,
     };
   }
 
@@ -1477,6 +1495,7 @@ export class TerrainObjectsService {
     spawned.fusedAnimationIds = r.fusedAnimationIds
       ? [...r.fusedAnimationIds]
       : undefined;
+    spawned.physic = r.physic ? { ...r.physic } : undefined;
     spawned.intensity = r.intensity;
     if (spawned.light) spawned.light.intensity = r.intensity;
     spawned.lightRange = r.lightRange;

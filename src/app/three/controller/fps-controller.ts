@@ -115,6 +115,14 @@ export class FpsController {
    private _mount: MountConfig | null = null;
    /** Yaw of the mount in model-local space (extracted from mount quaternion). */
    private _mountLocalYaw = 0;
+   /**
+    * Total physics weight of props mounted on the player's model.
+    * Set externally by ThreeService each frame before `update()` is called.
+    * 0 = no resistance (instant model rotation), 1 = extremely heavy (barely follows).
+    */
+   mountedWeight = 0;
+   /** Current "physical" model yaw that lags behind the camera yaw when weight > 0. */
+   private _physicalModelYaw = 0;
 
    frozen = false;
    /** When false, the automatic eye-height camera offset during crouch is suppressed.
@@ -346,6 +354,9 @@ export class FpsController {
       }
 
       this._mount = config;
+      // Sync physical yaw to the model's current orientation so there's no
+      // snap on first mount regardless of any accumulated weight.
+      this._physicalModelYaw = config.modelRoot.rotation.y;
       // Kill any lingering movement velocity.
       this.velocity.set(0, 0, 0);
    }
@@ -577,7 +588,23 @@ export class FpsController {
          const boneYaw = 2 * Math.atan2(bq.y, bq.w);
          effectiveMountLocalYaw += boneYaw;
       }
-      m.modelRoot.rotation.y = this.yaw - effectiveMountLocalYaw;
+      const targetModelYaw = this.yaw - effectiveMountLocalYaw;
+      if (this.mountedWeight > 0) {
+         // Damped rotation: heavier props resist the camera yaw, creating a
+         // "torn" feeling where the rig fights between physics and animation.
+         const w = Math.min(1, Math.max(0, this.mountedWeight));
+         // Speed at weight=0 → 10 rad/s (near-instant), weight=1 → 0 rad/s (frozen).
+         const speed = (1 - w) * 10;
+         // Wrap difference to [−π, π] so we always take the shortest arc.
+         let diff = targetModelYaw - this._physicalModelYaw;
+         diff = ((diff + Math.PI) % (2 * Math.PI)) - Math.PI;
+         if (diff < -Math.PI) diff += 2 * Math.PI;
+         this._physicalModelYaw += diff * Math.min(1, speed * delta);
+         m.modelRoot.rotation.y = this._physicalModelYaw;
+      } else {
+         this._physicalModelYaw = targetModelYaw;
+         m.modelRoot.rotation.y = targetModelYaw;
+      }
 
       // ── WASD movement: move the modelRoot so the camera follows the bone ──
       let inputX = 0,
