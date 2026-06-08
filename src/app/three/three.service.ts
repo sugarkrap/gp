@@ -1079,32 +1079,54 @@ export class ThreeService {
       // The mount point data is stored in model-local space, but once reparented to a bone
       // the source's position/quaternion are interpreted in the bone's local space.
       if (parentObj !== targetEntry.group) {
-         // Ensure the target hierarchy has up-to-date world matrices (critical for animated bones).
-         targetEntry.group.updateWorldMatrix(true, false);
+         // Find the skeleton that owns this bone to access its bind-pose inverse matrices.
+         // Using the bind-pose (boneInverses) rather than the current animated matrixWorld
+         // makes the mount position independent of what animation frame is playing at mount time.
+         let boneBindInv: THREE.Matrix4 | undefined;
+         targetEntry.group.traverse((node: THREE.Object3D) => {
+            const sm = node as THREE.SkinnedMesh;
+            if (!sm.isSkinnedMesh || !sm.skeleton || boneBindInv !== undefined) return;
+            const idx = sm.skeleton.bones.indexOf(parentObj as THREE.Bone);
+            if (idx >= 0) boneBindInv = sm.skeleton.boneInverses[idx];
+         });
 
-         const modelWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
-            targetEntry.group.matrixWorld,
-         );
-         const parentWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
-            parentObj.matrixWorld,
-         );
-         const parentWorldInv = new THREE.Matrix4()
-            .copy(parentObj.matrixWorld)
-            .invert();
-
-         // Position: mount point model-local → world → parent-local, then add user offset
-         // in parent-local space (same space the editor preview uses).
-         sourceGroup.position
-            .copy(basePos)
-            .applyMatrix4(targetEntry.group.matrixWorld)
-            .applyMatrix4(parentWorldInv);
-         sourceGroup.position.add(userPosOffset);
-
-         // Rotation: model-local → world → parent-local
-         const worldQuat = modelWorldQuat.clone().multiply(baseQuat);
-         sourceGroup.quaternion.copy(
-            parentWorldQuat.clone().invert().multiply(worldQuat),
-         );
+         if (boneBindInv !== undefined) {
+            // boneInverses[i] maps world-space (at bind time, model at origin) → bone-local.
+            // basePos is in model-local units; multiply by the model's intrinsic scale first
+            // to bring it into the same world-unit space that boneInverses expects.
+            // The model's current T and R cancel out in the derivation, so the result is
+            // animation-independent AND model-rotation-independent.
+            const modelScale = new THREE.Vector3();
+            targetEntry.group.getWorldScale(modelScale);
+            sourceGroup.position
+               .copy(basePos)
+               .multiply(modelScale)
+               .applyMatrix4(boneBindInv);
+            sourceGroup.position.add(userPosOffset);
+            const boneBindInvQuat = new THREE.Quaternion().setFromRotationMatrix(boneBindInv);
+            sourceGroup.quaternion.copy(boneBindInvQuat).multiply(baseQuat);
+         } else {
+            // Fallback for non-skinned rig nodes: model-local → world → parent-local.
+            targetEntry.group.updateWorldMatrix(true, false);
+            const modelWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
+               targetEntry.group.matrixWorld,
+            );
+            const parentWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
+               parentObj.matrixWorld,
+            );
+            const parentWorldInv = new THREE.Matrix4()
+               .copy(parentObj.matrixWorld)
+               .invert();
+            sourceGroup.position
+               .copy(basePos)
+               .applyMatrix4(targetEntry.group.matrixWorld)
+               .applyMatrix4(parentWorldInv);
+            sourceGroup.position.add(userPosOffset);
+            const worldQuat = modelWorldQuat.clone().multiply(baseQuat);
+            sourceGroup.quaternion.copy(
+               parentWorldQuat.clone().invert().multiply(worldQuat),
+            );
+         }
       } else {
          // Parent is model root — both spaces are the same; add offset directly.
          sourceGroup.position.copy(basePos).add(userPosOffset);
