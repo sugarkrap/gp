@@ -28,6 +28,11 @@ export const animationsTPS: Partial<
    [PlayerSpecialAction.WALK_CROUCH]: 'Android Crouch Walk',
 };
 
+// Glob pattern that matches Rose FBX's centre-chain bones (J_Bip_C_*):
+// Spine, Chest, UpperChest, Neck, Head.  Combined with upperLeftAnimation
+// this gives us "full upper body minus the right arm" from a single clip.
+const ROSE_CENTER_BONES = ['J_Bip_C_*'];
+
 export class PlayerScript implements GameScript {
    private currentTPSAnimation: AnimationClipsFor<'Rose FBX'> | null = null;
    private currentWeapon: WEAPON = WEAPON.EMPTY_HAND; // this really shouldn't be here...
@@ -35,8 +40,12 @@ export class PlayerScript implements GameScript {
    private animationsFPS: Partial<
       Record<PLAYER_ACTION, AnimationClipsFor<'Rose FBX'>>
    > = {
-      [PLAYER_ACTION.IDLE]: 'FPS idle 3', // maybe move it to the weapon definition? since empty hand exists
+      [PLAYER_ACTION.IDLE]: 'FPS idle 3',
    };
+
+   private get fpsIdleAnim(): AnimationClipsFor<'Rose FBX'> {
+      return this.animationsFPS[PLAYER_ACTION.IDLE]!;
+   }
 
    animateForOthers(
       game: GameScriptAPI,
@@ -53,69 +62,78 @@ export class PlayerScript implements GameScript {
       }
    }
 
+   // Empty-hand idle: FPS idle 3 drives the full upper body (both arms + spine).
+   // No right-arm isolation needed here since nothing else is competing for it.
    playFPSIdle(game: GameScriptAPI) {
       if (!this.currentTPSAnimation) return;
-      const targetFPSAnimation = this.animationsFPS[
-         PLAYER_ACTION.IDLE
-      ] as string;
-      game.animate('Rose FBX', [this.currentTPSAnimation, targetFPSAnimation], {
+      const fpsIdle = this.fpsIdleAnim;
+      game.animate('Rose FBX', [this.currentTPSAnimation, fpsIdle], {
          duration: 400,
          easing: 'bezier',
          lazyApply: true,
          blending: {
             [this.currentTPSAnimation]: { lowerBodyAnimation: true },
-            [targetFPSAnimation]: {
-               upperBodyAnimation: true,
-            },
+            [fpsIdle]: { upperBodyAnimation: true },
          },
       });
    }
 
+   // Armed idle: 3-layer split.
+   //   • Lower body  → TPS movement animation (walk, crouch, etc.)
+   //   • Left arm + centre (spine/head) → FPS idle 3  (reserved for light-grabbing)
+   //   • Right arm   → weapon-specific FPS idle animation
    private playFPSEquipped(game: GameScriptAPI, weapon: WEAPON) {
-      const targetFPSAnimation = weapons[weapon]?.animations.fpsIdle;
-      if (targetFPSAnimation && this.currentTPSAnimation) {
-         game.animate(
-            'Rose FBX',
-            [this.currentTPSAnimation, targetFPSAnimation],
-            {
-               duration: 400,
-               easing: 'bezier',
-               lazyApply: true,
-               blending: {
-                  [this.currentTPSAnimation]: { lowerBodyAnimation: true },
-                  [targetFPSAnimation]: {
-                     upperBodyAnimation: true,
-                  }, // the lantern will also live here
+      const weaponIdleAnim = weapons[weapon]?.animations.fpsIdle;
+      if (!weaponIdleAnim || !this.currentTPSAnimation) return;
+      const fpsIdle = this.fpsIdleAnim;
+
+      game.animate(
+         'Rose FBX',
+         [this.currentTPSAnimation, fpsIdle, weaponIdleAnim],
+         {
+            duration: 400,
+            easing: 'bezier',
+            lazyApply: true,
+            blending: {
+               [this.currentTPSAnimation]: { lowerBodyAnimation: true },
+               [fpsIdle]: {
+                  upperLeftAnimation: true, // left arm — reserved for lights
+                  include: ROSE_CENTER_BONES, // merged with the above: also drives spine/head
                },
+               [weaponIdleAnim]: { upperRightAnimation: true }, // right arm only
             },
-         );
-      }
+         },
+      );
    }
 
+   // Armed use (e.g. swinging the mop): same 3-layer split as idle but with
+   // the weapon's action animation on the right arm instead of its idle pose.
    private onPlayerWeaponUseStart(game: GameScriptAPI, weapon: WEAPON) {
-      if (weapon !== WEAPON.EMPTY_HAND) {
-         const targetFPSAnimation = weapons[weapon]?.animations.fpsUse;
-         if (targetFPSAnimation && this.currentTPSAnimation) {
-            game.animate(
-               'Rose FBX',
-               [this.currentTPSAnimation, targetFPSAnimation],
-               {
-                  duration: 200,
-                  easing: 'bezier',
-                  lazyApply: true,
-                  blending: {
-                     [this.currentTPSAnimation]: { lowerBodyAnimation: true },
-                     [targetFPSAnimation]: {
-                        upperBodyAnimation: true,
-                     }, // the lantern will also live here
-                  },
-                  loop: true,
-                  mustCompleteOnce: true,
+      if (weapon === WEAPON.EMPTY_HAND) return;
+      const weaponUseAnim = weapons[weapon]?.animations.fpsUse;
+      if (!weaponUseAnim || !this.currentTPSAnimation) return;
+      const fpsIdle = this.fpsIdleAnim;
+
+      game.animate(
+         'Rose FBX',
+         [this.currentTPSAnimation, fpsIdle, weaponUseAnim],
+         {
+            duration: 200,
+            easing: 'bezier',
+            lazyApply: true,
+            blending: {
+               [this.currentTPSAnimation]: { lowerBodyAnimation: true },
+               [fpsIdle]: {
+                  upperLeftAnimation: true,
+                  include: ROSE_CENTER_BONES,
                },
-            );
-         }
-      } // because the empty hand will be the picking up tool, kinda
-   } // there must be a better way...
+               [weaponUseAnim]: { upperRightAnimation: true },
+            },
+            loop: true,
+            mustCompleteOnce: true,
+         },
+      );
+   }
 
    private onPlayerWeaponUse(game: GameScriptAPI, weapon: WEAPON) {
       // Gameplay tick hook only; animation state is controlled by
