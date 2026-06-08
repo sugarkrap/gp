@@ -29,6 +29,22 @@ import { ModelVisibilityService } from './model-visibility.service';
 import { DebugRaycastService } from './debug-raycast.service';
 import { RoadService } from './world/road.service';
 import { GameNetworkService } from './game-network.service';
+import {
+   canonicalBone,
+   UPPER_LEFT_BONES,
+   UPPER_RIGHT_BONES,
+} from './bone-names';
+
+/** Per-bone physics entry created when a weighted prop is mounted. */
+interface _BonePhysicsEntry {
+   bone: THREE.Bone;
+   /** The lagging quaternion applied back to the bone each frame after animations run. */
+   physicalQuat: THREE.Quaternion;
+   /** Weight [0,1]: higher = more inertia, slower to follow the animation target. */
+   weight: number;
+   /** ID of the mounted prop that registered this entry; used for cleanup on unmount. */
+   spawnId: string;
+}
 
 export type { SpawnEntry, EntityEntry };
 
@@ -89,6 +105,13 @@ export class ThreeService {
     * Set via `game.set('fps.controller.model', name)`.
     */
    private _followModel: THREE.Group | null = null;
+
+   /** Bone-level physics entries: one per arm bone of every weighted mounted prop. */
+   private _bonePhysicsEntries: _BonePhysicsEntry[] = [];
+
+   /** Scratch quaternions reused each frame to avoid per-frame allocation. */
+   private static readonly _tmpQA = new THREE.Quaternion();
+   private static readonly _tmpQB = new THREE.Quaternion();
 
    /** Active FOV tween (null when inactive). */
    private _fovTween: {
@@ -1134,11 +1157,14 @@ export class ThreeService {
       sourceEntry.mountedTo = targetEntry.id;
       this.entitiesSvc.removeStaticBounds(sourceEntry.id);
 
-      // Store physic weight and refresh the FPS controller's resistance.
+      // Register arm-bone physics for weighted mounts.
+      // parentObj is the bone (or model root) the prop was parented to, which is
+      // exactly the starting point for walking up the arm chain.
       if (options?.physic !== undefined) {
          sourceEntry.physic = { weight: options.physic.weight };
+         this._unregisterBonePhysics(sourceEntry.id); // clear any stale entries first
+         this._registerBonePhysics(parentObj, sourceEntry.id, options.physic.weight);
       }
-      this._updateFpsControllerMountedWeight();
    }
 
    /**
@@ -1195,38 +1221,118 @@ export class ThreeService {
       sourceEntry.mountedTo = undefined;
       this.entitiesSvc.updateStaticBounds(sourceEntry.id);
 
-      this._updateFpsControllerMountedWeight();
+      this._unregisterBonePhysics(sourceEntry.id);
    }
 
    /**
-    * Recompute the total physics weight of all props currently mounted onto the
-    * same model the player is sitting in, and push it to the FPS controller so
-    * the model rotation can be damped accordingly.
+    * Walk from `mountBone` up the hierarchy, collecting every bone that belongs
+    * to an arm (left or right, whichever side the mount bone is on).  Stops as
+    * soon as a bone is no longer part of UPPER_LEFT_BONES or UPPER_RIGHT_BONES
+    * (e.g. when we reach the shoulder → spine boundary).
     */
-   private _updateFpsControllerMountedWeight(): void {
-      if (!this.fpsController) return;
-      if (!this.fpsController.isMounted) {
-         this.fpsController.mountedWeight = 0;
-         return;
+   private _armChainFromBone(mountBone: THREE.Object3D): THREE.Bone[] {
+      const chain: THREE.Bone[] = [];
+      let current: THREE.Object3D | null = mountBone;
+      while (current) {
+         if ((current as THREE.Bone).isBone) {
+            const c = canonicalBone(current.name);
+            if (!c) break;
+            const isArmBone =
+               UPPER_LEFT_BONES.has(c) || UPPER_RIGHT_BONES.has(c);
+            if (!isArmBone) break;
+            chain.push(current as THREE.Bone);
+         }
+         current = current.parent;
       }
-      const mountModelRoot = this.fpsController.activeMount?.modelRoot;
-      if (!mountModelRoot) {
-         this.fpsController.mountedWeight = 0;
-         return;
+      return chain;
+   }
+
+   /**
+    * Register bone-physics entries for the arm chain attached to `mountBone`.
+    * Called when a weighted prop is mounted.  Each bone in the chain gets its
+    * own lagging `physicalQuat` that is driven post-animation each frame.
+    */
+   private _registerBonePhysics(
+      mountBone: THREE.Object3D,
+      spawnId: string,
+      weight: number,
+   ): void {
+      const chain = this._armChainFromBone(mountBone);
+      for (const bone of chain) {
+         this._bonePhysicsEntries.push({
+            bone,
+            physicalQuat: bone.quaternion.clone(),
+            weight,
+            spawnId,
+         });
       }
-      // Find the SpawnEntry whose group IS the mount model root.
-      const mountEntry = this.entitiesSvc.spawnEntries.find(
-         (e) => e.group === mountModelRoot,
+   }
+
+   /** Remove all bone-physics entries that belong to the given prop. */
+   private _unregisterBonePhysics(spawnId: string): void {
+      this._bonePhysicsEntries = this._bonePhysicsEntries.filter(
+         (e) => e.spawnId !== spawnId,
       );
-      if (!mountEntry) {
-         this.fpsController.mountedWeight = 0;
-         return;
+   }
+
+   /**
+    * Post-animation bone-physics pass.  Called every frame AFTER the animation
+    * mixer has run so that the mixer's output is used as the "target" and the
+    * physical quaternion lags behind it.
+    *
+    * Design goals:
+    *  • The arm bones holding a heavy prop drag behind the animation target.
+    *  • Deviation from the animation target is capped so the arm never bends
+    *    into a pose the camera would clip through or that looks unnatural.
+    *  • At weight = 0 the behaviour is identical to no physics (exact mixer output).
+    */
+   private _updateBonePhysics(delta: number): void {
+      if (this._bonePhysicsEntries.length === 0) return;
+
+      // Maximum angular deviation the physics is allowed to create relative to
+      // the animation target.  Scales with weight so a light prop (0.2) only
+      // causes a small lag while a heavy one (0.9) can lag more, but never
+      // more than MAX_DEV_RAD from the animation-driven pose.
+      const MAX_DEV_RAD = Math.PI / 4; // 45° hard cap
+
+      const qa = ThreeService._tmpQA;
+      const qb = ThreeService._tmpQB;
+
+      for (const entry of this._bonePhysicsEntries) {
+         const w = Math.max(0, Math.min(1, entry.weight));
+         if (w <= 0) continue;
+
+         // The animation mixer has already written the target into bone.quaternion.
+         const animQuat = entry.bone.quaternion;
+
+         // Lerp the physical quaternion toward the animation target.
+         // Heavier prop → slower follow (lower alpha → more lag).
+         const followSpeed = (1 - w) * 8; // rad/s equivalent
+         const alpha = Math.min(1, followSpeed * delta);
+         entry.physicalQuat.slerp(animQuat, alpha);
+
+         // Clamp: the physical quat must not deviate more than (weight × MAX_DEV_RAD)
+         // from the animation target.  This prevents unnatural bends and stops the
+         // arm from rotating into view-frustum-clipping territory.
+         const maxDev = w * MAX_DEV_RAD;
+         // dot between unit quaternions: |dot| ≡ cos(half-angle).
+         const dot = Math.min(1, Math.abs(entry.physicalQuat.dot(animQuat)));
+         const halfAngle = Math.acos(dot);
+         if (halfAngle > maxDev / 2) {
+            // Slerp back toward animQuat until deviation equals maxDev.
+            const t = (maxDev / 2) / halfAngle;
+            qa.slerpQuaternions(animQuat, entry.physicalQuat, t);
+            entry.physicalQuat.copy(qa);
+         }
+
+         // Write the physics-adjusted quaternion back, overriding the mixer output.
+         animQuat.copy(entry.physicalQuat);
+
+         // Ensure the bone's local matrix is marked dirty for the next world-matrix
+         // update (Three.js marks it automatically when quaternion is mutated through
+         // the setter; direct .copy() skips the setter, so we mark it manually).
+         entry.bone.matrixWorldNeedsUpdate = true;
       }
-      // Sum the weights of all props mounted onto this model.
-      const totalWeight = this.entitiesSvc.spawnEntries
-         .filter((e) => e.mountedTo === mountEntry.id && e.physic != null)
-         .reduce((sum, e) => sum + (e.physic!.weight ?? 0), 0);
-      this.fpsController.mountedWeight = Math.min(1, Math.max(0, totalWeight));
    }
 
    /**
@@ -1239,30 +1345,24 @@ export class ThreeService {
          const vel = entry.physicVelocity;
          const group = entry.group;
 
-         // Apply gravity (affected by weight — heavier ≈ more inertia, same fall rate).
          vel.y -= 15 * delta;
 
-         // Integrate position.
          group.position.y += vel.y * delta;
          group.position.x += vel.x * delta;
          group.position.z += vel.z * delta;
 
-         // Floor collision.
          const floorY = this.worldSvc.getFloorHeight(
             group.position.x,
             group.position.z,
          );
          if (group.position.y < floorY) {
             group.position.y = floorY;
-            // Dampen bounce based on weight; heavier = less bounce.
             const bounceFactor = Math.max(0, 0.3 - entry.physic.weight * 0.3);
             vel.y = Math.abs(vel.y) > 0.2 ? -vel.y * bounceFactor : 0;
-            // Friction on XZ.
             vel.x *= 0.8;
             vel.z *= 0.8;
          }
 
-         // Rebuild collision bounds after position change.
          if (entry.collisionEnabled !== false) {
             this.entitiesSvc.updateStaticBounds(entry.id);
          }
@@ -2055,6 +2155,7 @@ export class ThreeService {
 
       this._updatePhysicsProps(delta);
       this.entitiesSvc.updateAnimations(delta);
+      this._updateBonePhysics(delta);
       this._updateSfx(delta);
       this.entitiesSvc.separate(0.7);
 
