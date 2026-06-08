@@ -425,6 +425,20 @@ export interface PropMountOptions {
     * animation's intended pose. Higher weight = lazier, more resistant response.
     */
    physic?: PropPhysicOptions;
+   /**
+    * Arm-bone rotation lag for a "heavy prop" feel.
+    * The prop is parented to the grip bone rigidly; the arm bones' rotations
+    * slerp toward the animation target so the whole arm (and prop) drags
+    * behind when the character turns or swings.
+    *
+    * `weight` ∈ [0, 1]: 0 = instant follow (no lag), 1 = very heavy / slow.
+    *
+    * `boneName` — optional explicit bone to start the lag chain from.
+    * Defaults to the resolved grip bone (from `targetBoneToMount` or the
+    * mount-point's authored bone name).  The chain automatically walks up
+    * through all arm bones on that side.
+    */
+   boneLag?: { weight: number; boneName?: string };
 }
 
 /**

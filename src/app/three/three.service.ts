@@ -39,16 +39,22 @@ import {
 interface _BonePhysicsEntry {
    bone: THREE.Bone;
    /**
-    * Current physical orientation stored in **world space**.
-    * Working in world space means both animation-driven pose changes AND model-root
-    * rotation contribute to the target, so the arm lags correctly in both cases.
+    * Lagging quaternion stored in **world space** so that root rotation, jumping,
+    * and falling all contribute to the lag — not just the bone's local animation.
     */
    physicalWorldQuat: THREE.Quaternion;
-   /** Weight [0,1]: higher = more inertia, slower to follow the animation target. */
+   /**
+    * World-space angular velocity (axis × speed, rad/s).
+    * Driven by the spring force each frame.
+    */
+   angularVelocity: THREE.Vector3;
+   /** Weight [0,1]: higher = more inertia / more oscillation. */
    weight: number;
    /** ID of the mounted prop that registered this entry; used for cleanup on unmount. */
    spawnId: string;
 }
+
+
 
 export type { SpawnEntry, EntityEntry };
 
@@ -116,7 +122,6 @@ export class ThreeService {
    /** Scratch quaternions reused each frame to avoid per-frame allocation. */
    private static readonly _tmpQA = new THREE.Quaternion();
    private static readonly _tmpQB = new THREE.Quaternion();
-   private static readonly _tmpQC = new THREE.Quaternion();
 
    /** Active FOV tween (null when inactive). */
    private _fovTween: {
@@ -1167,8 +1172,26 @@ export class ThreeService {
       // exactly the starting point for walking up the arm chain.
       if (options?.physic !== undefined) {
          sourceEntry.physic = { weight: options.physic.weight };
-         this._unregisterBonePhysics(sourceEntry.id); // clear any stale entries first
+         this._unregisterBonePhysics(sourceEntry.id);
          this._registerBonePhysics(parentObj, sourceEntry.id, options.physic.weight);
+      }
+
+      // ── boneLag: arm rotation lag ─────────────────────────────────────────
+      // The prop is already parented to the grip bone above (rigid attachment).
+      // Apply rotation lag to the arm-bone chain so the whole arm + prop
+      // drags behind the animation when the character turns or swings.
+      // The lag chain is walked automatically up through UPPER_*_BONES.
+      if (options?.boneLag !== undefined) {
+         // Resolve the chain root bone: explicit override → resolved grip bone.
+         let lagBone: THREE.Object3D = parentObj;
+         if (options.boneLag.boneName) {
+            const explicit =
+               this.findBone(targetEntry.name, options.boneLag.boneName) ??
+               targetEntry.group.getObjectByName(options.boneLag.boneName);
+            if (explicit) lagBone = explicit;
+         }
+         this._unregisterBonePhysics(sourceEntry.id);
+         this._registerBonePhysics(lagBone, sourceEntry.id, options.boneLag.weight);
       }
    }
 
@@ -1262,15 +1285,15 @@ export class ThreeService {
       spawnId: string,
       weight: number,
    ): void {
-      // Ensure world matrices are up-to-date before sampling.
-      mountBone.updateWorldMatrix(true, false);
       const chain = this._armChainFromBone(mountBone);
-      const worldQuat = new THREE.Quaternion();
       for (const bone of chain) {
+         bone.updateWorldMatrix(true, false);
+         const worldQuat = new THREE.Quaternion();
          bone.getWorldQuaternion(worldQuat);
          this._bonePhysicsEntries.push({
             bone,
-            physicalWorldQuat: worldQuat.clone(), // seed with current world pose — no snap on attach
+            physicalWorldQuat: worldQuat,
+            angularVelocity: new THREE.Vector3(),
             weight,
             spawnId,
          });
@@ -1285,82 +1308,118 @@ export class ThreeService {
    }
 
    /**
-    * Post-animation bone-physics pass — runs every frame AFTER the animation mixer.
+    * Post-animation bone-physics pass — underdamped angular spring-damper in
+    * world space.  Called every frame AFTER the animation mixer has run.
     *
-    * All state is kept in **world space** so that both the animation pose and the
-    * model-root rotation contribute to the lag target.  That means:
+    * The spring pulls `physicalWorldQuat` toward the animation-target world
+    * quaternion.  Underdamping (damping < 2√stiffness) gives the cartoony
+    * overshoot-and-oscillate feel.  The prop is rigidly parented to the bone
+    * so it rides along, landing exactly at the grip point when the spring
+    * settles (no residual offset).
     *
-    *  • Turning the character → the arm lags in world space, just like carrying
-    *    a real heavy object that has rotational inertia.
-    *  • The prop (child of the bone) stays at the correct local offset from the
-    *    bone; its world position drifts smoothly rather than snapping.
-    *
-    * Per bone:
-    *  1. Ensure world matrices are current after the mixer ran.
-    *  2. Sample animation-driven world quaternion (target).
-    *  3. Slerp physicalWorldQuat toward target — heavier → slower follow.
-    *  4. Clamp: cap angular deviation from target to weight × 45° so the arm
-    *     never bends into an unnatural or camera-clipping pose.
-    *  5. Convert physicalWorldQuat back to bone-local space and write it,
-    *     overriding the mixer output for that bone.
+    * Processing order is leaf → root (hand → forearm → upper arm) so that
+    * parent world matrices are always animation-driven when each bone is sampled.
     */
    private _updateBonePhysics(delta: number): void {
       if (this._bonePhysicsEntries.length === 0) return;
 
-      // Hard cap on how far the physical pose can deviate from the animation target.
-      const MAX_DEV_RAD = Math.PI / 4; // 45°
-
-      // Reusable scratch quaternions.
-      const animWorldQuat   = ThreeService._tmpQA;
-      const parentWorldQuat = ThreeService._tmpQB;
-      const localQuat       = ThreeService._tmpQC;
+      // Two scratch quaternions shared across all iterations.
+      const qa = ThreeService._tmpQA; // parentWorldQuat, then displacement dq
+      const qb = ThreeService._tmpQB; // targetWorldQuat, then step quaternion
 
       for (const entry of this._bonePhysicsEntries) {
          const w = Math.max(0, Math.min(1, entry.weight));
          if (w <= 0) continue;
 
-         // Step 1: refresh world matrices up the parent chain (ancestors may have
-         // moved due to animation or model-root rotation this frame).
-         entry.bone.updateWorldMatrix(true, false);
+         const parent = entry.bone.parent;
+         if (!parent) continue;
 
-         // Step 2: animation-driven world orientation.
-         entry.bone.getWorldQuaternion(animWorldQuat);
+         // ── Compute target world quat once and keep it ───────────────────
+         // parent.updateWorldMatrix(true, false) walks ancestors and refreshes
+         // their world matrices from the just-animated local matrices — this is
+         // safe because we process leaf→root so no ancestor has been written yet.
+         parent.updateWorldMatrix(true, false);
+         parent.getWorldQuaternion(qa);               // qa = parentWorldQuat
+         qb.copy(qa).multiply(entry.bone.quaternion); // qb = targetWorldQuat (animation)
 
-         // Step 3: lag physicalWorldQuat toward the animation world target.
-         // followSpeed → 0 as weight → 1 (completely frozen at w=1).
-         const followSpeed = (1 - w) * 8; // ~rad/s
-         entry.physicalWorldQuat.slerp(animWorldQuat, Math.min(1, followSpeed * delta));
+         // Cache parentWorldQuat components — we need them again at write-back
+         // without an extra getWorldQuaternion call.
+         const px = qa.x, py = qa.y, pz = qa.z, pw = qa.w;
 
-         // Step 4: clamp deviation so the arm stays within a natural range.
-         const maxDev = w * MAX_DEV_RAD;
-         const dot = Math.min(1, Math.abs(entry.physicalWorldQuat.dot(animWorldQuat)));
-         const halfAngle = Math.acos(dot);
-         if (halfAngle > maxDev / 2) {
-            // Pull physicalWorldQuat back toward animWorldQuat until it sits on the
-            // boundary of the allowed cone.
-            const t = (maxDev / 2) / halfAngle;
-            entry.physicalWorldQuat.slerpQuaternions(
-               animWorldQuat,
-               entry.physicalWorldQuat,
-               t,
-            );
-         }
+         // ── Angular spring-damper ────────────────────────────────────────
+         // Stiffness / damping scale with weight so heavier = slower & bouncier.
+         // Underdamped when damping < 2√stiffness (cartoony oscillation).
+         //   weight≈0 → stiffness≈55, damping≈10 → near-instant snap
+         //   weight≈1 → stiffness≈14, damping≈3  → slow, bouncy
+         const stiffness = 55 * (1 - w * 0.75);
+         const damping   = 10 * (1 - w * 0.70);
 
-         // Step 5: convert world-space physical quat → bone-local quat.
-         // localQuat = parent_world_quat⁻¹ × physicalWorldQuat
-         if (entry.bone.parent) {
-            entry.bone.parent.getWorldQuaternion(parentWorldQuat);
-            localQuat
-               .copy(parentWorldQuat)
-               .invert()
-               .multiply(entry.physicalWorldQuat);
+         // Angular displacement: dq = targetWorldQuat × conj(physicalWorldQuat)
+         // This is the left-multiplication delta that takes physical → target.
+         qa.copy(entry.physicalWorldQuat).conjugate().premultiply(qb);
+         qa.normalize();
+         const halfAngle = Math.acos(Math.max(-1, Math.min(1, qa.w)));
+         const sinHalf   = Math.sin(halfAngle);
+
+         if (sinHalf > 1e-6) {
+            const invSin = 1 / sinHalf;
+            const angle  = halfAngle * 2;
+            const ax = qa.x * invSin;
+            const ay = qa.y * invSin;
+            const az = qa.z * invSin;
+            entry.angularVelocity.x += (stiffness * angle * ax - damping * entry.angularVelocity.x) * delta;
+            entry.angularVelocity.y += (stiffness * angle * ay - damping * entry.angularVelocity.y) * delta;
+            entry.angularVelocity.z += (stiffness * angle * az - damping * entry.angularVelocity.z) * delta;
          } else {
-            localQuat.copy(entry.physicalWorldQuat);
+            entry.angularVelocity.multiplyScalar(Math.max(0, 1 - damping * delta));
          }
 
-         // Write back — .copy() calls the Quaternion onChange callback, which
-         // automatically marks the bone's local matrix dirty.
-         entry.bone.quaternion.copy(localQuat);
+         // Integrate angular velocity → rotate physicalWorldQuat.
+         const speed = entry.angularVelocity.length();
+         if (speed > 1e-6) {
+            const stepAngle = speed * delta;
+            const sh = Math.sin(stepAngle * 0.5) / speed;
+            // Reuse qb as stepQuat (targetWorldQuat is no longer needed as a quat
+            // — we cached the parent components above for the write-back).
+            const stepQuat = qb.set(
+               entry.angularVelocity.x * sh,
+               entry.angularVelocity.y * sh,
+               entry.angularVelocity.z * sh,
+               Math.cos(stepAngle * 0.5),
+            );
+            entry.physicalWorldQuat.premultiply(stepQuat).normalize();
+         }
+
+         // ── Hard cap: clamp to weight×45° from animation target ──────────
+         // Recompute targetWorldQuat from the cached parentWorldQuat components.
+         qa.set(px, py, pz, pw).multiply(entry.bone.quaternion);  // qa = targetWorldQuat
+         const MAX_DEV = w * (Math.PI / 4);
+         const capDot  = Math.min(1, Math.abs(entry.physicalWorldQuat.dot(qa)));
+         const capHalf = Math.acos(capDot);
+         if (capHalf > MAX_DEV / 2) {
+            const t = (MAX_DEV / 2) / capHalf;
+            entry.physicalWorldQuat.slerpQuaternions(qa, entry.physicalWorldQuat, t);
+            // Project out velocity component that would immediately push back over
+            // the boundary so the spring doesn't fight the cap next frame.
+            if (sinHalf > 1e-6) {
+               const ax = qa.x / sinHalf, ay = qa.y / sinHalf, az = qa.z / sinHalf;
+               const proj = entry.angularVelocity.x * ax +
+                            entry.angularVelocity.y * ay +
+                            entry.angularVelocity.z * az;
+               if (proj > 0) {
+                  entry.angularVelocity.x -= proj * ax;
+                  entry.angularVelocity.y -= proj * ay;
+                  entry.angularVelocity.z -= proj * az;
+               }
+            }
+         }
+
+         // ── Write back as local quat ─────────────────────────────────────
+         // bone.quaternion = inv(parentWorldQuat) × physicalWorldQuat
+         // Reconstruct inv(parentWorldQuat) from cached components (no extra call).
+         qa.set(-px, -py, -pz, pw); // conjugate of unit quat = inverse
+         entry.bone.quaternion.copy(qa.multiply(entry.physicalWorldQuat));
+         entry.bone.matrixWorldNeedsUpdate = true;
       }
    }
 
@@ -2337,6 +2396,7 @@ export class ThreeService {
       this.scriptAPI = null;
       this._scriptApis = new WeakMap<GameScript, GameScriptAPI>();
       this._scriptActions.clear();
+      this._bonePhysicsEntries = [];
       this.clearSfx();
       if (this._splashTexture) {
          this._splashTexture.dispose();

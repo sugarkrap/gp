@@ -16,6 +16,16 @@ interface PlayerData {
    animation?: PlayerAnimation;
 }
 
+export enum PLAYER_ACTION_TYPE {
+   CLEAN = 'clean',
+}
+
+export interface PlayerAction {
+   type: PLAYER_ACTION_TYPE;
+   timestamp: number;
+   transform: Transform;
+}
+
 export class MainServerScript implements ServerScript {
    players = new Map<string, Partial<PlayerData>>();
    private preparePlayersSpawnList() {
@@ -50,6 +60,15 @@ export class MainServerScript implements ServerScript {
             server.emitEvent('server:animationChange', { playerId, ...data });
          },
       );
+
+      server.onEvent<PlayerAction>('client:playerAction', (data, playerId) => {
+         if (data.type === PLAYER_ACTION_TYPE.CLEAN) {
+            server.emitEvent('server:playerClean', {
+               playerId,
+               transform: data.transform,
+            });
+         }
+      });
    }
 
    async onPlayerConnect(
