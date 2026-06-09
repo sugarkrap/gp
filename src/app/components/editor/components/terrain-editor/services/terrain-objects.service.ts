@@ -592,6 +592,18 @@ export class TerrainObjectsService {
   removePrefabInstance(instanceId: string): void {
     const inst = this._prefabInstances.get(instanceId);
     if (!inst) return;
+
+    // Detach TC before removing the group so TransformControls stops
+    // trying to update an object no longer in the scene graph.
+    const tc = this.sceneService.transformControls;
+    if (tc && (tc as any).object === inst.parentGroup) {
+      tc.detach();
+      tc.getHelper().visible = false;
+    }
+    if (this.selectedPrefabInstanceId() === instanceId) {
+      this.selectedPrefabInstanceId.set(null);
+    }
+
     for (const objId of inst.objectIds) {
       this.deleteObject(objId);
     }
