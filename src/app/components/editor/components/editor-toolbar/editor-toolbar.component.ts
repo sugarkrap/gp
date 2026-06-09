@@ -30,6 +30,7 @@ import { RoadToolComponent } from "../road-tool/road-tool.component";
 import { PropPaletteComponent } from "../prop-palette/prop-palette.component";
 import { PrefabRegistryService } from "../../../../common/services/prefab-registry.service";
 import type { Prefab } from "../../../../common/models/prefab.model";
+import { ContextMenuComponent, type ContextMenuItem } from "../../../shared/context-menu/context-menu.component";
 
 @Component({
   selector: "app-editor-toolbar",
@@ -42,6 +43,7 @@ import type { Prefab } from "../../../../common/models/prefab.model";
     RoadToolComponent,
     Select,
     PropPaletteComponent,
+    ContextMenuComponent,
   ],
   templateUrl: "./editor-toolbar.component.html",
   styleUrl: "./editor-toolbar.component.css",
@@ -337,6 +339,31 @@ export class EditorToolbarComponent {
     e.preventDefault();
     this.dragSpawn.startDragPrefab(prefab);
   }
+
+  prefabContextMenu = signal<{ x: number; y: number; prefab: Prefab } | null>(null);
+
+  readonly prefabMenuItems: ContextMenuItem[] = [
+    { label: '✏️ Edit', value: 'edit' },
+    { label: '🗑 Delete', value: 'delete', danger: true },
+  ];
+
+  onPrefabContextMenu(e: MouseEvent, prefab: Prefab): void {
+    e.preventDefault();
+    this.prefabContextMenu.set({ x: e.clientX, y: e.clientY, prefab });
+  }
+
+  onPrefabMenuSelect(action: string): void {
+    const ctx = this.prefabContextMenu();
+    this.prefabContextMenu.set(null);
+    if (!ctx) return;
+    if (action === 'edit') {
+      this.editPrefabRequest.emit(ctx.prefab);
+    } else if (action === 'delete') {
+      void this.prefabRegistry.deletePrefab(ctx.prefab.id);
+    }
+  }
+
+  editPrefabRequest = output<Prefab>();
 
   deleteObjectRequest = output<string>();
   deleteMultipleRequest = output<string[]>();

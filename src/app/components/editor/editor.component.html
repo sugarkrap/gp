@@ -18,16 +18,16 @@
     (viewTabChange)="onViewTabChange($event)"
     (prefabTabClick)="onEnterPrefab()"
     (requestPropTool)="onPropToolChange($event)"
-  />
-
-  @if (editorViewMode() === 'prefab') {
-    <app-prefab-editor
-      #prefabEditorRef
-      [activePrefab]="activePrefab()"
-      (exit)="onPrefabExit()"
-      (prefabSaved)="onPrefabSaved($event)"
-    />
-  }
+  >
+    @if (editorViewMode() === 'prefab') {
+      <app-prefab-editor
+        #prefabEditorRef
+        [activePrefab]="activePrefab()"
+        (exit)="onPrefabExit()"
+        (prefabSaved)="onPrefabSaved($event)"
+      />
+    }
+  </app-terrain-editor>
 
   <app-editor-toolbar
     [activeTool]="activeTool()"
