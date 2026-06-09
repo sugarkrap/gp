@@ -28,6 +28,8 @@ import {
 } from "../../../../common/models/game-object.model";
 import { RoadToolComponent } from "../road-tool/road-tool.component";
 import { PropPaletteComponent } from "../prop-palette/prop-palette.component";
+import { PrefabRegistryService } from "../../../../common/services/prefab-registry.service";
+import type { Prefab } from "../../../../common/models/prefab.model";
 
 @Component({
   selector: "app-editor-toolbar",
@@ -52,6 +54,7 @@ export class EditorToolbarComponent {
   boundsSvc = inject(BoundsService);
   camerasSvc = inject(PropCamerasService);
   mountsSvc = inject(PropMountsService);
+  prefabRegistry = inject(PrefabRegistryService);
 
   /** Color-only textures paint as localized per-vertex decals. */
   readonly colorTextures = computed(() =>
@@ -327,6 +330,12 @@ export class EditorToolbarComponent {
     if (e.button !== 0) return;
     e.preventDefault(); // prevent text selection during drag
     this.dragSpawn.startDrag(obj);
+  }
+
+  onPrefabThumbMouseDown(e: MouseEvent, prefab: Prefab): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    this.dragSpawn.startDragPrefab(prefab);
   }
 
   deleteObjectRequest = output<string>();

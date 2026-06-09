@@ -58,6 +58,7 @@ import { TerrainGhostService } from "./services/terrain-ghost.service";
 import { TerrainRoadService } from "./services/terrain-road.service";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { AssetRegistryService } from "../../../../common/services/asset-registry.service";
+import type { Prefab } from "../../../../common/models/prefab.model";
 
 @Component({
   selector: "app-terrain-editor",
@@ -1983,6 +1984,19 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
+    const draggedPrefab = this.dragSpawnSvc.draggingPrefab();
+    if (draggedPrefab) {
+      const point = this.objectsSvc.raycastTerrain(e);
+      if (point) {
+        if (!this._ghostShownForId) {
+          this.ghostSvc.showPrefabGhost();
+          this._ghostShownForId = draggedPrefab.id;
+        }
+        this.ghostSvc.moveGhost(point);
+      }
+      return;
+    }
+
     if (!this.isPainting) return;
     const tool = this.activeTool();
     if (tool === "sculpt") this.sculpt.sculpt(e);
@@ -2008,7 +2022,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.arrowTipVisible.set(false);
     this.hoverLabel.set(null);
     // Hide ghost when leaving canvas but keep drag alive — onDocumentMouseUp handles cancel.
-    if (!this.dragSpawnSvc.dragging()) {
+    if (!this.dragSpawnSvc.dragging() && !this.dragSpawnSvc.draggingPrefab()) {
       this.onMouseUp();
     }
   }
@@ -2047,6 +2061,21 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
+    // Prefab drag-spawn drop.
+    const draggedPrefab = this.dragSpawnSvc.draggingPrefab();
+    if (draggedPrefab) {
+      const point = e ? this.objectsSvc.raycastTerrain(e) : null;
+      this.ghostSvc.clearGhost();
+      this._ghostShownForId = null;
+      document.body.style.cursor = "";
+      this.dragSpawnSvc.endDrag();
+      if (point) {
+        this._doSpawnPrefab(draggedPrefab, point);
+        this.historySvc.pushSnapshot();
+      }
+      return;
+    }
+
     if (this.isPainting) {
       const tool = this.activeTool();
       if (tool === "sculpt" || tool === "paint") {
@@ -2065,10 +2094,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   @HostListener("document:mousemove", ["$event"])
   onDocumentMouseMove(e: MouseEvent): void {
     if (this.editorViewMode() === "prefab") return;
-    if (!this.dragSpawnSvc.dragging()) return;
+    if (!this.dragSpawnSvc.dragging() && !this.dragSpawnSvc.draggingPrefab()) return;
     document.body.style.cursor = "grabbing";
-    // If the event target is the canvas, onMouseMove handles the ghost.
-    // Otherwise just update the cursor; no terrain hit possible outside the canvas.
   }
 
   @HostListener("document:mouseup", ["$event"])
@@ -2076,7 +2103,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (this.editorViewMode() === "prefab") return;
     document.body.style.cursor = "";
     // Cancel drag if released outside the canvas.
-    if (e.button === 0 && this.dragSpawnSvc.dragging()) {
+    if (e.button === 0 && (this.dragSpawnSvc.dragging() || this.dragSpawnSvc.draggingPrefab())) {
       this.ghostSvc.clearGhost();
       this._ghostShownForId = null;
       this.dragSpawnSvc.endDrag();
@@ -2270,8 +2297,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   onWheel(e: WheelEvent): void {
     e.preventDefault();
-    // While dragging a prop, wheel rotates the ghost instead of zooming.
-    if (this.dragSpawnSvc.dragging()) {
+    // While dragging a prop or prefab, wheel rotates the ghost instead of zooming.
+    if (this.dragSpawnSvc.dragging() || this.dragSpawnSvc.draggingPrefab()) {
       this.ghostSvc.rotateGhostY(e.deltaY * 0.005);
       return;
     }
@@ -2280,6 +2307,28 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     const delta = e.deltaY * 0.02;
     this.sceneSvc.camera.position.addScaledVector(dir, -delta);
     this.sceneSvc.controls.target.addScaledVector(dir, -delta);
+  }
+
+  // ─── Prefab spawn ─────────────────────────────────────────────────────────────
+
+  private _doSpawnPrefab(prefab: Prefab, dropPoint: THREE.Vector3): void {
+    const ghostRot = this.ghostSvc.ghostRotationY();
+    const cos = Math.cos(ghostRot);
+    const sin = Math.sin(ghostRot);
+    for (const pObj of prefab.objects) {
+      const def = this.assetRegistry.objects().find((o) => o.id === pObj.defId);
+      if (!def) continue;
+      // Rotate the object's relative position by the ghost Y rotation.
+      const [rx, , rz] = pObj.position;
+      const worldX = dropPoint.x + cos * rx - sin * rz;
+      const worldZ = dropPoint.z + sin * rx + cos * rz;
+      const worldY = dropPoint.y + pObj.position[1];
+      const point = new THREE.Vector3(worldX, worldY, worldZ);
+      this.objectsSvc.doSpawn(def, point, {
+        rotationY: ((pObj.rotation[1] * Math.PI) / 180) + ghostRot,
+        scale: pObj.scale,
+      });
+    }
   }
 
   // ─── Animate ─────────────────────────────────────────────────────────────────

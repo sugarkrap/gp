@@ -177,6 +177,24 @@
               }
             </div>
           }
+          @if (prefabRegistry.prefabs().length) {
+            <p class="cat-header">🧩 Prefabs</p>
+            <div class="model-grid">
+              @for (pfb of prefabRegistry.prefabs(); track pfb.id) {
+                <div
+                  class="model-thumb prefab-thumb"
+                  draggable="false"
+                  [class.dragging]="dragSpawn.draggingPrefab()?.id === pfb.id"
+                  [title]="pfb.name"
+                  (mousedown)="onPrefabThumbMouseDown($event, pfb)"
+                >
+                  <span class="prefab-thumb-icon">🧩</span>
+                  <span class="model-thumb-name">{{ pfb.name }}</span>
+                </div>
+              }
+            </div>
+          }
+
           @if (!selectedObjectId()) {
             <p class="hint">Select an object to spawn,<br>or Ctrl+click to mark for deletion.</p>
           } @else {

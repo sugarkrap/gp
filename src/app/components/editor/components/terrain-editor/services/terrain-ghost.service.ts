@@ -64,12 +64,32 @@ export class TerrainGhostService {
     this.ghostGroup = root;
   }
 
+  showPrefabGhost(): void {
+    this.clearGhost();
+    const root = new THREE.Group();
+    const ghostMat = new THREE.MeshStandardMaterial({
+      color: 0xffaa00,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), ghostMat);
+    mesh.position.y = 0.6;
+    root.add(mesh);
+    this.sceneService.scene.add(root);
+    this.ghostGroup = root;
+  }
+
   moveGhost(pos: THREE.Vector3): void {
     if (this.ghostGroup) this.ghostGroup.position.copy(pos);
   }
 
   rotateGhostY(deltaRad: number): void {
     if (this.ghostGroup) this.ghostGroup.rotation.y += deltaRad;
+  }
+
+  ghostRotationY(): number {
+    return this.ghostGroup?.rotation.y ?? 0;
   }
 
   clearGhost(): void {

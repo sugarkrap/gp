@@ -163,13 +163,15 @@ export class TerrainObjectsService {
 
   // ─── Spawning ─────────────────────────────────────────────────────────────────
 
-  doSpawn(def: GameObject, point: THREE.Vector3): void {
+  doSpawn(def: GameObject, point: THREE.Vector3, opts?: { rotationY?: number; scale?: [number, number, number] }): void {
     const id =
       this._nextSpawnId ??
       "placed-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
     const color = def.defaultColor ?? "#ffffff";
     const root = new THREE.Group();
     root.position.set(point.x, point.y, point.z);
+    if (opts?.rotationY) root.rotation.y = opts.rotationY;
+    if (opts?.scale) root.scale.set(...opts.scale);
 
     let placed: PlacedObject;
 

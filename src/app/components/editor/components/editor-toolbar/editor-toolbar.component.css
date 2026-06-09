@@ -823,3 +823,19 @@
 .cp-label {
   font-size: 11px;
 }
+
+.prefab-thumb {
+  background: var(--preview-url, #2a2d35) center/cover no-repeat;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.prefab-thumb-icon {
+  font-size: 22px;
+  margin-bottom: 2px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
