@@ -1126,7 +1126,9 @@ export class ThreeService {
             }
          }
 
-         if (entry.collisionEnabled !== false) {
+         // Physics-enabled (movable) props are handled by the impulse system below;
+         // registering them as static obstacles would cause the player to step on top.
+         if (entry.collisionEnabled !== false && !entry.physics?.position) {
             this.entitiesSvc.updateStaticBounds(entry.id);
          }
       }
@@ -1195,17 +1197,26 @@ export class ThreeService {
       }
 
       // ── Player → prop impulse ────────────────────────────────────────────
-      // Treat the player as infinite mass: only the prop moves.
       const fps = this.fpsController;
       if (fps && !fps.isMounted) {
          const playerPos = fps.bodyPosition;
          const playerVel = (fps as unknown as { velocity: THREE.Vector3 }).velocity;
          const PLAYER_R = 0.3;
+         // bodyPosition is the eye/camera when free-FPS, so feet = eye - eyeHeight.
+         const playerFeetY = playerPos.y - fps.eyeHeight;
+         const playerHeadY = playerPos.y;
 
          for (const entry of physProps) {
             if (!entry.physics?.position) continue;
 
             const propPos = entry.group.position;
+            const scaleY = entry.group.scale.y;
+            const propMinY = propPos.y + (entry.localBbox?.min.y ?? -0.5) * scaleY;
+            const propMaxY = propPos.y + (entry.localBbox?.max.y ??  0.5) * scaleY;
+
+            // Skip if there is no vertical overlap between player and prop.
+            if (propMinY >= playerHeadY || propMaxY <= playerFeetY) continue;
+
             const propR = entry.localBbox
                ? Math.max(
                     entry.localBbox.max.x - entry.localBbox.min.x,
@@ -1223,20 +1234,25 @@ export class ThreeService {
             const nx = dx / dist;
             const nz = dz / dist;
 
-            // Push prop out of player.
-            const overlap = minDist - dist;
-            propPos.x += nx * overlap;
-            propPos.z += nz * overlap;
+            const playerMass = fps.weight;
+            const propMass = Math.max(0.01, entry.physics?.weight ?? 0.5);
+            const totalMass = playerMass + propMass;
+            const propShare = playerMass / totalMass;
+            const playerShare = propMass / totalMass;
 
-            // Apply impulse only if player is moving toward the prop.
+            // Split the position correction by mass so heavy props push the player back.
+            const overlap = minDist - dist;
+            propPos.x += nx * overlap * propShare;
+            propPos.z += nz * overlap * propShare;
+            playerPos.x -= nx * overlap * playerShare;
+            playerPos.z -= nz * overlap * playerShare;
+
+            // Apply velocity impulse only if player is moving toward the prop.
             const relVn = playerVel.x * nx + playerVel.z * nz;
             if (relVn > 0) {
                const propVel = entry.physicVelocity!;
                const restitution = 0.4;
-               const playerMass = fps.weight;
-               const propMass = Math.max(0.01, entry.physics?.weight ?? 0.5);
-               // Mass-weighted: heavier prop resists more; if player too light, impulse is small.
-               const impulseMag = (1 + restitution) * relVn * playerMass / (playerMass + propMass);
+               const impulseMag = (1 + restitution) * relVn * playerMass / totalMass;
                propVel.x += impulseMag * nx;
                propVel.z += impulseMag * nz;
 
