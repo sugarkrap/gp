@@ -7,7 +7,6 @@
     [currentMapName]="currentMapName()"
     [propActiveTool]="propActiveTool()"
     [editorViewMode]="editorViewMode()"
-    [hidden]="editorViewMode() === 'prefab'"
     (openNew)="onOpenNew()"
     (openLoad)="onOpenLoad()"
     (openLoadProp)="onOpenLoadProp()"
@@ -17,6 +16,7 @@
     (toolChangeRequest)="onToolChange($event)"
     (fileDrop)="onFileDrop($event)"
     (viewTabChange)="onViewTabChange($event)"
+    (prefabTabClick)="onEnterPrefab()"
     (requestPropTool)="onPropToolChange($event)"
   />
 

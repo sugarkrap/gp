@@ -131,6 +131,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   fileDrop = output<File>();
   toolChangeRequest = output<EditorTool>();
   viewTabChange = output<"scene" | "prop">();
+  prefabTabClick = output<void>();
   /** Ask the parent to set the active prop tool (e.g. 'animate' after an FBX-anim drop). */
   requestPropTool = output<string | null>();
   /** Fired when the user requests deletion of selected placed objects (Del key).

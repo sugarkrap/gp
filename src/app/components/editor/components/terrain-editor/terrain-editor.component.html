@@ -63,6 +63,11 @@
       [disabled]="!hasSelection()"
       (click)="hasSelection() && activeViewTab.set('prop')"
     >Prop</button>
+    <button
+      class="view-tab-btn"
+      [class.active]="editorViewMode() === 'prefab'"
+      (click)="prefabTabClick.emit()"
+    >Prefab</button>
 
     @if (navMode()) {
       <span class="nav-hint">WASD · E/Q up-down · Right-drag to look</span>
@@ -78,6 +83,7 @@
 
   <canvas
     #canvas
+    [hidden]="editorViewMode() === 'prefab'"
     [class]="'cursor-' + (navMode() ? 'nav' : activeTool())"
     (mousedown)="onMouseDown($event)"
     (mousemove)="onMouseMove($event)"
@@ -87,6 +93,7 @@
     (contextmenu)="$event.preventDefault()"
   ></canvas>
 
+  @if (editorViewMode() !== 'prefab') {
   @if (activeViewTab() === 'scene') {
     @if (activeTool() === 'select') {
       <div class="select-status">
@@ -160,4 +167,5 @@
       (cancelled)="onBoneMatchCancel()"
     />
   }
+  } <!-- end @if editorViewMode !== 'prefab' -->
 </div>
