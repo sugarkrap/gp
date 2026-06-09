@@ -149,8 +149,8 @@ class Dirt implements GameScript {
          this._overlayRafId = requestAnimationFrame(tick);
       });
 
-      game.onEvent('server:playerClean', () => {
-         this.clean(game);
+      game.onEvent<{ transform: { position: { x: number; y: number; z: number }; rotation: { x: number; y: number; z: number; w: number } } }>('server:playerClean', ({ transform }) => {
+         this.clean(game, transform.position, transform.rotation);
       });
    }
 
@@ -233,10 +233,14 @@ class Dirt implements GameScript {
       this.logTotalDirtLeftPercentage();
    }
 
-   private clean(game: GameScriptAPI): boolean {
+   private clean(
+      game: GameScriptAPI,
+      positionOverride?: { x: number; y: number; z: number },
+      quaternionOverride?: { x: number; y: number; z: number; w: number },
+   ): boolean {
       const controller = game.get('fps.controller');
-      const position = controller.get('position');
-      const quaternion = controller.get('quaternion');
+      const position = positionOverride ?? controller.get('position');
+      const quaternion = quaternionOverride ?? controller.get('quaternion');
       const [hits, hitPosition] = game.decalMap.apply(
          'Layer 2',
          {
