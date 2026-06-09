@@ -1429,6 +1429,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
               this.objectsSvc.snapshotPrefabGroupPose();
             } else {
               this.sceneSvc.controls.enabled = this.navMode();
+              this._snapSelectedPrefabToNearestCp();
               this.objectsSvc.refreshPlacedList();
               this.spawnersSvc.refreshSpawnerList();
               this.sceneSvc.hasChanges.set(true);
@@ -2558,7 +2559,67 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   private _doSpawnPrefab(prefab: Prefab, dropPoint: THREE.Vector3): void {
     const ghostRot = this.ghostSvc.ghostRotationY();
-    this.objectsSvc.doSpawnPrefabGroup(prefab, dropPoint, ghostRot);
+    const instanceId = this.objectsSvc.doSpawnPrefabGroup(prefab, dropPoint, ghostRot);
+    // Select the whole prefab group, not the last spawned individual prop.
+    this.objectsSvc.selectPrefabInstance(instanceId);
+  }
+
+  /** After a gizmo drag ends, snap the selected prefab to the nearest CP pair. */
+  private _snapSelectedPrefabToNearestCp(): void {
+    const instId = this.objectsSvc.selectedPrefabInstanceId();
+    if (!instId) return;
+    const inst = this.objectsSvc.getPrefabInstance(instId);
+    if (!inst || !inst.connectingPoints.length) return;
+
+    const SNAP_DIST = 2;
+    const rotY = inst.parentGroup.rotation.y;
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    const origin = inst.parentGroup.position;
+
+    const myCpWorlds = inst.connectingPoints.map((cp) => ({
+      cp,
+      world: new THREE.Vector3(
+        origin.x + cos * cp.position[0] - sin * cp.position[2],
+        origin.y + cp.position[1],
+        origin.z + sin * cp.position[0] + cos * cp.position[2],
+      ),
+    }));
+
+    let bestPos: THREE.Vector3 | null = null;
+    let bestDist = SNAP_DIST;
+
+    for (const other of this.objectsSvc.prefabInstanceList()) {
+      if (other.id === instId) continue; // skip self
+      other.parentGroup.updateMatrixWorld(false);
+      for (const targetCp of other.connectingPoints) {
+        const targetWorld = new THREE.Vector3(...targetCp.position).applyMatrix4(other.parentGroup.matrixWorld);
+        for (const { cp, world: myCpWorld } of myCpWorlds) {
+          const d = targetWorld.distanceTo(myCpWorld);
+          if (d < bestDist) {
+            bestDist = d;
+            const rotOffset = new THREE.Vector3(
+              cos * cp.position[0] - sin * cp.position[2],
+              cp.position[1],
+              sin * cp.position[0] + cos * cp.position[2],
+            );
+            bestPos = targetWorld.clone().sub(rotOffset);
+            bestPos.y = origin.y;
+          }
+        }
+      }
+    }
+
+    if (!bestPos) return;
+
+    // Apply snap delta: syncPrefabGroupDelta reads _pfbPrevPos (last frame = current pos)
+    // vs parentGroup.position (snapped), so children move by exactly the snap offset.
+    inst.parentGroup.position.copy(bestPos);
+    this.objectsSvc.syncPrefabGroupDelta();
+
+    // Reattach TC so the gizmo renders at the snapped position.
+    const tc = this.sceneSvc.transformControls;
+    if (tc) tc.attach(inst.parentGroup);
   }
 
   // ─── Animate ─────────────────────────────────────────────────────────────────

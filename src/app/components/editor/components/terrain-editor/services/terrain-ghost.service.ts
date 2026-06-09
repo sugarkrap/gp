@@ -89,10 +89,9 @@ export class TerrainGhostService {
       const cpGroup = new THREE.Group();
       cpGroup.position.set(...cp.position);
 
-      cpGroup.add(Object.assign(
-        new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.03, 8, 24), cpMat),
-        { rotation: new THREE.Euler(Math.PI / 2, 0, 0) },
-      ));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.03, 8, 24), cpMat);
+      ring.rotation.x = Math.PI / 2;
+      cpGroup.add(ring);
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 8), cpMat);
       shaft.position.y = 0.2;
       cpGroup.add(shaft);
