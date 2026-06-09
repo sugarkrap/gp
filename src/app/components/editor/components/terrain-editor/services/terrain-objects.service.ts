@@ -497,6 +497,11 @@ export class TerrainObjectsService {
       });
     }
 
+    // Add visible CP indicator meshes to the parent group
+    for (const cp of prefab.connectingPoints) {
+      this._addCpIndicator(parentGroup, cp);
+    }
+
     const instance: PlacedPrefabInstance = {
       id: instanceId,
       prefabId: prefab.id,
@@ -508,6 +513,38 @@ export class TerrainObjectsService {
     this._prefabInstances.set(instanceId, instance);
     this.prefabInstanceList.update(() => [...this._prefabInstances.values()]);
     return instanceId;
+  }
+
+  private _addCpIndicator(parentGroup: THREE.Group, cp: PrefabConnectingPoint): void {
+    const CP_COLOR = 0xff8800;
+    const group = new THREE.Group();
+    group.position.set(...cp.position);
+    group.userData["cpIndicator"] = true;
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: CP_COLOR,
+      emissive: new THREE.Color(CP_COLOR),
+      emissiveIntensity: 0.5,
+    });
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.03, 8, 24), mat);
+    ring.rotation.x = Math.PI / 2;
+    group.add(ring);
+
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 8), mat);
+    shaft.position.y = 0.2;
+    group.add(shaft);
+
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 8), mat);
+    head.position.y = 0.49;
+    group.add(head);
+
+    const dir = new THREE.Vector3(...cp.direction).normalize();
+    if (dir.lengthSq() > 0.01) {
+      group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    }
+
+    parentGroup.add(group);
   }
 
   getPrefabInstance(instanceId: string): PlacedPrefabInstance | undefined {
