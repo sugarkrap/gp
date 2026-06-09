@@ -187,12 +187,23 @@
                   [class.dragging]="dragSpawn.draggingPrefab()?.id === pfb.id"
                   [title]="pfb.name"
                   (mousedown)="onPrefabThumbMouseDown($event, pfb)"
+                  (contextmenu)="onPrefabContextMenu($event, pfb)"
                 >
                   <span class="prefab-thumb-icon">🧩</span>
                   <span class="model-thumb-name">{{ pfb.name }}</span>
                 </div>
               }
             </div>
+          }
+
+          @if (prefabContextMenu()) {
+            <app-context-menu
+              [x]="prefabContextMenu()!.x"
+              [y]="prefabContextMenu()!.y"
+              [items]="prefabMenuItems"
+              (select)="onPrefabMenuSelect($event)"
+              (close)="prefabContextMenu.set(null)"
+            />
           }
 
           @if (!selectedObjectId()) {

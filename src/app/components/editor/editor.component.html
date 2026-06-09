@@ -65,6 +65,7 @@
     (addDecalLayerClick)="terrain.addDecalLayer()"
     (deleteObjectRequest)="onDeleteObjectRequest($event)"
     (deleteMultipleRequest)="onDeleteMultiplePaletteRequest($event)"
+    (editPrefabRequest)="onEnterPrefab($event)"
   />
 
   @if (editorViewMode() === 'scene') {

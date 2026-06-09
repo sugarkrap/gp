@@ -245,9 +245,15 @@ export class PrefabSceneService {
   selectObject(id: string | null): void {
     this.selectedId.set(id);
     if (id) {
-      const live = this.liveObjects.get(id);
-      if (live) {
-        this.transform.attach(live.group);
+      const liveObj = this.liveObjects.get(id);
+      if (liveObj) {
+        this.transform.attach(liveObj.group);
+        this.transform.getHelper().visible = true;
+        return;
+      }
+      const liveCp = this.liveCPs.get(id);
+      if (liveCp) {
+        this.transform.attach(liveCp.group);
         this.transform.getHelper().visible = true;
         return;
       }
@@ -259,25 +265,40 @@ export class PrefabSceneService {
   private _syncFromGizmo(): void {
     const id = this.selectedId();
     if (!id) return;
-    const live = this.liveObjects.get(id);
-    if (!live) return;
-    const g = live.group;
-    const rotDeg = [
-      (g.rotation.x * 180) / Math.PI,
-      (g.rotation.y * 180) / Math.PI,
-      (g.rotation.z * 180) / Math.PI,
-    ] as [number, number, number];
 
-    const updated: PrefabObject = {
-      ...live.prefabObj,
-      position: [g.position.x, g.position.y, g.position.z],
-      rotation: rotDeg,
-      scale: [g.scale.x, g.scale.y, g.scale.z],
-    };
-    live.prefabObj = updated;
-    this.objects.update((list) =>
-      list.map((o) => (o.id === id ? updated : o)),
-    );
+    const liveObj = this.liveObjects.get(id);
+    if (liveObj) {
+      const g = liveObj.group;
+      const rotDeg = [
+        (g.rotation.x * 180) / Math.PI,
+        (g.rotation.y * 180) / Math.PI,
+        (g.rotation.z * 180) / Math.PI,
+      ] as [number, number, number];
+      const updated: PrefabObject = {
+        ...liveObj.prefabObj,
+        position: [g.position.x, g.position.y, g.position.z],
+        rotation: rotDeg,
+        scale: [g.scale.x, g.scale.y, g.scale.z],
+      };
+      liveObj.prefabObj = updated;
+      this.objects.update((list) =>
+        list.map((o) => (o.id === id ? updated : o)),
+      );
+      return;
+    }
+
+    const liveCp = this.liveCPs.get(id);
+    if (liveCp) {
+      const g = liveCp.group;
+      const updated: PrefabConnectingPoint = {
+        ...liveCp.cp,
+        position: [g.position.x, g.position.y, g.position.z],
+      };
+      liveCp.cp = updated;
+      this.connectingPoints.update((list) =>
+        list.map((c) => (c.id === id ? updated : c)),
+      );
+    }
   }
 
   // ── Connecting points ─────────────────────────────────────────────────────────
@@ -294,6 +315,7 @@ export class PrefabSceneService {
   }
 
   removeConnectingPoint(id: string): void {
+    if (this.selectedId() === id) this.selectObject(null);
     const live = this.liveCPs.get(id);
     if (live) {
       this.scene.remove(live.group);
@@ -458,13 +480,19 @@ export class PrefabSceneService {
         if ((o as THREE.Mesh).isMesh) meshes.push(o);
       });
     }
+    for (const [, live] of this.liveCPs) {
+      live.group.traverse((o: THREE.Object3D) => {
+        if ((o as THREE.Mesh).isMesh) meshes.push(o);
+      });
+    }
+
     const hits = raycaster.intersectObjects(meshes, false);
     if (!hits.length) return null;
 
-    // Walk up to find the group with prefabObjId
     let obj: THREE.Object3D | null = hits[0].object;
     while (obj) {
       if (obj.userData["prefabObjId"]) return obj.userData["prefabObjId"] as string;
+      if (obj.userData["cpId"]) return obj.userData["cpId"] as string;
       obj = obj.parent;
     }
     return null;

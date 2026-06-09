@@ -188,7 +188,13 @@ export class PrefabEditorComponent implements OnDestroy {
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       const id = this.sceneSvc.selectedId();
-      if (id) this.sceneSvc.removeObject(id);
+      if (id) {
+        if (this.sceneSvc.connectingPoints().some((c) => c.id === id)) {
+          this.sceneSvc.removeConnectingPoint(id);
+        } else {
+          this.sceneSvc.removeObject(id);
+        }
+      }
       return;
     }
   }

@@ -517,6 +517,58 @@ export interface SpawnedProp {
    unmount(): void;
 }
 
+/**
+ * Options for spawning a prefab instance.
+ */
+export type SpawnPrefabOptions = {
+  position?: { x: number; y: number; z: number };
+  rotation?: { x: number; y: number; z: number };
+  /** Y-axis rotation in radians (applied on top of rotation.y if both given). */
+  rotationY?: number;
+  /** Uniform scale or per-axis scale. Defaults to 1. */
+  scale?: number | [number, number, number];
+  /** Whether to register collision bounds for each prop. Defaults to true. */
+  collision?: boolean;
+};
+
+/**
+ * A live prefab instance returned by `game.prefab.create()`.
+ */
+export interface SpawnedPrefab {
+  /** Unique instance ID for this prefab instance. */
+  readonly id: string;
+  /** The prefab definition name/id that was used to create this instance. */
+  readonly prefabId: string;
+  /** Current world-space origin position of the prefab. */
+  readonly position: { x: number; y: number; z: number };
+  /**
+   * Move/rotate/scale the entire prefab as a unit.
+   * All constituent props are repositioned relative to the new origin.
+   */
+  set(key: 'position', value: { x: number; y: number; z: number }): void;
+  set(key: 'rotation', value: { x: number; y: number; z: number }): void;
+  set(key: 'scale', value: number | [number, number, number]): void;
+  /** Despawn all props that belong to this prefab instance. */
+  remove(): void;
+}
+
+/**
+ * API namespace for prefab operations at runtime.
+ */
+export interface PrefabAPI {
+  /**
+   * Instantiate a prefab by its name or ID. Fetches the prefab definition from
+   * `/api/prefabs`, spawns each constituent prop, and returns a `SpawnedPrefab`
+   * handle for moving/removing the whole group.
+   *
+   * @example
+   * const gate = await game.prefab.create('StoneGate', { position: { x: 10, y: 0, z: 5 } });
+   * gate.set('position', { x: 12, y: 0, z: 5 });
+   * gate.remove();
+   */
+  create(nameOrId: string, options?: SpawnPrefabOptions): Promise<SpawnedPrefab>;
+}
+
 /** Resolved value of `game.connectTo()`. */
 export interface ConnectResult {
    /** The player ID assigned to this client by the server. */
@@ -694,6 +746,8 @@ export interface GameScriptAPI {
    ): Promise<void>;
    /** Spawn and mount props at runtime. */
    prop: PropAPI;
+   /** Spawn and control prefab instances at runtime. */
+   prefab: PrefabAPI;
    /**
     * Play a named animation clip on a spawned model, optionally blending from
     * the current animation.

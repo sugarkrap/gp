@@ -19,6 +19,9 @@ import type {
    SpawnedProp,
    PropMountOptions,
    PropAPI,
+   PrefabAPI,
+   SpawnedPrefab,
+   SpawnPrefabOptions,
    TweenOptions,
    AnimateOptions,
    SettingsTree,
@@ -79,6 +82,11 @@ export class GameApiService {
       mountTo: (propId: string, target: string, options?: PropMountOptions) =>
          this.propMountTo(propId, target, options),
       unmount: (propId: string) => this.propUnmount(propId),
+   };
+
+   readonly prefab: PrefabAPI = {
+      create: (nameOrId: string, options?: SpawnPrefabOptions) =>
+         this.spawnPrefab(nameOrId, options),
    };
 
    getObjectByID(id: string): SceneObject | null {
@@ -150,6 +158,94 @@ export class GameApiService {
       options?: SpawnPropOptions,
    ): Promise<SpawnedProp> {
       return this.threeSvc.spawnProp(name, options);
+   }
+
+   async spawnPrefab(
+      nameOrId: string,
+      options?: SpawnPrefabOptions,
+   ): Promise<SpawnedPrefab> {
+      const r = await fetch('/api/prefabs');
+      const data = (await r.json()) as {
+         prefabs: Array<{
+            id: string;
+            name: string;
+            objects: Array<{
+               defId: string;
+               position: [number, number, number];
+               rotation: [number, number, number];
+               scale: [number, number, number];
+            }>;
+         }>;
+      };
+      const prefab = data.prefabs.find((p) => p.id === nameOrId || p.name === nameOrId);
+      if (!prefab) throw new Error(`[game.prefab.create] Prefab "${nameOrId}" not found.`);
+
+      const originPos = options?.position ?? { x: 0, y: 0, z: 0 };
+      const originRotY = (options?.rotation?.y ?? 0) + (options?.rotationY ?? 0);
+      const scaleVal = options?.scale ?? 1;
+      const scaleTuple: [number, number, number] = typeof scaleVal === 'number'
+         ? [scaleVal, scaleVal, scaleVal]
+         : scaleVal;
+      const withCollision = options?.collision !== false;
+      const cos = Math.cos(originRotY);
+      const sin = Math.sin(originRotY);
+
+      const instanceId = `pfb-inst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const spawnedProps: SpawnedProp[] = [];
+      let currentPos = { ...originPos };
+
+      for (const pObj of prefab.objects) {
+         const [ox, oy, oz] = pObj.position;
+         const wx = originPos.x + cos * ox - sin * oz;
+         const wy = originPos.y + oy;
+         const wz = originPos.z + sin * ox + cos * oz;
+         const objRotY = (pObj.rotation[1] * Math.PI) / 180 + originRotY;
+
+         const prop = await this.threeSvc.spawnProp(pObj.defId, {
+            position: { x: wx, y: wy, z: wz },
+            rotation: { x: (pObj.rotation[0] * Math.PI) / 180, y: objRotY, z: (pObj.rotation[2] * Math.PI) / 180 },
+            scale: [pObj.scale[0] * scaleTuple[0], pObj.scale[1] * scaleTuple[1], pObj.scale[2] * scaleTuple[2]],
+            collision: withCollision,
+         });
+         spawnedProps.push(prop);
+      }
+
+      const threeSvcRef = this.threeSvc;
+      const instance: SpawnedPrefab = {
+         id: instanceId,
+         prefabId: prefab.id,
+         get position() { return { ...currentPos }; },
+         set(key: 'position' | 'rotation' | 'scale', value: unknown): void {
+            if (key === 'position') {
+               const newPos = value as { x: number; y: number; z: number };
+               const dx = newPos.x - currentPos.x;
+               const dy = newPos.y - currentPos.y;
+               const dz = newPos.z - currentPos.z;
+               currentPos = { ...newPos };
+               for (const p of spawnedProps) {
+                  p.set('position', { x: p.position.x + dx, y: p.position.y + dy, z: p.position.z + dz });
+               }
+            } else if (key === 'rotation') {
+               for (const p of spawnedProps) {
+                  p.set('rotation', value as { x: number; y: number; z: number });
+               }
+            } else if (key === 'scale') {
+               const sv = value as number | [number, number, number];
+               const st: [number, number, number] = typeof sv === 'number' ? [sv, sv, sv] : sv;
+               for (const p of spawnedProps) {
+                  p.set('scale', st);
+               }
+            }
+         },
+         remove() {
+            for (const p of spawnedProps) {
+               threeSvcRef.despawnProp(p.id);
+            }
+            spawnedProps.length = 0;
+         },
+      };
+
+      return instance;
    }
 
    propMountTo(
@@ -313,6 +409,10 @@ export class GameApiService {
                options?: PropMountOptions,
             ) => this.propMountTo(propId, target, options),
             unmount: (propId: string) => this.propUnmount(propId),
+         },
+         prefab: {
+            create: (nameOrId: string, options?: SpawnPrefabOptions) =>
+               this.spawnPrefab(nameOrId, options),
          },
          animate: (
             modelName: string,

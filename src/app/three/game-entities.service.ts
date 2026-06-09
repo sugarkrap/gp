@@ -1488,6 +1488,16 @@ export class GameEntitiesService {
       this._spawnEntries = [];
    }
 
+   /** Remove a script-spawned prop by its spawn ID. */
+   removeSpawnById(spawnId: string): void {
+      const idx = this._spawnEntries.findIndex((e) => e.id === spawnId);
+      if (idx < 0) return;
+      const entry = this._spawnEntries[idx];
+      this.sceneSvc.scene.remove(entry.group);
+      this._spawnEntries.splice(idx, 1);
+      this.removeStaticBounds(spawnId);
+   }
+
    /** Remove the entity spawned at a named spawner, if any. Used by spawnAt. */
    removeEntityBySpawnerName(name: string): void {
       const idx = this._entityEntries.findIndex((e) => e.name === name);

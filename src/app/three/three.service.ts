@@ -993,6 +993,11 @@ export class ThreeService {
       return this._makeSpawnedProp(propId);
    }
 
+   /** Remove a previously spawned prop by its instance ID. */
+   despawnProp(spawnId: string): void {
+      this.entitiesSvc.removeSpawnById(spawnId);
+   }
+
    /**
     * Mount a spawned prop onto another model or prop.
     *
