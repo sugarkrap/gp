@@ -156,7 +156,7 @@ class Weapons implements GameScript {
 
    private changeToWeapon(game: GameScriptAPI, weapon: WEAPON) {
       if (this.canSwitch()) {
-         this.stopWeaponActionLoop(game, { cancelPendingImpact: true });
+         this.stopWeaponActionLoop(game, { cancelPendingImpact: true, cancelCooldown: true });
          this.current = weapon;
 
          game.output(UI.INVENTORY, {
@@ -197,8 +197,8 @@ class Weapons implements GameScript {
 
          prop.mountTo(model, {
             targetMountPointName: 'Mop too big',
-            position: [-0.22, 0.055, 0.191],
-            rotation: [0, -5, 53],
+            position: [0.51, -0.04, -0.11],
+            rotation: [-20, -130, -246],
             scale: [0.5, 0.5, 0.5],
             boneLag: {
                weight: 0.6,
@@ -224,11 +224,13 @@ class Weapons implements GameScript {
 
    private stopWeaponActionLoop(
       game: GameScriptAPI,
-      options?: { cancelPendingImpact?: boolean },
+      options?: { cancelPendingImpact?: boolean; cancelCooldown?: boolean },
    ) {
       const wasHeld = this.isPrimaryActionHeld;
       this.isPrimaryActionHeld = false;
-      if (this.actionCooldownTimer) {
+      // Only cancel the cooldown when explicitly requested (e.g. weapon switch).
+      // On normal release we leave it running so a rapid re-click cannot skip it.
+      if (options?.cancelCooldown && this.actionCooldownTimer) {
          clearTimeout(this.actionCooldownTimer);
          this.actionCooldownTimer = null;
       }
@@ -249,33 +251,41 @@ class Weapons implements GameScript {
             console.log('Performing empty hand action');
             break;
          case WEAPON.MOP:
-            game
-               .call<boolean>('dirt', 'clean')
-               .then((hadDirt) => {
-                  if (!hadDirt) {
-                     console.log('No dirt cleaned');
-                     return;
-                  }
-                  console.log('dirty!');
+            if (this.mopDirtiness >= 100) {
+               void game
+                  .call('dirt', 'smear')
+                  .catch((err) => {
+                     console.warn('[weapons] dirt.smear failed:', err);
+                  });
+            } else {
+               game
+                  .call<boolean>('dirt', 'clean')
+                  .then((hadDirt) => {
+                     if (!hadDirt) {
+                        console.log('No dirt cleaned');
+                        return;
+                     }
+                     console.log('dirty!');
 
-                  this.mopDirtiness += MOP_STEP;
-                  if (this.mopDirtiness >= 100) {
-                     this.mopDirtiness = 100;
-                  }
+                     this.mopDirtiness += MOP_STEP;
+                     if (this.mopDirtiness >= 100) {
+                        this.mopDirtiness = 100;
+                     }
 
-                  if (this.mopDirtiness < 20) {
-                     this.changeMopTexture(game, MopTextures.CLEAN);
-                  } else if (this.mopDirtiness < 50) {
-                     this.changeMopTexture(game, MopTextures.SLIGHTLY_DIRTY);
-                  } else if (this.mopDirtiness < 80) {
-                     this.changeMopTexture(game, MopTextures.DIRTY);
-                  } else {
-                     this.changeMopTexture(game, MopTextures.VERY_DIRTY);
-                  }
-               })
-               .catch((err) => {
-                  console.warn('[weapons] dirt.clean failed:', err);
-               });
+                     if (this.mopDirtiness < 20) {
+                        this.changeMopTexture(game, MopTextures.CLEAN);
+                     } else if (this.mopDirtiness < 50) {
+                        this.changeMopTexture(game, MopTextures.SLIGHTLY_DIRTY);
+                     } else if (this.mopDirtiness < 80) {
+                        this.changeMopTexture(game, MopTextures.DIRTY);
+                     } else {
+                        this.changeMopTexture(game, MopTextures.VERY_DIRTY);
+                     }
+                  })
+                  .catch((err) => {
+                     console.warn('[weapons] dirt.clean failed:', err);
+                  });
+            }
             break;
       }
    }

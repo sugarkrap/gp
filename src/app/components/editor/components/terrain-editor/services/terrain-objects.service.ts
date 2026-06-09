@@ -1293,6 +1293,30 @@ export class TerrainObjectsService {
     this.sceneService.hasChanges.set(true);
   }
 
+  updateSelectedPhysicsPosition(enabled: boolean): void {
+    const sel = this.findSelected();
+    if (!sel) return;
+    sel.physics = { ...sel.physics, position: enabled };
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
+  updateSelectedPhysicsRotation(enabled: boolean): void {
+    const sel = this.findSelected();
+    if (!sel) return;
+    sel.physics = { ...sel.physics, rotation: enabled };
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
+  updateSelectedPhysicsWeight(weight: number): void {
+    const sel = this.findSelected();
+    if (!sel) return;
+    sel.physics = { ...sel.physics, weight };
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
   updateSelectedAnimationClip(clipName: string | null): void {
     const sel = this.findSelected();
     if (!sel) return;
@@ -1556,7 +1580,7 @@ export class TerrainObjectsService {
         : undefined,
       modelAnimations: p.modelAnimations,
       scale: { x: p.root.scale.x, y: p.root.scale.y, z: p.root.scale.z },
-      physic: p.physic ? { ...p.physic } : undefined,
+      physics: p.physics,
       prefabInstanceId: p.prefabInstanceId,
       prefabInstanceName: p.prefabInstanceName,
     };
@@ -1662,7 +1686,9 @@ export class TerrainObjectsService {
       fusedAnimationIds: p.fusedAnimationIds
         ? [...p.fusedAnimationIds]
         : undefined,
-      physic: p.physic ? { ...p.physic } : undefined,
+      physicsPosition: p.physics?.position,
+      physicsRotation: p.physics?.rotation,
+      physicsWeight: p.physics?.weight,
     };
   }
 
@@ -1726,6 +1752,9 @@ export class TerrainObjectsService {
         spawned.rimIntensity,
       );
       spawned.root.add(spawned.rimLightObj);
+    }
+    if (r.physicsPosition || r.physicsRotation || r.physicsWeight != null) {
+      spawned.physics = { position: r.physicsPosition, rotation: r.physicsRotation, weight: r.physicsWeight };
     }
     return spawned;
   }

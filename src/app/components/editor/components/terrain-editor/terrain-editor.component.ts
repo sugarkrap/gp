@@ -402,6 +402,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       const modelDefId = this.mountsSvc.previewModelDefId();
       const mountId = this.mountsSvc.previewMountId();
       const _ = this.mountsSvc.mounts(); // re-run when mounts are edited
+      const _b = this.propSvc.previewBindMode();
       if (!this.sceneSvc.propActive() || this.propActiveTool() !== "mounting" || !this.propModelRef) {
         // Don't clear while the animate tool is managing its own preview.
         if (this.propActiveTool() !== "animate") this._clearPreviewModel();
@@ -423,6 +424,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       const _p = this.propSvc.previewPosition();
       const _e = this.propSvc.previewEuler();
       const _s = this.propSvc.previewScale();
+      const _b = this.propSvc.previewBindMode();
       if (!this.sceneSvc.propActive() || this.propActiveTool() !== "animate" || !this.propModelRef) {
         this._clearPreviewModel();
         return;
@@ -875,14 +877,40 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         this.propSvc.collectBones(this.propModelRef).find((b) => b.name === mount.boneName);
       if (bone) {
         parentObj = bone;
-        // Convert model-local mount transform to bone-local.
-        const mountWorld = localPos.clone().applyMatrix4(this.propModelRef.matrixWorld);
-        const boneInvWorld = new THREE.Matrix4().copy(bone.matrixWorld).invert();
-        localPos.copy(mountWorld.applyMatrix4(boneInvWorld));
-        const modelWorldQuat = this.propModelRef.getWorldQuaternion(new THREE.Quaternion());
-        localQuat.premultiply(modelWorldQuat);
-        const boneWorldQuat = bone.getWorldQuaternion(new THREE.Quaternion());
-        localQuat.premultiply(new THREE.Quaternion().copy(boneWorldQuat).invert());
+        if (this.propSvc.previewBindMode()) {
+          // Bind mode: use boneInverses (same formula as the game's propMountTo).
+          // Find the skeleton that owns this bone.
+          let boneBindInv: THREE.Matrix4 | undefined;
+          this.propModelRef.traverse((node) => {
+            const sm = node as THREE.SkinnedMesh;
+            if (!sm.isSkinnedMesh || !sm.skeleton || boneBindInv !== undefined) return;
+            const idx = sm.skeleton.bones.indexOf(bone as THREE.Bone);
+            if (idx >= 0) boneBindInv = sm.skeleton.boneInverses[idx];
+          });
+          if (boneBindInv !== undefined) {
+            localPos.applyMatrix4(boneBindInv);
+            const boneBindInvQuat = new THREE.Quaternion().setFromRotationMatrix(boneBindInv);
+            localQuat.premultiply(boneBindInvQuat);
+          } else {
+            // No skeleton found — fall back to animated formula.
+            const mountWorld = localPos.clone().applyMatrix4(this.propModelRef.matrixWorld);
+            const boneInvWorld = new THREE.Matrix4().copy(bone.matrixWorld).invert();
+            localPos.copy(mountWorld.applyMatrix4(boneInvWorld));
+            const modelWorldQuat = this.propModelRef.getWorldQuaternion(new THREE.Quaternion());
+            localQuat.premultiply(modelWorldQuat);
+            const boneWorldQuat = bone.getWorldQuaternion(new THREE.Quaternion());
+            localQuat.premultiply(new THREE.Quaternion().copy(boneWorldQuat).invert());
+          }
+        } else {
+          // Animated mode (default): use current bone world matrix.
+          const mountWorld = localPos.clone().applyMatrix4(this.propModelRef.matrixWorld);
+          const boneInvWorld = new THREE.Matrix4().copy(bone.matrixWorld).invert();
+          localPos.copy(mountWorld.applyMatrix4(boneInvWorld));
+          const modelWorldQuat = this.propModelRef.getWorldQuaternion(new THREE.Quaternion());
+          localQuat.premultiply(modelWorldQuat);
+          const boneWorldQuat = bone.getWorldQuaternion(new THREE.Quaternion());
+          localQuat.premultiply(new THREE.Quaternion().copy(boneWorldQuat).invert());
+        }
       } else {
         console.warn(`[mount preview] Bone '${mount.boneName}' not found.`);
       }
@@ -1688,6 +1716,21 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   updateSelectedShadowBlur(value: number): void {
     this.objectsSvc.updateSelectedShadowBlur(value);
+    this.historySvc.pushSnapshot();
+  }
+
+  updateSelectedPhysicsPosition(enabled: boolean): void {
+    this.objectsSvc.updateSelectedPhysicsPosition(enabled);
+    this.historySvc.pushSnapshot();
+  }
+
+  updateSelectedPhysicsRotation(enabled: boolean): void {
+    this.objectsSvc.updateSelectedPhysicsRotation(enabled);
+    this.historySvc.pushSnapshot();
+  }
+
+  updateSelectedPhysicsWeight(weight: number): void {
+    this.objectsSvc.updateSelectedPhysicsWeight(weight);
     this.historySvc.pushSnapshot();
   }
 

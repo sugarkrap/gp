@@ -1,7 +1,10 @@
 import { Component, inject, input, OnInit, signal } from '@angular/core';
 import { GameBridgeService } from '../../../api/game-bridge.service';
 import { InventoryAction, ModelIcon, UI } from '../../../api/game-api.types';
-import { WEAPON } from '../../../gamescripts/definitions/weapon-registry';
+import {
+   WEAPON,
+   weapons,
+} from '../../../gamescripts/definitions/weapon-registry';
 
 export enum INVENTORY_MODE {
    ALWAYS_VISIBLE,
@@ -31,6 +34,7 @@ export class InventoryBarComponent implements OnInit {
    protected readonly INVENTORY_MODE = INVENTORY_MODE; // expose enum to template thanks cocopilot
    protected readonly INVENTORY_ICONS = INVENTORY_ICONS; // expose icons to template
    protected readonly INVENTORY_WEAPONS = Object.values(WEAPON); // get weapon list from enum
+   protected readonly weapons = weapons;
 
    // that would be cool to simply take a Weapons instance and extract its content
    // but then what about other kind of game?

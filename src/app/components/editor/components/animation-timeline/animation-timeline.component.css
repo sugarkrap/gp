@@ -315,6 +315,16 @@
   background: #cc4400;
   border-color: #ffffff;
 }
+.kf-dot.marked {
+  background: #e6c000;
+  border-color: #fffbe6;
+  box-shadow: 1px 1px 0 #a08000;
+}
+.kf-dot.marked.selected {
+  background: #cc4400;
+  border-color: #ffd700;
+  box-shadow: 0 0 0 2px #e6c000;
+}
 .kf-dot:active { cursor: grabbing; }
 
 .playhead-line {
@@ -386,4 +396,41 @@
 .dur-handle-active::before {
   background: #660099;
   box-shadow: 1px 0 0 #cc66ff;
+}
+
+/* ── Marker dialog ─────────────────────────────────────────────────────────── */
+
+.marker-dialog-body {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: "Geneva", "Lucida Grande", "Tahoma", system-ui, sans-serif;
+  font-size: 11px;
+}
+
+.marker-dialog-label {
+  color: #333;
+}
+
+.marker-dialog-input {
+  height: 20px;
+  padding: 0 4px;
+  background: #fff;
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080;
+  font-family: inherit;
+  font-size: 11px;
+  color: #000;
+  outline: none;
+}
+
+.marker-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 2px;
 }

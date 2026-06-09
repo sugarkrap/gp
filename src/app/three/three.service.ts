@@ -236,7 +236,14 @@ export class ThreeService {
             }
 
             const value = Reflect.get(target, prop, target);
-            return typeof value === 'function' ? value.bind(target) : value;
+            if (typeof value === 'function') {
+               // Callable objects that carry extra own properties (e.g.
+               // `animate.onEvent`) must NOT be rebound — binding strips those
+               // properties. They use closures instead of `this`.
+               if (Object.keys(value as object).length > 0) return value;
+               return value.bind(target);
+            }
+            return value;
          },
       }) as unknown as GameScriptAPI;
 
@@ -493,10 +500,14 @@ export class ThreeService {
       if (!this._decalMapApi) {
          const three = this;
          this._decalMapApi = {
-            get: (layerNameOrKey) => {
+            get: (layerNameOrKey, field?) => {
                const entries = three.worldSvc.getDecalCanvasEntries();
                if (layerNameOrKey === 'context') return entries;
-               return entries.filter((e) => e.layer === layerNameOrKey);
+               const filtered = entries.filter((e) => e.layer === layerNameOrKey);
+               if (field === 'position') {
+                  return filtered.map((e) => ({ x: e.position.x, y: e.position.y, z: e.position.z }));
+               }
+               return filtered;
             },
             apply: (layerName, brush, options = {}) => {
                const { strength = 1, size = 1, distanceLimit } = options;
@@ -527,6 +538,24 @@ export class ThreeService {
                   strength,
                );
                return [hits, { x: worldPt.x, y: worldPt.y, z: worldPt.z }];
+            },
+            paint: (layerName, image, options) => {
+               return three.worldSvc.paintDecalLayer(
+                  layerName,
+                  image,
+                  options.position.x,
+                  options.position.z,
+                  options.radius,
+                  options.rotation ?? 0,
+                  (options.composite ?? 'source-over') as GlobalCompositeOperation,
+               );
+            },
+            create: (name, options) => {
+               three.worldSvc.createProgrammaticDecal(name, options.position, options.linkedLayer, options.tint);
+            },
+            set: (name: string, key: string, value: unknown) => {
+               if (key === 'texture') three.worldSvc.setProgrammaticDecalTexture(name, value as HTMLCanvasElement);
+               else if (key === 'opacity') three.worldSvc.setProgrammaticDecalOpacity(name, value as number);
             },
             overlay: (layerName, color, options) => {
                const {
@@ -847,6 +876,11 @@ export class ThreeService {
          this.fpsController.crouchSpeedFactor = Math.max(0, factor);
    }
 
+   /** Player mass for physics prop collisions. */
+   setControllerWeight(weight: number): void {
+      if (this.fpsController) this.fpsController.weight = Math.max(0.01, weight);
+   }
+
    /**
     * Mount the player camera into the named prop-camera on the named model.
     * Returns true on success, false when the mount path is not found.
@@ -960,22 +994,7 @@ export class ThreeService {
          const [x, y, z] = options.scale;
          this.setModelScale(propId, x, y, z);
       }
-      if (options?.physic !== undefined) {
-         const entry = this.entitiesSvc.spawnEntries.find((e) => e.id === propId);
-         if (entry) {
-            const phys = options.physic;
-            entry.physic =
-               phys === true
-                  ? { weight: 0.5 }
-                  : typeof phys === 'object' && phys !== null
-                    ? { weight: (phys as { weight: number }).weight }
-                    : undefined;
-            if (entry.physic) {
-               entry.physicVelocity = new THREE.Vector3(0, 0, 0);
-            }
-         }
-      }
-      const reserved = new Set(['scale', 'position', 'rotation', 'collision', 'physic']);
+      const reserved = new Set(['scale', 'position', 'rotation', 'collision', 'physics']);
       for (const [nodePath, val] of Object.entries(options ?? {})) {
          if (reserved.has(nodePath) || val == null) continue;
          const nodeOpts = val as {
@@ -990,12 +1009,260 @@ export class ThreeService {
             );
          }
       }
+      if (options?.physics) {
+         const entry = this.entitiesSvc.spawnEntries.find((e) => e.id === propId);
+         if (entry) {
+            entry.physics = { ...options.physics };
+            if (options.physics.position) entry.physicVelocity = new THREE.Vector3();
+            if (options.physics.rotation) entry.physicAngularVelocity = new THREE.Vector3();
+         }
+      }
       return this._makeSpawnedProp(propId);
    }
 
    /** Remove a previously spawned prop by its instance ID. */
    despawnProp(spawnId: string): void {
       this.entitiesSvc.removeSpawnById(spawnId);
+   }
+
+   /**
+    * Physics simulation for spawned props: gravity + slope-based rolling.
+    * Called each frame before animation updates so world matrices are fresh.
+    */
+   private static readonly _physTmpAxis = new THREE.Vector3();
+   private static readonly _physTmpQuat = new THREE.Quaternion();
+
+   /**
+    * Returns the Y offset from the group origin to its lowest corner after
+    * applying the current rotation and scale.  Used so floor collision is
+    * resolved against the actual bottom of a rotated prop, not its centre.
+    *
+    * Only the Y row of the quaternion rotation matrix is needed, so we
+    * compute it directly rather than building the full matrix.
+    */
+   private _lowestCornerOffset(entry: SpawnEntry): number {
+      const bbox = entry.localBbox;
+      if (!bbox) return 0;
+
+      const { x: qx, y: qy, z: qz, w: qw } = entry.group.quaternion;
+      const { x: sx, y: sy, z: sz } = entry.group.scale;
+
+      // Y row of the rotation matrix derived from the unit quaternion.
+      const r10 = 2 * (qx * qy + qw * qz);
+      const r11 = 1 - 2 * (qx * qx + qz * qz);
+      const r12 = 2 * (qy * qz - qw * qx);
+
+      // Walk all 8 AABB corners, keep the minimum rotated Y.
+      let minY = Infinity;
+      for (let i = 0; i < 8; i++) {
+         const cx = (i & 1 ? bbox.max.x : bbox.min.x) * sx;
+         const cy = (i & 2 ? bbox.max.y : bbox.min.y) * sy;
+         const cz = (i & 4 ? bbox.max.z : bbox.min.z) * sz;
+         const ry = r10 * cx + r11 * cy + r12 * cz;
+         if (ry < minY) minY = ry;
+      }
+      return minY; // negative when any corner hangs below the origin
+   }
+
+   private _updatePhysicsProps(delta: number): void {
+      for (const entry of this.entitiesSvc.spawnEntries) {
+         if (!entry.physics?.position && !entry.physics?.rotation) continue;
+         if (entry.mountedTo) continue;
+
+         const group = entry.group;
+         const pos = group.position;
+
+         if (!entry.physicVelocity) entry.physicVelocity = new THREE.Vector3();
+         if (!entry.physicAngularVelocity) entry.physicAngularVelocity = new THREE.Vector3();
+         const vel = entry.physicVelocity;
+         const angVel = entry.physicAngularVelocity;
+
+         // ── Position: gravity ────────────────────────────────────────────
+         if (entry.physics.position) {
+            vel.y -= 15 * delta;
+            pos.x += vel.x * delta;
+            pos.y += vel.y * delta;
+            pos.z += vel.z * delta;
+         }
+
+         // ── Rotation: integrate angular velocity into quaternion ──────────
+         // Done before the floor check so we can resolve against the new pose.
+         if (entry.physics.rotation) {
+            const speed = angVel.length();
+            if (speed > 0.001) {
+               ThreeService._physTmpAxis.copy(angVel).divideScalar(speed);
+               ThreeService._physTmpQuat.setFromAxisAngle(ThreeService._physTmpAxis, speed * delta);
+               group.quaternion.premultiply(ThreeService._physTmpQuat);
+            }
+         }
+
+         // ── Floor collision (centre + rotated bbox) ──────────────────────
+         // lowestCornerOffset is the Y distance from the group origin to its
+         // lowest corner in world space — negative when a corner dips below.
+         const lowestOffset = this._lowestCornerOffset(entry);
+         const floorH = this.worldSvc.getFloorHeight(pos.x, pos.z);
+         const lowestY  = pos.y + lowestOffset;
+         const onGround  = lowestY <= floorH + 0.05;
+
+         if (lowestY < floorH) {
+            pos.y += floorH - lowestY; // push up so lowest corner sits on floor
+            if (vel.y < 0) {
+               const bounce = Math.abs(vel.y) > 0.5 ? 0.3 : 0;
+               vel.y = Math.abs(vel.y) > 0.5 ? -vel.y * bounce : 0;
+               vel.x *= 0.85;
+               vel.z *= 0.85;
+               angVel.multiplyScalar(0.6);
+            }
+         }
+
+         // ── Rotation: angular acceleration from slope / airborne tumble ───
+         if (entry.physics.rotation) {
+            if (onGround) {
+               const eps = 0.25;
+               const h0 = this.worldSvc.getFloorHeight(pos.x, pos.z);
+               const hX = this.worldSvc.getFloorHeight(pos.x + eps, pos.z);
+               const hZ = this.worldSvc.getFloorHeight(pos.x, pos.z + eps);
+               const slopeX = (hX - h0) / eps;
+               const slopeZ = (hZ - h0) / eps;
+
+               const rollAccel = 10;
+               angVel.x += -slopeZ * rollAccel * delta;
+               angVel.z +=  slopeX * rollAccel * delta;
+               angVel.multiplyScalar(Math.max(0, 1 - 5 * delta));
+            } else {
+               const hspeed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
+               if (hspeed > 0.1) {
+                  const scale = 3 * delta / hspeed;
+                  angVel.x += -vel.z * scale;
+                  angVel.z +=  vel.x * scale;
+               }
+               angVel.multiplyScalar(Math.max(0, 1 - 0.3 * delta));
+            }
+         }
+
+         if (entry.collisionEnabled !== false) {
+            this.entitiesSvc.updateStaticBounds(entry.id);
+         }
+      }
+
+      // ── Prop-to-prop collision (weight-based impulse) ────────────────────
+      // Collect active physics props once per frame to avoid inner-loop re-scan.
+      const physProps = this.entitiesSvc.spawnEntries.filter(
+         (e) => (e.physics?.position || e.physics?.rotation) && !e.mountedTo,
+      );
+      for (let i = 0; i < physProps.length; i++) {
+         for (let j = i + 1; j < physProps.length; j++) {
+            const a = physProps[i];
+            const b = physProps[j];
+
+            const posA = a.group.position;
+            const posB = b.group.position;
+
+            // Estimate horizontal radius from local bounding box + scale.
+            const radA = a.localBbox
+               ? Math.max(
+                    a.localBbox.max.x - a.localBbox.min.x,
+                    a.localBbox.max.z - a.localBbox.min.z,
+                 ) / 2 * a.group.scale.x
+               : 0.5;
+            const radB = b.localBbox
+               ? Math.max(
+                    b.localBbox.max.x - b.localBbox.min.x,
+                    b.localBbox.max.z - b.localBbox.min.z,
+                 ) / 2 * b.group.scale.x
+               : 0.5;
+
+            const dx = posB.x - posA.x;
+            const dz = posB.z - posA.z;
+            const dist2 = dx * dx + dz * dz;
+            const minDist = radA + radB;
+            if (dist2 >= minDist * minDist || dist2 < 1e-6) continue;
+
+            const dist = Math.sqrt(dist2);
+            const nx = dx / dist;
+            const nz = dz / dist;
+
+            const massA = Math.max(0.01, a.physics?.weight ?? 0.5);
+            const massB = Math.max(0.01, b.physics?.weight ?? 0.5);
+            const invTotal = 1 / (massA + massB);
+
+            // Position correction: push apart, heavier prop yields less.
+            const overlap = minDist - dist;
+            const shareA = massB * invTotal; // fraction A must move
+            const shareB = massA * invTotal; // fraction B must move
+            if (a.physics?.position) { posA.x -= nx * overlap * shareA; posA.z -= nz * overlap * shareA; }
+            if (b.physics?.position) { posB.x += nx * overlap * shareB; posB.z += nz * overlap * shareB; }
+
+            // Velocity impulse along normal (only when approaching).
+            const velA = a.physicVelocity;
+            const velB = b.physicVelocity;
+            if (velA && velB) {
+               const relVn = (velA.x - velB.x) * nx + (velA.z - velB.z) * nz;
+               if (relVn < 0) {
+                  const restitution = 0.3;
+                  const j = -(1 + restitution) * relVn * invTotal;
+                  if (a.physics?.position) { velA.x += j * massB * nx; velA.z += j * massB * nz; }
+                  if (b.physics?.position) { velB.x -= j * massA * nx; velB.z -= j * massA * nz; }
+               }
+            }
+         }
+      }
+
+      // ── Player → prop impulse ────────────────────────────────────────────
+      // Treat the player as infinite mass: only the prop moves.
+      const fps = this.fpsController;
+      if (fps && !fps.isMounted) {
+         const playerPos = fps.bodyPosition;
+         const playerVel = (fps as unknown as { velocity: THREE.Vector3 }).velocity;
+         const PLAYER_R = 0.3;
+
+         for (const entry of physProps) {
+            if (!entry.physics?.position) continue;
+
+            const propPos = entry.group.position;
+            const propR = entry.localBbox
+               ? Math.max(
+                    entry.localBbox.max.x - entry.localBbox.min.x,
+                    entry.localBbox.max.z - entry.localBbox.min.z,
+                 ) / 2 * entry.group.scale.x
+               : 0.5;
+
+            const dx = propPos.x - playerPos.x;
+            const dz = propPos.z - playerPos.z;
+            const dist2 = dx * dx + dz * dz;
+            const minDist = PLAYER_R + propR;
+            if (dist2 >= minDist * minDist || dist2 < 1e-6) continue;
+
+            const dist = Math.sqrt(dist2);
+            const nx = dx / dist;
+            const nz = dz / dist;
+
+            // Push prop out of player.
+            const overlap = minDist - dist;
+            propPos.x += nx * overlap;
+            propPos.z += nz * overlap;
+
+            // Apply impulse only if player is moving toward the prop.
+            const relVn = playerVel.x * nx + playerVel.z * nz;
+            if (relVn > 0) {
+               const propVel = entry.physicVelocity!;
+               const restitution = 0.4;
+               const playerMass = fps.weight;
+               const propMass = Math.max(0.01, entry.physics?.weight ?? 0.5);
+               // Mass-weighted: heavier prop resists more; if player too light, impulse is small.
+               const impulseMag = (1 + restitution) * relVn * playerMass / (playerMass + propMass);
+               propVel.x += impulseMag * nx;
+               propVel.z += impulseMag * nz;
+
+               // Angular impulse: spin based on tangential contact offset.
+               if (entry.physics?.rotation && entry.physicAngularVelocity) {
+                  const angVel = entry.physicAngularVelocity;
+                  angVel.x += -nz * impulseMag * 0.5;
+                  angVel.z +=  nx * impulseMag * 0.5;
+               }
+            }
+         }
+      }
    }
 
    /**
@@ -1132,32 +1399,54 @@ export class ThreeService {
       // The mount point data is stored in model-local space, but once reparented to a bone
       // the source's position/quaternion are interpreted in the bone's local space.
       if (parentObj !== targetEntry.group) {
-         // Ensure the target hierarchy has up-to-date world matrices (critical for animated bones).
-         targetEntry.group.updateWorldMatrix(true, false);
+         // Find the skeleton that owns this bone to access its bind-pose inverse matrices.
+         // Using the bind-pose (boneInverses) rather than the current animated matrixWorld
+         // makes the mount position independent of what animation frame is playing at mount time.
+         let boneBindInv: THREE.Matrix4 | undefined;
+         targetEntry.group.traverse((node: THREE.Object3D) => {
+            const sm = node as THREE.SkinnedMesh;
+            if (!sm.isSkinnedMesh || !sm.skeleton || boneBindInv !== undefined) return;
+            const idx = sm.skeleton.bones.indexOf(parentObj as THREE.Bone);
+            if (idx >= 0) boneBindInv = sm.skeleton.boneInverses[idx];
+         });
 
-         const modelWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
-            targetEntry.group.matrixWorld,
-         );
-         const parentWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
-            parentObj.matrixWorld,
-         );
-         const parentWorldInv = new THREE.Matrix4()
-            .copy(parentObj.matrixWorld)
-            .invert();
-
-         // Position: mount point model-local → world → parent-local, then add user offset
-         // in parent-local space (same space the editor preview uses).
-         sourceGroup.position
-            .copy(basePos)
-            .applyMatrix4(targetEntry.group.matrixWorld)
-            .applyMatrix4(parentWorldInv);
-         sourceGroup.position.add(userPosOffset);
-
-         // Rotation: model-local → world → parent-local
-         const worldQuat = modelWorldQuat.clone().multiply(baseQuat);
-         sourceGroup.quaternion.copy(
-            parentWorldQuat.clone().invert().multiply(worldQuat),
-         );
+         if (boneBindInv !== undefined) {
+            // boneInverses[i] maps world-space (at bind time, model at origin) → bone-local.
+            // basePos is in model-local units; multiply by the model's intrinsic scale first
+            // to bring it into the same world-unit space that boneInverses expects.
+            // The model's current T and R cancel out in the derivation, so the result is
+            // animation-independent AND model-rotation-independent.
+            const modelScale = new THREE.Vector3();
+            targetEntry.group.getWorldScale(modelScale);
+            sourceGroup.position
+               .copy(basePos)
+               .multiply(modelScale)
+               .applyMatrix4(boneBindInv);
+            sourceGroup.position.add(userPosOffset);
+            const boneBindInvQuat = new THREE.Quaternion().setFromRotationMatrix(boneBindInv);
+            sourceGroup.quaternion.copy(boneBindInvQuat).multiply(baseQuat);
+         } else {
+            // Fallback for non-skinned rig nodes: model-local → world → parent-local.
+            targetEntry.group.updateWorldMatrix(true, false);
+            const modelWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
+               targetEntry.group.matrixWorld,
+            );
+            const parentWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
+               parentObj.matrixWorld,
+            );
+            const parentWorldInv = new THREE.Matrix4()
+               .copy(parentObj.matrixWorld)
+               .invert();
+            sourceGroup.position
+               .copy(basePos)
+               .applyMatrix4(targetEntry.group.matrixWorld)
+               .applyMatrix4(parentWorldInv);
+            sourceGroup.position.add(userPosOffset);
+            const worldQuat = modelWorldQuat.clone().multiply(baseQuat);
+            sourceGroup.quaternion.copy(
+               parentWorldQuat.clone().invert().multiply(worldQuat),
+            );
+         }
       } else {
          // Parent is model root — both spaces are the same; add offset directly.
          sourceGroup.position.copy(basePos).add(userPosOffset);
@@ -2021,6 +2310,14 @@ export class ThreeService {
            },
    ): void {
       this.entitiesSvc.playAnimation(target, clipName, options as never);
+   }
+
+   onAnimationEvent(
+      clipName: string,
+      markerName: string,
+      callback: () => void,
+   ): () => void {
+      return this.entitiesSvc.onAnimationEvent(clipName, markerName, callback);
    }
 
    /** Dismount the player camera and return to free-roaming FPS. */

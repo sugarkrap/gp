@@ -199,6 +199,46 @@ export interface AnimateOptions {
    lazyApply?: boolean;
 }
 
+/**
+ * The `game.animate` callable. Can be invoked as a function to play a clip,
+ * and also exposes `onEvent` for subscribing to named animation markers.
+ *
+ * @example
+ * game.animate('Rose FBX', 'Rose Idle');
+ * game.animate.onEvent('Rose Idle', 'footstep', () => playFootstepSound());
+ */
+export interface AnimateCallable {
+   /** Play a clip on a named model. */
+   <M extends _ModelName>(
+      modelName: M,
+      clipName: _AnimationClipsFor<M> | _AnimationClipsFor<M>[],
+      options?: boolean | AnimateOptions,
+   ): void;
+   /** Play a clip on a prop instance ID or dynamic model name. */
+   (
+      propId: string,
+      clipName: string | string[],
+      options?: boolean | AnimateOptions,
+   ): void;
+   /**
+    * Subscribe to a named animation marker. `callback` fires every time the
+    * playhead crosses `markerName` during playback of `clipName`. Returns an
+    * unsubscribe function.
+    *
+    * @example
+    * const unsub = game.animate.onEvent('Rose Run', 'Footstep L', () => {
+    *   game.sfx.add({ type: 'splash', position: [0, 0, 0] });
+    * });
+    * // later:
+    * unsub();
+    */
+   onEvent(
+      clipName: string,
+      markerName: string,
+      callback: () => void,
+   ): () => void;
+}
+
 /** A scene object as returned by the game API. */
 export interface SceneObject {
    id: string;
@@ -365,25 +405,32 @@ type _SpawnPropNodeOptions = {
  * `rotation` control placement; any other string key is treated as a node/bone
  * path relative to the model with per-node overrides.
  */
+export interface PropPhysicsOptions {
+   /** Simulate gravity and floor bouncing on this prop. */
+   position?: boolean;
+   /** Allow the prop to roll / tumble based on slope and velocity. */
+   rotation?: boolean;
+   /**
+    * Mass of the prop [0–∞, default 0.5].
+    * Heavier props yield less in collisions with lighter ones.
+    */
+   weight?: number;
+}
+
 export type SpawnPropOptions = {
    scale?: [number, number, number];
    position?: { x: number; y: number; z: number };
    rotation?: { x: number; y: number; z: number };
    /** Whether to register collision bounds. Defaults to `true`. */
    collision?: boolean;
-   /**
-    * Enable physics simulation for this prop.
-    * `true` assigns the default weight of 0.5.
-    * Pass `{ weight }` to customise the weight (0 = weightless, 1 = very heavy).
-    * Physics-enabled props are subject to gravity and floor collision.
-    */
-   physic?: boolean | PropPhysicOptions;
+   /** Enable physics simulation on this prop (gravity, rolling). */
+   physics?: PropPhysicsOptions;
    [nodePath: string]:
       | _SpawnPropNodeOptions
       | [number, number, number]
       | { x: number; y: number; z: number }
       | boolean
-      | PropPhysicOptions
+      | PropPhysicsOptions
       | undefined;
 };
 
@@ -711,6 +758,7 @@ export interface GameScriptAPI {
    set(key: 'fps.controller.crouch.cooldown', value: number): void;
    set(key: 'fps.controller.speed', value: number): void;
    set(key: 'fps.controller.crouch.speedMultiplier', value: number): void;
+   set(key: 'fps.controller.weight', value: number): void;
    set(settings: SettingsTree): void;
    freezeController(): void;
    unfreezeController(): void;
@@ -760,6 +808,9 @@ export interface GameScriptAPI {
     * - `options: { duration, easing? }` → cross-fade with custom curve
     * - `options: { blend: true }` → layer on top of the current clip per-bone
     *
+    * Also exposes `game.animate.onEvent(clipName, markerName, callback)` for
+    * reacting to named markers placed on keyframes in the animation timeline.
+    *
     * @example
     * game.animate('Rose FBX', 'Rose Idle');                              // hard cut
     * game.animate('Rose FBX', 'Rose Run', true);                         // 300ms linear
@@ -769,17 +820,10 @@ export interface GameScriptAPI {
     * // animate a specific prop instance
     * const prop = await game.prop.spawn('Rose FBX');
     * game.animate(prop.id, 'Rose Idle');
+    * // subscribe to a named marker
+    * game.animate.onEvent('Rose Run', 'Footstep L', () => console.log('step!'));
     */
-   animate<M extends _ModelName>(
-      modelName: M,
-      clipName: _AnimationClipsFor<M> | _AnimationClipsFor<M>[],
-      options?: boolean | AnimateOptions,
-   ): void;
-   animate(
-      propId: string,
-      clipName: string | string[],
-      options?: boolean | AnimateOptions,
-   ): void;
+   animate: AnimateCallable;
    /**
     * Animate a numeric value from `from` to `to` over `options.duration` ms,
     * calling `onUpdate` every frame with the current interpolated value.
@@ -929,6 +973,7 @@ export interface DecalCanvasEntry {
    position: { x: number; y: number; z: number };
    context: CanvasRenderingContext2D;
    layer: string;
+   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
    /** Call after drawing on `context` to push the changes to the GPU texture. */
    markDirty(): void;
 }
@@ -998,6 +1043,43 @@ export interface DecalMapAPI {
     * }
     */
    get(layerName: string): DecalCanvasEntry[];
+   /** Return the world positions of all canvas entries matching `layerName`. */
+   get(layerName: string, key: 'position'): { x: number; y: number; z: number }[];
+   /**
+    * Create a programmatic decal overlay at the given world position.
+    * Finds every canvas entry whose XZ bounds contain the position and clones
+    * its terrain-conforming geometry to build the overlay mesh.
+    *
+    * `linkedLayer` shares the named layer's live GPU texture so erases
+    * propagate automatically — no need to call `set(name, 'texture', ...)`.
+    * `tint` applies a CSS rgba color effect via material emissive/color split.
+    */
+   create(name: string, options: {
+      position: [number, number, number];
+      /** Layer whose live CanvasTexture to share (stays in sync with erases). */
+      linkedLayer?: string;
+      /** CSS rgba color to tint, e.g. 'rgba(255,255,255,0.85)'. */
+      tint?: string;
+   }): void;
+   /**
+    * Draw an image onto every canvas entry matching `layerName` whose bounds
+    * contain the given world position. Handles world→canvas coordinate
+    * conversion internally. Returns the hit list (same shape as `apply`).
+    */
+   paint(
+      layerName: string,
+      image: HTMLImageElement,
+      options: {
+         position: { x: number; z: number };
+         radius: number;
+         rotation?: number;
+         composite?: string;
+      },
+   ): DecalApplyResult[];
+   /** Set the canvas texture for a programmatic decal (uploaded to GPU once). */
+   set(name: string, key: 'texture', value: HTMLCanvasElement): void;
+   /** Set the opacity (0–1) of a programmatic decal's material. */
+   set(name: string, key: 'opacity', value: number): void;
    /**
     * Cast a ray from `brush.position` in the forward direction of `brush.quaternion`,
     * intersect the terrain, and erase a circular area of `size` world-units radius

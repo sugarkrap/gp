@@ -7,6 +7,7 @@ export interface DecalCanvasEntry {
    layer: string;
    canvas: HTMLCanvasElement;
    texture: import('three').CanvasTexture;
+   mesh: import('three').Mesh;
    bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
    /** Call after drawing on `context` to push the changes to the GPU texture. */
    markDirty(): void;
@@ -44,6 +45,10 @@ export class GameWorldService {
 
    /** Canvas contexts for decal layers, keyed by layer id. */
    private _decalCanvasEntries: DecalCanvasEntry[] = [];
+   private readonly _programmaticDecals = new Map<string, {
+      meshes: THREE.Mesh[];
+      texture: THREE.CanvasTexture | null;
+   }>();
 
    getDecalCanvasEntries(): DecalCanvasEntry[] {
       return this._decalCanvasEntries;
@@ -341,6 +346,15 @@ export class GameWorldService {
       layers: ParsedMap['decalLayers'],
       entries: DecalMapEntry[],
    ): void {
+      for (const pd of this._programmaticDecals.values()) {
+         for (const m of pd.meshes) {
+            m.geometry.dispose();
+            (m.material as THREE.Material).dispose();
+            m.parent?.remove(m);
+         }
+         pd.texture?.dispose();
+      }
+      this._programmaticDecals.clear();
       this._decalCanvasEntries = [];
       if (!layers || layers.length === 0) return;
 
@@ -422,6 +436,7 @@ export class GameWorldService {
             layer: entryMeta.layer,
             canvas,
             texture: tex,
+            mesh,
             bounds: {
                minX: dl.minX,
                maxX: dl.maxX,
@@ -487,6 +502,141 @@ export class GameWorldService {
          }
       }
       return used;
+   }
+
+   createProgrammaticDecal(
+      name: string,
+      position: [number, number, number],
+      linkedLayer?: string,
+      tint?: string,
+   ): void {
+      const existing = this._programmaticDecals.get(name);
+      if (existing) {
+         for (const m of existing.meshes) {
+            m.geometry.dispose();
+            (m.material as THREE.Material).dispose();
+            m.parent?.remove(m);
+         }
+         existing.texture?.dispose();
+      }
+
+      const [px, , pz] = position;
+      const matches = this._decalCanvasEntries.filter(
+         (e) => px >= e.bounds.minX && px <= e.bounds.maxX && pz >= e.bounds.minZ && pz <= e.bounds.maxZ,
+      );
+
+      const meshes: THREE.Mesh[] = [];
+      const linked = linkedLayer
+         ? this._decalCanvasEntries.filter(
+              (e) => e.layer === linkedLayer && px >= e.bounds.minX && px <= e.bounds.maxX && pz >= e.bounds.minZ && pz <= e.bounds.maxZ,
+           )
+         : [];
+
+      const toClone = linked.length > 0 ? linked : matches;
+      for (const entry of toClone) {
+         const geo = entry.mesh.geometry.clone();
+         const posAttr = geo.attributes['position'] as THREE.BufferAttribute;
+         for (let j = 0; j < posAttr.count; j++) {
+            posAttr.setY(j, posAttr.getY(j) + 0.001);
+         }
+         posAttr.needsUpdate = true;
+
+         const src = entry.mesh.material as THREE.MeshStandardMaterial;
+         const mat = new THREE.MeshStandardMaterial({
+            map: entry.texture,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: src.polygonOffsetFactor - 1,
+            roughness: src.roughness,
+            metalness: src.metalness,
+         });
+
+         if (tint) this._applyTint(mat, tint);
+
+         const mesh = new THREE.Mesh(geo, mat);
+         mesh.position.copy(entry.mesh.position);
+         mesh.renderOrder = entry.mesh.renderOrder + 1;
+         mesh.receiveShadow = true;
+         this.sceneSvc.scene.add(mesh);
+         meshes.push(mesh);
+      }
+
+      this._programmaticDecals.set(name, { meshes, texture: null });
+   }
+
+   private _applyTint(mat: THREE.MeshStandardMaterial, color: string): void {
+      const m = color.match(/rgba?\(\s*(\d+\.?\d*)\s*,\s*(\d+\.?\d*)\s*,\s*(\d+\.?\d*)(?:\s*,\s*(\d+\.?\d*))?\s*\)/);
+      if (!m) return;
+      const r = Number(m[1]) / 255;
+      const g = Number(m[2]) / 255;
+      const b = Number(m[3]) / 255;
+      const a = m[4] !== undefined ? Number(m[4]) : 1;
+      mat.color.setRGB(r * (1 - a), g * (1 - a), b * (1 - a));
+      mat.emissive.setRGB(r * a, g * a, b * a);
+      mat.emissiveIntensity = 1;
+   }
+
+   paintDecalLayer(
+      layerName: string,
+      image: HTMLImageElement,
+      worldX: number,
+      worldZ: number,
+      worldRadius: number,
+      rotation: number,
+      composite: GlobalCompositeOperation,
+   ): DecalApplyResult[] {
+      const painted: DecalApplyResult[] = [];
+      for (const entry of this._decalCanvasEntries) {
+         if (entry.layer !== layerName) continue;
+         const { minX, maxX, minZ, maxZ } = entry.bounds;
+         if (worldX < minX || worldX > maxX || worldZ < minZ || worldZ > maxZ) continue;
+
+         const { width, height } = entry.context.canvas;
+         const spanX = maxX - minX;
+         const spanZ = maxZ - minZ;
+         const cx = ((worldX - minX) / spanX) * width;
+         const cy = ((worldZ - minZ) / spanZ) * height;
+         const radiusPx = (worldRadius / spanX) * width;
+         const sizePx = radiusPx * 2;
+
+         const ctx = entry.context;
+         ctx.save();
+         ctx.translate(cx, cy);
+         ctx.rotate(rotation);
+         ctx.globalCompositeOperation = composite;
+         ctx.drawImage(image, -sizePx / 2, -sizePx / 2, sizePx, sizePx);
+         ctx.restore();
+         ctx.globalCompositeOperation = 'source-over';
+
+         entry.texture.needsUpdate = true;
+         painted.push({ context: ctx, x: cx, y: cy, radius: radiusPx });
+      }
+      return painted;
+   }
+
+   setProgrammaticDecalTexture(name: string, canvas: HTMLCanvasElement): void {
+      const entry = this._programmaticDecals.get(name);
+      if (!entry) return;
+      entry.texture?.dispose();
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      entry.texture = tex;
+      for (const mesh of entry.meshes) {
+         const mat = mesh.material as THREE.MeshStandardMaterial;
+         mat.map = tex;
+         mat.needsUpdate = true;
+      }
+   }
+
+   setProgrammaticDecalOpacity(name: string, opacity: number): void {
+      const entry = this._programmaticDecals.get(name);
+      if (!entry) return;
+      for (const mesh of entry.meshes) {
+         (mesh.material as THREE.MeshStandardMaterial).opacity = opacity;
+      }
    }
 
    private clearDecalMesh(): void {

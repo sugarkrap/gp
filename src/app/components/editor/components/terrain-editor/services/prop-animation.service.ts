@@ -38,6 +38,9 @@ export class PropAnimationService {
   readonly previewPosition = signal<[number, number, number]>([0, 0, 0]);
   readonly previewEuler = signal<[number, number, number]>([0, 0, 0]);
   readonly previewScale = signal<[number, number, number]>([1, 1, 1]);
+  /** When true, _updatePreviewModel uses boneInverses (bind pose) instead of
+   *  the current animated bone matrix — matches the in-game mounting formula. */
+  readonly previewBindMode = signal(false);
 
   resetPreviewTransform(): void {
     this.previewPosition.set([0, 0, 0]);

@@ -24,6 +24,7 @@ import type {
    SpawnPrefabOptions,
    TweenOptions,
    AnimateOptions,
+   AnimateCallable,
    SettingsTree,
    SettingValue,
    FpsControllerAPI,
@@ -138,13 +139,24 @@ export class GameApiService {
       this.controllerSvc.enableCrouchCamera();
    }
 
-   animate(
-      modelName: string,
-      clipName: string | string[],
-      options?: boolean | AnimateOptions,
-   ): void {
-      this.animationSvc.animate(modelName, clipName, options);
-   }
+   readonly animate: AnimateCallable = Object.assign(
+      (
+         modelName: string,
+         clipName: string | string[],
+         options?: boolean | AnimateOptions,
+      ): void => {
+         this.animationSvc.animate(modelName, clipName, options);
+      },
+      {
+         onEvent: (
+            clipName: string,
+            markerName: string,
+            callback: () => void,
+         ): (() => void) => {
+            return this.animationSvc.onAnimationEvent(clipName, markerName, callback);
+         },
+      },
+   ) as AnimateCallable;
 
    async loadModel(
       name: string | string[],
@@ -470,6 +482,7 @@ export class GameApiService {
          case 'fps.controller.crouch.cooldown':
          case 'fps.controller.speed':
          case 'fps.controller.crouch.speedMultiplier':
+         case 'fps.controller.weight':
             this.controllerSvc.apply(key, value);
             break;
          case 'camera':
@@ -493,7 +506,7 @@ export class GameApiService {
          default:
             throw new Error(
                `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'fps.controller.spawnAt', ` +
-                  `'fps.controller.speed', 'fps.controller.crouch.cooldown', 'fps.controller.crouch.speedMultiplier', ` +
+                  `'fps.controller.speed', 'fps.controller.weight', 'fps.controller.crouch.cooldown', 'fps.controller.crouch.speedMultiplier', ` +
                   `'camera', 'camera.fov', 'model'.`,
             );
       }

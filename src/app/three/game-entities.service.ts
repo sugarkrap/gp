@@ -112,10 +112,12 @@ export interface SpawnEntry {
    /** Whether this spawn should contribute static collision bounds.
     *  Script-spawned props with `collision: false` set this to `false`. */
    collisionEnabled?: boolean;
-   /** Physics configuration, when this prop has physics enabled. */
-   physic?: { weight: number };
-   /** Current velocity for physics-simulated props (gravity + floor settling). */
+   /** Physics simulation flags. */
+   physics?: { position?: boolean; rotation?: boolean; weight?: number };
+   /** Linear velocity for position physics (m/s, world space). */
    physicVelocity?: THREE.Vector3;
+   /** Angular velocity for rotation physics (axis×speed, rad/s, world space). */
+   physicAngularVelocity?: THREE.Vector3;
 }
 
 /** Metadata + Three.js group for a spawner entity. */
@@ -176,6 +178,39 @@ export class GameEntitiesService {
       { position: THREE.Vector3; rotationY: number }
    >();
    private static readonly _tmpMountPos = new THREE.Vector3();
+
+   /**
+    * Registered `game.animate.onEvent` callbacks.
+    * Outer key: clip name. Inner key: marker name. Value: set of callbacks.
+    */
+   private readonly _markerListeners = new Map<
+      string,
+      Map<string, Set<() => void>>
+   >();
+
+   /**
+    * Subscribe to a named animation marker event. `callback` is called every
+    * time the playhead crosses `markerName` within `clipName` during runtime
+    * playback. Returns an unsubscribe function.
+    */
+   onAnimationEvent(
+      clipName: string,
+      markerName: string,
+      callback: () => void,
+   ): () => void {
+      let byClip = this._markerListeners.get(clipName);
+      if (!byClip) {
+         byClip = new Map();
+         this._markerListeners.set(clipName, byClip);
+      }
+      let set = byClip.get(markerName);
+      if (!set) {
+         set = new Set();
+         byClip.set(markerName, set);
+      }
+      set.add(callback);
+      return () => set!.delete(callback);
+   }
 
    get animationsReady(): Promise<void> {
       return this.registry.animationsReady;
@@ -257,6 +292,11 @@ export class GameEntitiesService {
                defId: obj.defId,
                group: root,
                collisionEnabled: !this._scriptSpawnIds.has(obj.id),
+               ...(obj.physics ? {
+                  physics: { ...obj.physics },
+                  ...(obj.physics.position ? { physicVelocity: new THREE.Vector3() } : {}),
+                  ...(obj.physics.rotation ? { physicAngularVelocity: new THREE.Vector3() } : {}),
+               } : {}),
             });
             modelPromises.push(
                new Promise<void>((resolve) => {
@@ -1532,6 +1572,58 @@ export class GameEntitiesService {
             | undefined;
          if (mixer) {
             mixer.update(delta);
+
+            // ── Fire marker callbacks ──────────────────────────────────────
+            if (this._markerListeners.size > 0) {
+               const namedActions = entry.group.userData['namedActions'] as
+                  | Map<string, THREE.AnimationAction>
+                  | undefined;
+               if (namedActions) {
+                  const prevTimes = (entry.group.userData['_markerPrevTimes'] ??
+                     new Map<string, number>()) as Map<string, number>;
+                  entry.group.userData['_markerPrevTimes'] = prevTimes;
+
+                  for (const [clipName, action] of namedActions) {
+                     if (!action.isRunning()) continue;
+                     const byClip = this._markerListeners.get(clipName);
+                     if (!byClip?.size) continue;
+                     const clip = action.getClip();
+                     const markers = clip.userData['markers'] as
+                        | Array<{ time: number; name: string }>
+                        | undefined;
+                     if (!markers?.length) continue;
+
+                     const prevTime = prevTimes.get(clipName) ?? -1;
+                     const curTime = action.time;
+
+                     for (const marker of markers) {
+                        const byMarker = byClip.get(marker.name);
+                        if (!byMarker?.size) continue;
+                        // Forward crossing: we passed the marker this frame.
+                        // Loop crossing: curTime wrapped behind prevTime (looped).
+                        const crossed =
+                           (prevTime >= 0 &&
+                              prevTime < marker.time &&
+                              marker.time <= curTime) ||
+                           (curTime < prevTime && marker.time <= curTime);
+                        if (crossed) {
+                           for (const cb of byMarker) {
+                              try {
+                                 cb();
+                              } catch (err) {
+                                 console.error(
+                                    `[animate.onEvent] Error in callback for marker '${marker.name}' on clip '${clipName}':`,
+                                    err,
+                                 );
+                              }
+                           }
+                        }
+                     }
+
+                     prevTimes.set(clipName, curTime);
+                  }
+               }
+            }
          }
 
          const lockUntil = entry.group.userData['mustCompleteLockUntil'] as

@@ -82,7 +82,12 @@ export function propAnimationToClip(anim: PropAnimation): THREE.AnimationClip {
     tracks.push(new THREE.QuaternionKeyframeTrack(`${t.bone}.quaternion`, times, quat));
     tracks.push(new THREE.VectorKeyframeTrack(`${t.bone}.scale`, times, scl));
   }
-  return new THREE.AnimationClip(anim.name || "prop", anim.duration, tracks);
+  const clip = new THREE.AnimationClip(anim.name || "prop", anim.duration, tracks);
+  if (anim.markers?.length) {
+    // Store a lightweight copy so the runtime can fire onEvent callbacks.
+    clip.userData['markers'] = anim.markers.map((m) => ({ time: m.time, name: m.name }));
+  }
+  return clip;
 }
 
 /** Fetch a saved prop animation from the server by id (null if missing). */

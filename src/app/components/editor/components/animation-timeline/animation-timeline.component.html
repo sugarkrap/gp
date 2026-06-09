@@ -105,6 +105,7 @@
                 <div
                   class="kf-dot"
                   [class.selected]="isKfSelected(name, kf.idx)"
+                  [class.marked]="isKfMarked(name, kf.idx)"
                   [style.left.px]="timeToX(kf.time)"
                   (mousedown)="onKfMouseDown($event, name, kf.idx)"
                   (contextmenu)="onKfContextMenu($event, name, kf.idx)"
@@ -181,10 +182,36 @@
     <app-context-menu
       [x]="kfMenuX()"
       [y]="kfMenuY()"
-      [items]="kfMenuItems"
+      [items]="kfMenuItems()"
       (select)="onKfMenuSelect($event)"
       (close)="kfMenuVisible.set(false)"
     />
+  }
+
+  @if (markerDialogVisible()) {
+    <app-dialog
+      title="Name Marker"
+      width="280px"
+      [zIndex]="1100"
+      (close)="markerDialogVisible.set(false)"
+    >
+      <div class="marker-dialog-body">
+        <label class="marker-dialog-label">Marker name</label>
+        <input
+          class="marker-dialog-input"
+          type="text"
+          [value]="markerDialogName()"
+          (input)="markerDialogName.set($any($event.target).value)"
+          (keydown.enter)="confirmMarkKeyframe()"
+          (keydown.escape)="markerDialogVisible.set(false)"
+          autofocus
+        />
+        <div class="marker-dialog-actions">
+          <button class="ctrl-btn" (click)="markerDialogVisible.set(false)">Cancel</button>
+          <button class="ctrl-btn" (click)="confirmMarkKeyframe()">OK</button>
+        </div>
+      </div>
+    </app-dialog>
   }
 
 </div>

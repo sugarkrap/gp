@@ -290,7 +290,6 @@
         <button
           class="tool-btn"
           [class.active]="propActiveTool() === 'animate'"
-          [disabled]="!selectedHasRig()"
           title="Animate"
           (click)="propToolChange.emit(propActiveTool() === 'animate' ? null : 'animate')"
         >🎬</button>
@@ -313,9 +312,6 @@
           (click)="propToolChange.emit(propActiveTool() === 'mounting' ? null : 'mounting')"
         >⚓</button>
       </div>
-      @if (!selectedHasRig() && propActiveTool() !== 'bounding') {
-        <p class="hint">Select a rigged model to enable animation, or use Bounding for any model.</p>
-      }
       @if (propActiveTool() === 'animate' && selectedHasRig()) {
         <p class="section-label">Bone Gizmo</p>
         <div class="section">
@@ -341,6 +337,12 @@
             (valueChange)="onAnimPropChange($event)"
           />
           @if (propSvc.previewMountId() && propSvc.previewModelDefId()) {
+            <button
+              class="bind-mode-btn"
+              [class.active]="propSvc.previewBindMode()"
+              (click)="propSvc.previewBindMode.set(!propSvc.previewBindMode())"
+              title="Match in-game bind-pose mounting formula"
+            >Bind</button>
             <div class="preview-transform">
               <span class="transform-label">Pos</span>
               <input class="transform-input" type="number" step="0.01" [value]="propSvc.previewPosition()[0]" (change)="onAnimPreviewPosition(0, +$any($event.target).value)" />

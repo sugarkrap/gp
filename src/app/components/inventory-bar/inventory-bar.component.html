@@ -1,4 +1,5 @@
 <div class="inventory">
+    <div class="inventory__label">{{ weapons[selectedItem()]?.label }}</div>
     @for(item of INVENTORY_WEAPONS; track item) {
         <div class="inventory__item" [class.selected]="item === selectedItem()">
             <img [src]="INVENTORY_ICONS[item]" alt="{{ item }}" />
