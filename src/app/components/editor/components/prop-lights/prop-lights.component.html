@@ -1,0 +1,67 @@
+<div class="lights-root">
+
+  <div class="lights-toolbar">
+    <span class="title">Lights</span>
+    <div class="spacer"></div>
+    <button class="ctrl-btn" title="Add point light" (click)="svc.addLight('point')">+ Point</button>
+    <button class="ctrl-btn" title="Add directional light" (click)="svc.addLight('directional')">+ Dir</button>
+    <button
+      class="ctrl-btn danger"
+      title="Delete selected light"
+      [disabled]="!svc.selectedId()"
+      (click)="svc.deleteSelected()"
+    >🗑</button>
+    @if (svc.saveStatus(); as status) {
+      <span class="save-status">{{ status }}</span>
+    }
+  </div>
+
+  @if (svc.lights().length === 0) {
+    <div class="lights-empty">
+      No lights yet — click <strong>+ Point</strong> or <strong>+ Dir</strong> to add one.
+    </div>
+  } @else {
+    <div class="lights-list">
+      @for (light of svc.lights(); track light.id) {
+        <div
+          class="light-row"
+          [class.selected]="svc.selectedId() === light.id"
+          (click)="selectLight(light.id)"
+          (dblclick)="startRename(light.id, light.name, $event)"
+        >
+          <span class="light-icon">{{ light.type === 'point' ? '💡' : '↗' }}</span>
+          @if (editingId() === light.id) {
+            <input
+              #nameInput
+              class="light-name-input"
+              [(ngModel)]="editingText"
+              (blur)="commitRename()"
+              (keydown)="onRenameKeyDown($event)"
+              (click)="$event.stopPropagation()"
+            />
+          } @else {
+            <span class="light-name">{{ light.name }}</span>
+          }
+          <input
+            type="color"
+            class="light-color"
+            [value]="light.color"
+            title="Light color"
+            (input)="onColorChange(light.id, $any($event.target).value)"
+            (click)="$event.stopPropagation()"
+          />
+          <input
+            type="number"
+            class="light-intensity"
+            [value]="light.intensity"
+            min="0" max="20" step="0.1"
+            title="Intensity"
+            (change)="onIntensityChange(light.id, $any($event.target).value)"
+            (click)="$event.stopPropagation()"
+          />
+        </div>
+      }
+    </div>
+  }
+
+</div>

@@ -145,6 +145,8 @@
         <app-prop-mounts [bones]="propModelBones()" [bonePositions]="propModelBonePositions()" />
       } @else if (propActiveTool() === 'bounding') {
         <app-prop-collisions />
+      } @else if (propActiveTool() === 'lighting') {
+        <app-prop-lights />
       } @else {
         <div class="prop-panel-hint">
           @if (!selectedHasRig()) {

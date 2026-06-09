@@ -37,14 +37,17 @@ import { AnimationTimelineComponent } from "../animation-timeline/animation-time
 import { PropCamerasComponent } from "../prop-cameras/prop-cameras.component";
 import { PropMountsComponent } from "../prop-mounts/prop-mounts.component";
 import { PropCollisionsComponent } from "../prop-collisions/prop-collisions.component";
+import { PropLightsComponent } from "../prop-lights/prop-lights.component";
 import { PropAnimationService } from "./services/prop-animation.service";
 import { BoundsService } from "./services/bounds.service";
 import { PropCamerasService } from "./services/prop-cameras.service";
 import { PropMountsService } from "./services/prop-mounts.service";
+import { PropLightsService } from "./services/prop-lights.service";
 import { SkeletonOverlay } from "./skeleton-overlay";
 import { BoundsOverlay } from "./bounds-overlay";
 import { CameraOverlay } from "./camera-overlay";
 import { MountOverlay } from "./mount-overlay";
+import { LightOverlay } from "./light-overlay";
 import { BoneMatchDialogComponent } from "../bone-match-dialog/bone-match-dialog.component";
 import {
   loadFbxClip,
@@ -72,6 +75,7 @@ import type { Prefab } from "../../../../common/models/prefab.model";
     PropCamerasComponent,
     PropMountsComponent,
     PropCollisionsComponent,
+    PropLightsComponent,
     ToastComponent,
   ],
   templateUrl: "./terrain-editor.component.html",
@@ -109,6 +113,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly boundsSvc = inject(BoundsService);
   readonly camerasSvc = inject(PropCamerasService);
   readonly mountsSvc = inject(PropMountsService);
+  readonly lightsSvc = inject(PropLightsService);
   readonly ghostSvc = inject(TerrainGhostService);
   readonly roadSvc = inject(TerrainRoadService);
 
@@ -324,6 +329,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       if (tool === "bounding") this.activateBoundsOverlay();
       else if (tool === "cameras") this.activateCamerasOverlay();
       else if (tool === "mounting") this.activateMountsOverlay();
+      else if (tool === "lighting") this.activateLightsOverlay();
       else this.activateSkeletonOverlay();
     });
 
@@ -395,6 +401,20 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
     });
 
+    // Lights overlay: keep markers in sync with service lights list.
+    effect(() => {
+      const lights = this.lightsSvc.lights();
+      this.lightsOverlay?.setMarkers(lights);
+      this.syncLightHolderToSelection();
+    });
+
+    // Lights overlay: drive gizmo + highlight from selection.
+    effect(() => {
+      const id = this.lightsSvc.selectedId();
+      this.lightsOverlay?.setSelected(id);
+      this.syncLightHolderToSelection();
+    });
+
     // Mount preview: load/unload a secondary model when the toolbar preview
     // dropdowns change or when the mount data is edited. Guards on prop scene
     // + mounting tool.
@@ -456,6 +476,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private mountsOverlay: MountOverlay | null = null;
   /** Empty Object3D the gizmo attaches to while editing a mount anchor. */
   private mountHolder: THREE.Object3D | null = null;
+  private lightsOverlay: LightOverlay | null = null;
+  /** Empty Object3D the gizmo attaches to while editing a light position. */
+  private lightHolder: THREE.Object3D | null = null;
   private propModelRef: THREE.Group | null = null;
   private readonly onPropGizmoDrag = (e: { value: boolean }): void => {
     if (e.value) {
@@ -486,6 +509,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
       return;
     }
+    if (this.propActiveTool() === "lighting") {
+      const sel = this.lightsSvc.selected();
+      if (sel) {
+        this.lightsOverlay?.setVisible(sel.id, true);
+        this.commitLightHolder();
+      }
+      return;
+    }
     const bone = this.propSvc.selectedBone();
     if (bone && this.propSvc.editing?.hasClip()) {
       this.propSvc.editing.commitBoneKeyframe(bone.name);
@@ -499,6 +530,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.updateCameraMarkerFromHolder();
     } else if (this.propActiveTool() === "mounting") {
       this.updateMountMarkerFromHolder();
+    } else if (this.propActiveTool() === "lighting") {
+      this.updateLightMarkerFromHolder();
     }
   };
 
@@ -586,6 +619,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tearDownBoundsOverlay();
     this.tearDownCamerasOverlay();
     this.tearDownMountsOverlay();
+    this.tearDownLightsOverlay();
     if (this.propOverlay) return; // already active
 
     const model = this.propModelRef;
@@ -605,6 +639,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tearDownSkeletonOverlay();
     this.tearDownCamerasOverlay();
     this.tearDownMountsOverlay();
+    this.tearDownLightsOverlay();
     if (!this.boundsOverlay) {
       this.boundsOverlay = new BoundsOverlay();
       this.propModelRef.add(this.boundsOverlay.group);
@@ -651,6 +686,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tearDownSkeletonOverlay();
     this.tearDownBoundsOverlay();
     this.tearDownMountsOverlay();
+    this.tearDownLightsOverlay();
     if (!this.camerasOverlay) {
       this.camerasOverlay = new CameraOverlay();
       this.propModelRef.add(this.camerasOverlay.group);
@@ -771,6 +807,77 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  private activateLightsOverlay(): void {
+    if (!this.propModelRef || !this.sceneSvc.propScene) return;
+    this.tearDownSkeletonOverlay();
+    this.tearDownBoundsOverlay();
+    this.tearDownCamerasOverlay();
+    this.tearDownMountsOverlay();
+    this.tearDownLightsOverlay();
+    if (!this.lightsOverlay) {
+      this.lightsOverlay = new LightOverlay();
+      this.propModelRef.add(this.lightsOverlay.group);
+      this.lightHolder = new THREE.Object3D();
+      this.lightHolder.name = "light-holder";
+      this.lightHolder.visible = false;
+      this.propModelRef.add(this.lightHolder);
+    }
+    const defId = this._directPropEntry()?.defId ?? this.selectedPlacedObject()?.defId;
+    if (defId && this.lightsSvc.defId() !== defId) {
+      void this.lightsSvc.load(defId);
+    } else {
+      this.lightsOverlay.setMarkers(this.lightsSvc.lights());
+    }
+    this.sceneSvc.propTransform?.setMode("translate");
+    this.syncLightHolderToSelection();
+  }
+
+  private tearDownLightsOverlay(): void {
+    const tc = this.sceneSvc.propTransform;
+    if (tc) {
+      tc.detach();
+      tc.getHelper().visible = false;
+    }
+    if (this.lightHolder?.parent)
+      this.lightHolder.parent.remove(this.lightHolder);
+    this.lightHolder = null;
+    if (this.lightsOverlay) {
+      this.lightsOverlay.dispose();
+      this.lightsOverlay = null;
+    }
+  }
+
+  private syncLightHolderToSelection(): void {
+    if (!this.lightsOverlay || !this.lightHolder) return;
+    const sel = this.lightsSvc.selected();
+    const tc = this.sceneSvc.propTransform;
+    if (!sel || !tc) {
+      tc?.detach();
+      if (tc) tc.getHelper().visible = false;
+      return;
+    }
+    this.lightHolder.position.set(sel.position[0], sel.position[1], sel.position[2]);
+    this.lightHolder.quaternion.identity();
+    this.lightHolder.scale.setScalar(1);
+    tc.attach(this.lightHolder);
+    tc.getHelper().visible = true;
+  }
+
+  private commitLightHolder(): void {
+    const sel = this.lightsSvc.selected();
+    const holder = this.lightHolder;
+    if (!sel || !holder) return;
+    this.lightsSvc.setFromObject(sel.id, holder);
+  }
+
+  private updateLightMarkerFromHolder(): void {
+    const sel = this.lightsSvc.selected();
+    const holder = this.lightHolder;
+    if (!sel || !holder || !this.lightsOverlay) return;
+    const mesh = this.lightsOverlay["meshes"].get(sel.id);
+    if (mesh) mesh.position.copy(holder.position);
+  }
+
   private syncCameraHolderToSelection(): void {
     if (!this.camerasOverlay || !this.cameraHolder) return;
     const sel = this.camerasSvc.selected();
@@ -823,6 +930,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tearDownBoundsOverlay();
     this.tearDownCamerasOverlay();
     this.tearDownMountsOverlay();
+    this.tearDownLightsOverlay();
   }
 
   // ── Mount preview model ─────────────────────────────────────────────────────
@@ -1187,6 +1295,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.canvasRef.nativeElement.style.cursor = id ? "pointer" : "";
       return;
     }
+    if (this.propActiveTool() === "lighting") {
+      const id = this.lightsOverlay?.pick(this.sceneSvc.raycaster) ?? null;
+      this.lightsOverlay?.setHover(id);
+      this.canvasRef.nativeElement.style.cursor = id ? "pointer" : "";
+      return;
+    }
     if (!this.propOverlay) return;
     const bone = this.propOverlay.pick(this.sceneSvc.raycaster);
     this.propSvc.hoveredBoneName.set(bone?.name ?? null);
@@ -1232,6 +1346,16 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
       const id = this.mountsOverlay?.pick(this.sceneSvc.raycaster) ?? null;
       this.mountsSvc.selectedId.set(id);
+      return;
+    }
+    if (this.propActiveTool() === "lighting") {
+      const gizmoHelper = this.sceneSvc.propTransform?.getHelper();
+      if (gizmoHelper?.visible) {
+        const gizmoHits = this.sceneSvc.raycaster.intersectObject(gizmoHelper, true);
+        if (gizmoHits.length > 0) return;
+      }
+      const id = this.lightsOverlay?.pick(this.sceneSvc.raycaster) ?? null;
+      this.lightsSvc.selectedId.set(id);
       return;
     }
     if (!this.propOverlay) return;

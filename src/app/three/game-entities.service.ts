@@ -503,6 +503,41 @@ export class GameEntitiesService {
                                     });
                                  }
                               }
+                              // Attach prop-tool lights as children of the model root.
+                              if (data?.lights?.length) {
+                                 for (const l of data.lights) {
+                                    let threeLight: THREE.Light;
+                                    if (l.type === 'point') {
+                                       threeLight = new THREE.PointLight(
+                                          new THREE.Color(l.color),
+                                          l.intensity,
+                                          l.range ?? 10,
+                                          1.4,
+                                       );
+                                    } else {
+                                       const dl = new THREE.DirectionalLight(
+                                          new THREE.Color(l.color),
+                                          l.intensity,
+                                       );
+                                       const target = new THREE.Object3D();
+                                       const off = l.targetOffset ?? [0, -1, 0];
+                                       target.position.set(
+                                          l.position[0] + off[0],
+                                          l.position[1] + off[1],
+                                          l.position[2] + off[2],
+                                       );
+                                       root.add(target);
+                                       dl.target = target;
+                                       threeLight = dl;
+                                    }
+                                    threeLight.position.set(
+                                       l.position[0],
+                                       l.position[1],
+                                       l.position[2],
+                                    );
+                                    root.add(threeLight);
+                                 }
+                              }
                               resolve();
                            })
                            .catch(() => {

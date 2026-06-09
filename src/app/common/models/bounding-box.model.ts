@@ -118,6 +118,8 @@ export interface CollisionFile {
   cameras?: PropCamera[];
   /** Named mount anchors in model-local space, authored in the prop-mounting tool. */
   mounts?: PropMount[];
+  /** Named lights authored in the prop-lighting tool. */
+  lights?: import("./prop-light.model").PropLight[];
 }
 
 /** A named camera mount authored in the prop-camera tool. Position and orientation are model-local. */

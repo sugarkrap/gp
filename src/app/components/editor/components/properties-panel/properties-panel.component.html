@@ -85,28 +85,7 @@
       </div>
     }
 
-    <div class="section-label">Rim Light</div>
-    <div class="row">
-      <label class="toggle-row">
-        <input type="checkbox" [checked]="sel.rimLight"
-          (change)="rimLightChange.emit($any($event.target).checked)">
-        <span>Enable rim light</span>
-      </label>
-    </div>
-    @if (sel.rimLight) {
-      <div class="row">
-        <span class="row-label">Rim Color</span>
-        <input type="color" [value]="sel.rimColor"
-          (input)="rimColorChange.emit($any($event.target).value)">
-      </div>
-      <div class="row">
-        <span class="row-label">Rim Int.</span>
-        <input type="range" min="0" max="5" step="0.05"
-          [value]="sel.rimIntensity"
-          (input)="rimIntensityChange.emit(+$any($event.target).value)">
-        <span class="val-badge">{{ sel.rimIntensity.toFixed(2) }}</span>
-      </div>
-    }
+    <!-- Rim light deprecated — use the Lights prop tool instead -->
 
     @if (canEditTexture()) {
       <div class="row">
