@@ -332,9 +332,6 @@ export class EditorToolbarComponent {
   deleteObjectRequest = output<string>();
   deleteMultipleRequest = output<string[]>();
 
-  /** Emitted when the user clicks "New Prefab" in scene mode. */
-  newPrefabClick = output<void>();
-
   onCpMouseDown(e: MouseEvent): void {
     if (e.button !== 0) return;
     e.preventDefault();
