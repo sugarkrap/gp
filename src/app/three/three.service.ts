@@ -1164,6 +1164,59 @@ export class ThreeService {
             }
          }
       }
+
+      // ── Player → prop impulse ────────────────────────────────────────────
+      // Treat the player as infinite mass: only the prop moves.
+      const fps = this.fpsController;
+      if (fps && !fps.isMounted) {
+         const playerPos = fps.bodyPosition;
+         const playerVel = (fps as unknown as { velocity: THREE.Vector3 }).velocity;
+         const PLAYER_R = 0.3;
+
+         for (const entry of physProps) {
+            if (!entry.physics?.position) continue;
+
+            const propPos = entry.group.position;
+            const propR = entry.localBbox
+               ? Math.max(
+                    entry.localBbox.max.x - entry.localBbox.min.x,
+                    entry.localBbox.max.z - entry.localBbox.min.z,
+                 ) / 2 * entry.group.scale.x
+               : 0.5;
+
+            const dx = propPos.x - playerPos.x;
+            const dz = propPos.z - playerPos.z;
+            const dist2 = dx * dx + dz * dz;
+            const minDist = PLAYER_R + propR;
+            if (dist2 >= minDist * minDist || dist2 < 1e-6) continue;
+
+            const dist = Math.sqrt(dist2);
+            const nx = dx / dist;
+            const nz = dz / dist;
+
+            // Push prop out of player.
+            const overlap = minDist - dist;
+            propPos.x += nx * overlap;
+            propPos.z += nz * overlap;
+
+            // Apply impulse only if player is moving toward the prop.
+            const relVn = playerVel.x * nx + playerVel.z * nz;
+            if (relVn > 0) {
+               const propVel = entry.physicVelocity!;
+               const restitution = 0.4;
+               const impulseMag = (1 + restitution) * relVn;
+               propVel.x += impulseMag * nx;
+               propVel.z += impulseMag * nz;
+
+               // Angular impulse: spin based on tangential contact offset.
+               if (entry.physics?.rotation && entry.physicAngularVelocity) {
+                  const angVel = entry.physicAngularVelocity;
+                  angVel.x += -nz * impulseMag * 0.5;
+                  angVel.z +=  nx * impulseMag * 0.5;
+               }
+            }
+         }
+      }
    }
 
    /**
