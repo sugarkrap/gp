@@ -326,6 +326,11 @@ export class EditorComponent implements HasUnsavedChanges {
   }
 
   onViewTabChange(tab: "scene" | "prop"): void {
+    // If we were in the prefab editor, exit it cleanly (resets activePrefab, prefabId, etc.)
+    // before switching to scene or prop view.
+    if (this.editorViewMode() === 'prefab') {
+      this.onPrefabExit();
+    }
     this.editorViewMode.set(tab);
   }
 
@@ -354,10 +359,7 @@ export class EditorComponent implements HasUnsavedChanges {
   }
 
   onSelectPrefabInstance(instanceId: string): void {
-    const inst = this.terrain?.objectsSvc?.getPrefabInstance(instanceId);
-    if (inst?.objectIds.length) {
-      this.terrain?.selectObject(inst.objectIds[0]);
-    }
+    this.terrain?.objectsSvc?.selectPrefabInstance(instanceId);
   }
 
   onRemovePrefabInstance(instanceId: string): void {

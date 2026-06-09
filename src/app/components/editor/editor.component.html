@@ -81,6 +81,7 @@
       [selectedDecalLayerId]="terrain?.decalSvc.activeLayerId() ?? null"
       [gizmoMode]="terrain?.gizmoMode() ?? 'translate'"
       [prefabInstances]="terrain?.objectsSvc?.prefabInstanceList() ?? []"
+      [selectedPrefabInstanceId]="terrain?.objectsSvc?.selectedPrefabInstanceId() ?? null"
       (selectObjectId)="onSelectPlaced($event)"
       (toggleObjectId)="onTogglePlaced($event)"
       (objectContextMenu)="onObjectContextMenu($event)"

@@ -48,6 +48,7 @@ export class ScenePanelComponent {
   selectedIds = input<Set<string> | undefined>(undefined);
   selectedSpawnerId = input<string | null>(null);
   selectedDecalLayerId = input<string | null>(null);
+  selectedPrefabInstanceId = input<string | null>(null);
   gizmoMode = input<GizmoMode>("translate");
 
   // Object outputs
@@ -243,6 +244,11 @@ export class ScenePanelComponent {
   }
 
   onObjectContextMenu(ev: MouseEvent, id: string): void {
+    ev.preventDefault();
+    this.objectContextMenu.emit({ id, x: ev.clientX, y: ev.clientY, ctrl: ev.ctrlKey });
+  }
+
+  onPrefabContextMenu(ev: MouseEvent, id: string): void {
     ev.preventDefault();
     this.objectContextMenu.emit({ id, x: ev.clientX, y: ev.clientY, ctrl: ev.ctrlKey });
   }

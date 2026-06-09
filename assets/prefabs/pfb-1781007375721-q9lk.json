@@ -1,0 +1,45 @@
+{
+  "id": "pfb-1781007375721-q9lk",
+  "name": "New Prefab",
+  "objects": [
+    {
+      "id": "pobj-1781007424963-bp196",
+      "defId": "obj-model-shacks-shanties-sheds-and-gantries-0001-shack-a",
+      "position": [
+        -0.09503622454002698,
+        0,
+        -0.24956672953314274
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "pobj-1781007430718-ah1z9",
+      "defId": "obj-model-shacks-shanties-sheds-and-gantries-0001-stairs",
+      "position": [
+        0.14718240652730807,
+        -8.881784197001252e-16,
+        3.576480724930388
+      ],
+      "rotation": [
+        0,
+        88.78375956551947,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "connectingPoints": []
+}

@@ -54,13 +54,13 @@
 
     <button
       class="view-tab-btn"
-      [class.active]="activeViewTab() === 'scene'"
-      (click)="activeViewTab.set('scene')"
+      [class.active]="activeViewTab() === 'scene' && editorViewMode() !== 'prefab'"
+      (click)="onSceneTabClick()"
     >Scene</button>
     <button
       class="view-tab-btn"
       [class.active]="activeViewTab() === 'prop'"
-      [disabled]="!hasSelection()"
+      [disabled]="!hasSelection() || editorViewMode() === 'prefab'"
       (click)="hasSelection() && activeViewTab.set('prop')"
     >Prop</button>
     <button
@@ -83,7 +83,7 @@
 
   <canvas
     #canvas
-    [hidden]="editorViewMode() === 'prefab'"
+    [style.display]="editorViewMode() === 'prefab' ? 'none' : 'block'"
     [class]="'cursor-' + (navMode() ? 'nav' : activeTool())"
     (mousedown)="onMouseDown($event)"
     (mousemove)="onMouseMove($event)"
@@ -127,7 +127,7 @@
       <app-context-menu
         [x]="contextMenuX()"
         [y]="contextMenuY()"
-        [items]="objectMenuItems"
+        [items]="contextMenuItems()"
         (select)="onContextMenuSelect($event)"
         (close)="contextMenuVisible.set(false)"
       />

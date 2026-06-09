@@ -80,6 +80,9 @@ export class TerrainObjectsService {
 
   readonly gizmoMode = signal<GizmoMode>("translate");
   readonly gizmoDragging = signal(false);
+  readonly selectedPrefabInstanceId = signal<string | null>(null);
+  private _pfbPrevPos = new THREE.Vector3();
+  private _pfbPrevRotY = 0;
 
   selectionHelpers: THREE.BoxHelper[] = [];
 
@@ -89,26 +92,61 @@ export class TerrainObjectsService {
   // ─── Init ─────────────────────────────────────────────────────────────────────
 
   init(): void {
-    const { transformControls, controls } = this.sceneService;
-    transformControls.addEventListener(
-      "dragging-changed",
-      (e: { value: boolean }) => {
-        this.gizmoDragging.set(e.value);
-        if (e.value) {
-          controls.enabled = false;
-        } else {
-          controls.enabled = false; // sculpt mode default
-          this.sceneService.hasChanges.set(true);
-        }
-      },
-    );
-    transformControls.addEventListener("objectChange", () => {
-      for (const h of this.selectionHelpers) h.update();
-      const sel = this.findSelected();
-      if (sel?.light)
-        sel.picker.position.copy((sel.light as THREE.Object3D).position);
-      this.refreshPlacedList();
-    });
+    // Intentionally empty – TC listeners are wired by TerrainEditorComponent.ngAfterViewInit
+    // which has access to the full component context (navMode, history, etc.).
+    // Call snapshotPrefabGroupPose() / syncPrefabGroupDelta() from there instead.
+  }
+
+  /** Called by the component's dragging-changed=true handler to baseline the
+   *  prefab group's pose so objectChange can compute incremental deltas. */
+  snapshotPrefabGroupPose(): void {
+    const pfbId = this.selectedPrefabInstanceId();
+    if (!pfbId) return;
+    const inst = this._prefabInstances.get(pfbId);
+    if (!inst) return;
+    this._pfbPrevPos.copy(inst.parentGroup.position);
+    this._pfbPrevRotY = inst.parentGroup.rotation.y;
+  }
+
+  /** When TC is attached to a prefab's parentGroup, propagate the incremental
+   *  position/rotation delta to every placed object in the group.
+   *  Called from the component's objectChange handler. */
+  syncPrefabGroupDelta(): void {
+    const pfbId = this.selectedPrefabInstanceId();
+    if (!pfbId) return;
+    const inst = this._prefabInstances.get(pfbId);
+    if (!inst) return;
+
+    const newPos = inst.parentGroup.position;
+    const newRotY = inst.parentGroup.rotation.y;
+    const dPos = newPos.clone().sub(this._pfbPrevPos);
+    const dRotY = newRotY - this._pfbPrevRotY;
+
+    if (dPos.lengthSq() < 1e-10 && Math.abs(dRotY) < 1e-8) return;
+
+    const pivot = this._pfbPrevPos.clone();
+
+    for (const objId of inst.objectIds) {
+      const p = this.placed.find((o) => o.id === objId);
+      if (!p) continue;
+
+      if (Math.abs(dRotY) > 1e-8) {
+        // Rotate position around the old pivot point.
+        const relX = p.root.position.x - pivot.x;
+        const relZ = p.root.position.z - pivot.z;
+        const cos = Math.cos(dRotY);
+        const sin = Math.sin(dRotY);
+        p.root.position.x = pivot.x + cos * relX - sin * relZ;
+        p.root.position.z = pivot.z + sin * relX + cos * relZ;
+        p.root.rotation.y += dRotY;
+      }
+
+      // Apply translation delta.
+      p.root.position.add(dPos);
+    }
+
+    this._pfbPrevPos.copy(newPos);
+    this._pfbPrevRotY = newRotY;
   }
 
   /** Build local-space collision-shape meshes from authored data and attach them to the object's root. */
@@ -869,7 +907,22 @@ export class TerrainObjectsService {
   // ─── Selection ───────────────────────────────────────────────────────────────
 
   selectObject(id: string | null): void {
+    // If the target object belongs to a prefab instance that already exists in the
+    // scene, redirect to whole-group selection instead of selecting one prop.
+    if (id) {
+      const p = this.placed.find((o) => o.id === id);
+      if (p?.prefabInstanceId && this._prefabInstances.has(p.prefabInstanceId)) {
+        this.onObjectSelected?.(null);
+        this.selectedIds.set(new Set());
+        this.updateSelectionHelper();
+        this.selectPrefabInstance(p.prefabInstanceId);
+        return;
+      }
+    }
+
     this.onObjectSelected?.(id);
+    // Selecting a regular object (or nothing) always clears prefab-instance selection.
+    this.selectedPrefabInstanceId.set(null);
     this.selectedIds.set(id ? new Set([id]) : new Set());
     this.updateSelectionHelper();
     this.updateGizmoAttachment(this.selectedId(), null);
@@ -890,8 +943,34 @@ export class TerrainObjectsService {
 
   clearSelection(): void {
     this.selectedIds.set(new Set());
+    this.selectedPrefabInstanceId.set(null);
     this.updateSelectionHelper();
     this.updateGizmoAttachment(null, null);
+  }
+
+  /** Attach the transform gizmo to the prefab instance's parentGroup so the
+   *  whole group (all props + CP indicators) moves / rotates together. */
+  selectPrefabInstance(instanceId: string): void {
+    const inst = this._prefabInstances.get(instanceId);
+    if (!inst) return;
+
+    // Clear regular object selection first.
+    this.selectedIds.set(new Set());
+    this.updateSelectionHelper();
+    this.onObjectSelected?.(null);
+
+    this.selectedPrefabInstanceId.set(instanceId);
+
+    // Initialise delta-tracking state.
+    this._pfbPrevPos.copy(inst.parentGroup.position);
+    this._pfbPrevRotY = inst.parentGroup.rotation.y;
+
+    // Attach TC to the parentGroup (which already holds the CP indicators).
+    const tc = this.sceneService.transformControls;
+    if (tc) {
+      tc.attach(inst.parentGroup);
+      tc.getHelper().visible = true;
+    }
   }
 
   setGizmoMode(mode: GizmoMode): void {

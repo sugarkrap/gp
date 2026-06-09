@@ -1273,6 +1273,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
             if (e.value) {
               this.sceneSvc.controls.enabled = false;
               this.isPainting = false;
+              // Snapshot the prefab group's pose so objectChange can compute incremental deltas.
+              this.objectsSvc.snapshotPrefabGroupPose();
             } else {
               this.sceneSvc.controls.enabled = this.navMode();
               this.objectsSvc.refreshPlacedList();
@@ -1287,6 +1289,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
           const sel = this.objectsSvc.findSelected();
           if (sel?.light)
             sel.picker.position.copy((sel.light as THREE.Object3D).position);
+          // Propagate parentGroup movement to all props in the selected prefab instance.
+          this.objectsSvc.syncPrefabGroupDelta();
           this.objectsSvc.refreshPlacedList();
           this.spawnersSvc.refreshSpawnerList();
         });
@@ -1313,6 +1317,13 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     const next = !this.navMode();
     this.navMode.set(next);
     this.sceneSvc.controls.enabled = next;
+  }
+
+  /** Clicking the Scene tab always emits so the parent can exit prefab mode even
+   *  when activeViewTab was already 'scene' (signal wouldn't change → effect silent). */
+  onSceneTabClick(): void {
+    this.activeViewTab.set('scene');
+    this.viewTabChange.emit('scene');
   }
 
   toggleGrid(): void {
@@ -1513,7 +1524,23 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     { label: "Delete", value: "delete", danger: true },
   ];
 
+  readonly contextMenuItems = computed<ContextMenuItem[]>(() => {
+    const id = this.contextMenuTargetId();
+    if (id?.startsWith("pfb-inst-")) {
+      return [{ label: "Remove", value: "remove-prefab", danger: true }];
+    }
+    return this.objectMenuItems;
+  });
+
   onContextMenuSelect(value: string): void {
+    if (value === "remove-prefab") {
+      const id = this.contextMenuTargetId();
+      if (id) {
+        this.objectsSvc.removePrefabInstance(id);
+        this.historySvc.pushSnapshot();
+      }
+      return;
+    }
     if (value === "edit") this.onContextMenuEdit();
     else if (value === "duplicate") this.onContextMenuDuplicate();
     else if (value === "delete") this.onContextMenuDelete();
@@ -2313,10 +2340,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   // ─── Prefab spawn ─────────────────────────────────────────────────────────────
 
-  private _findNearestCpSnap(worldPos: THREE.Vector3, _prefab: Prefab): THREE.Vector3 | null {
+  private _findNearestCpSnap(worldPos: THREE.Vector3, prefab: Prefab): THREE.Vector3 | null {
     const SNAP_DIST = 2;
     let best: THREE.Vector3 | null = null;
     let bestDist = SNAP_DIST;
+    const ghostRotY = this.ghostSvc.ghostRotationY();
     for (const inst of this.objectsSvc.prefabInstanceList()) {
       for (const cp of inst.connectingPoints) {
         const group = inst.parentGroup;
@@ -2324,8 +2352,23 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         const d = cpWorld.distanceTo(worldPos);
         if (d < bestDist) {
           bestDist = d;
-          best = cpWorld.clone();
-          best.y = worldPos.y; // keep on terrain
+          // Compute where the parentGroup origin should be placed so the dragged
+          // prefab's first connecting point aligns with this target CP.
+          if (prefab.connectingPoints.length > 0) {
+            const localCp = new THREE.Vector3(...prefab.connectingPoints[0].position);
+            const cos = Math.cos(ghostRotY);
+            const sin = Math.sin(ghostRotY);
+            const rotatedCpOffset = new THREE.Vector3(
+              cos * localCp.x - sin * localCp.z,
+              localCp.y,
+              sin * localCp.x + cos * localCp.z,
+            );
+            best = cpWorld.clone().sub(rotatedCpOffset);
+            best.y = worldPos.y; // keep on terrain
+          } else {
+            best = cpWorld.clone();
+            best.y = worldPos.y;
+          }
         }
       }
     }
