@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { TerrainSceneService } from "./terrain-scene.service";
 import type { GameObject } from "../../../../../common/models/game-object.model";
+import type { Prefab } from "../../../../../common/models/prefab.model";
 
 /**
  * Translucent "ghost" preview shown while drag-spawning an object into the
@@ -64,18 +65,48 @@ export class TerrainGhostService {
     this.ghostGroup = root;
   }
 
-  showPrefabGhost(): void {
+  showPrefabGhost(prefab: Prefab): void {
     this.clearGhost();
     const root = new THREE.Group();
     const ghostMat = new THREE.MeshStandardMaterial({
       color: 0xffaa00,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.35,
       depthWrite: false,
     });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), ghostMat);
-    mesh.position.y = 0.6;
-    root.add(mesh);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), ghostMat);
+    body.position.y = 0.6;
+    root.add(body);
+
+    // Add CP indicators so the user can see which connector will snap.
+    const CP_COLOR = 0xff8800;
+    const cpMat = new THREE.MeshStandardMaterial({
+      color: CP_COLOR,
+      emissive: new THREE.Color(CP_COLOR),
+      emissiveIntensity: 0.6,
+    });
+    for (const cp of prefab.connectingPoints) {
+      const cpGroup = new THREE.Group();
+      cpGroup.position.set(...cp.position);
+
+      cpGroup.add(Object.assign(
+        new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.03, 8, 24), cpMat),
+        { rotation: new THREE.Euler(Math.PI / 2, 0, 0) },
+      ));
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 8), cpMat);
+      shaft.position.y = 0.2;
+      cpGroup.add(shaft);
+      const head = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 8), cpMat);
+      head.position.y = 0.49;
+      cpGroup.add(head);
+
+      const dir = new THREE.Vector3(...cp.direction).normalize();
+      if (dir.lengthSq() > 0.01) {
+        cpGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      }
+      root.add(cpGroup);
+    }
+
     this.sceneService.scene.add(root);
     this.ghostGroup = root;
   }

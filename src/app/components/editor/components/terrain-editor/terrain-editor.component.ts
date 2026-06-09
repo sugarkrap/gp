@@ -2059,7 +2059,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       const point = this.objectsSvc.raycastTerrain(e);
       if (point) {
         if (!this._ghostShownForId) {
-          this.ghostSvc.showPrefabGhost();
+          this.ghostSvc.showPrefabGhost(draggedPrefab);
           this._ghostShownForId = draggedPrefab.id;
         }
         const snapped = this._findNearestCpSnap(point, draggedPrefab);
@@ -2383,34 +2383,48 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   // ─── Prefab spawn ─────────────────────────────────────────────────────────────
 
-  private _findNearestCpSnap(worldPos: THREE.Vector3, prefab: Prefab): THREE.Vector3 | null {
+  private _findNearestCpSnap(ghostOrigin: THREE.Vector3, prefab: Prefab): THREE.Vector3 | null {
+    if (!prefab.connectingPoints.length) return null;
+
     const SNAP_DIST = 2;
+    const ghostRotY = this.ghostSvc.ghostRotationY();
+    const cos = Math.cos(ghostRotY);
+    const sin = Math.sin(ghostRotY);
+
+    // Pre-compute each dragged CP's current world position (ghost origin + rotated local offset).
+    const draggedCpWorlds = prefab.connectingPoints.map((cp) => {
+      const lx = cp.position[0];
+      const lz = cp.position[2];
+      return {
+        cp,
+        world: new THREE.Vector3(
+          ghostOrigin.x + cos * lx - sin * lz,
+          ghostOrigin.y + cp.position[1],
+          ghostOrigin.z + sin * lx + cos * lz,
+        ),
+      };
+    });
+
     let best: THREE.Vector3 | null = null;
     let bestDist = SNAP_DIST;
-    const ghostRotY = this.ghostSvc.ghostRotationY();
+
     for (const inst of this.objectsSvc.prefabInstanceList()) {
-      for (const cp of inst.connectingPoints) {
-        const group = inst.parentGroup;
-        const cpWorld = new THREE.Vector3(...cp.position).applyMatrix4(group.matrixWorld);
-        const d = cpWorld.distanceTo(worldPos);
-        if (d < bestDist) {
-          bestDist = d;
-          // Compute where the parentGroup origin should be placed so the dragged
-          // prefab's first connecting point aligns with this target CP.
-          if (prefab.connectingPoints.length > 0) {
-            const localCp = new THREE.Vector3(...prefab.connectingPoints[0].position);
-            const cos = Math.cos(ghostRotY);
-            const sin = Math.sin(ghostRotY);
-            const rotatedCpOffset = new THREE.Vector3(
-              cos * localCp.x - sin * localCp.z,
-              localCp.y,
-              sin * localCp.x + cos * localCp.z,
+      inst.parentGroup.updateMatrixWorld(false);
+      for (const targetCp of inst.connectingPoints) {
+        const targetWorld = new THREE.Vector3(...targetCp.position).applyMatrix4(inst.parentGroup.matrixWorld);
+
+        for (const { cp: draggedCp, world: draggedCpWorld } of draggedCpWorlds) {
+          const d = targetWorld.distanceTo(draggedCpWorld);
+          if (d < bestDist) {
+            bestDist = d;
+            // Move ghost origin so draggedCp aligns with targetCp.
+            const rotOffset = new THREE.Vector3(
+              cos * draggedCp.position[0] - sin * draggedCp.position[2],
+              draggedCp.position[1],
+              sin * draggedCp.position[0] + cos * draggedCp.position[2],
             );
-            best = cpWorld.clone().sub(rotatedCpOffset);
-            best.y = worldPos.y; // keep on terrain
-          } else {
-            best = cpWorld.clone();
-            best.y = worldPos.y;
+            best = targetWorld.clone().sub(rotOffset);
+            best.y = ghostOrigin.y;
           }
         }
       }
