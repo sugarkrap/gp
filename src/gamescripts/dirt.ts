@@ -149,8 +149,8 @@ class Dirt implements GameScript {
          this._overlayRafId = requestAnimationFrame(tick);
       });
 
-      game.onEvent<PlayerAction>('server:playerClean', ({ transform }) => {
-         this.clean(game, transform.position, transform.rotation);
+      game.onEvent('server:playerClean', () => {
+         this.clean(game);
       });
    }
 

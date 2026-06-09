@@ -200,9 +200,7 @@ class Weapons implements GameScript {
             position: [0.51, -0.04, -0.11],
             rotation: [-20, -130, -246],
             scale: [0.5, 0.5, 0.5],
-            boneLag: {
-               weight: 0.6,
-            },
+            lag: { weight: 0.6 },
          });
 
          this.mountedProp = prop;

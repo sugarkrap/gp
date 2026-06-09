@@ -435,15 +435,6 @@ export type SpawnPropOptions = {
 };
 
 /**
- * Physics configuration for a prop.
- * `weight` is a value in [0, 1] where 0 is weightless (no resistance) and 1
- * is extremely heavy (barely moves / barely follows the player's look).
- */
-export interface PropPhysicOptions {
-   weight: number;
-}
-
-/**
  * Options for mounting one prop onto another model or prop.
  */
 export interface PropMountOptions {
@@ -466,26 +457,12 @@ export interface PropMountOptions {
    /** Local scale applied to the mounted prop. Defaults to its current scale. */
    scale?: [number, number, number];
    /**
-    * Physics configuration for this mount.
-    * A heavy prop fights back against the player's mouselook rotation and
-    * animation target — the rig is torn between the prop's inertia and the
-    * animation's intended pose. Higher weight = lazier, more resistant response.
+    * Prop-level position/rotation lag: instead of snapping to the bone instantly,
+    * the prop lerps toward the mount point each frame.
+    * `true` uses the default weight of 0.7. Pass `{ weight }` to customise.
+    * weight ∈ [0, 1]: 0 = instant (no lag), 1 = very slow drift.
     */
-   physic?: PropPhysicOptions;
-   /**
-    * Arm-bone rotation lag for a "heavy prop" feel.
-    * The prop is parented to the grip bone rigidly; the arm bones' rotations
-    * slerp toward the animation target so the whole arm (and prop) drags
-    * behind when the character turns or swings.
-    *
-    * `weight` ∈ [0, 1]: 0 = instant follow (no lag), 1 = very heavy / slow.
-    *
-    * `boneName` — optional explicit bone to start the lag chain from.
-    * Defaults to the resolved grip bone (from `targetBoneToMount` or the
-    * mount-point's authored bone name).  The chain automatically walks up
-    * through all arm bones on that side.
-    */
-   boneLag?: { weight: number; boneName?: string };
+   lag?: true | { weight?: number };
 }
 
 /**
@@ -562,6 +539,8 @@ export interface SpawnedProp {
    mountTo(target: string, options?: PropMountOptions): void;
    /** Shorthand for `game.prop.unmount(this.id)`. */
    unmount(): void;
+   /** Apply a velocity impulse directly to this prop. Enables position physics if not active. */
+   applyImpulse(impulse: { x?: number; y?: number; z?: number }): void;
 }
 
 /**
@@ -724,6 +703,18 @@ export interface PreloadAPI {
    loadScene(path: string): Promise<LoadedScene>;
 }
 
+export interface PhysicsAPI {
+   /**
+    * Apply a velocity impulse to a physics-enabled prop.
+    * Enables position physics on the prop if not already active.
+    * `target` can be a prop name, prop ID, or a `SpawnedProp` instance.
+    */
+   applyImpulse(
+      target: string | SpawnedProp,
+      impulse: { x?: number; y?: number; z?: number },
+   ): void;
+}
+
 /** API surface passed to each game script's update() callback. */
 export interface GameScriptAPI {
    getObjectByID(id: string): SceneObject | null;
@@ -796,6 +787,8 @@ export interface GameScriptAPI {
    prop: PropAPI;
    /** Spawn and control prefab instances at runtime. */
    prefab: PrefabAPI;
+   /** Physics impulse API. */
+   physics: PhysicsAPI;
    /**
     * Play a named animation clip on a spawned model, optionally blending from
     * the current animation.

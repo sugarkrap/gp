@@ -1207,21 +1207,9 @@ export class TerrainObjectsService {
     this.sceneService.hasChanges.set(true);
   }
 
-  updateSelectedPhysic(enabled: boolean): void {
-    const sel = this.findSelected();
-    if (!sel || sel.kind !== "mesh") return;
-    sel.physic = enabled ? { weight: sel.physic?.weight ?? 0.5 } : undefined;
-    this.refreshPlacedList();
-    this.sceneService.hasChanges.set(true);
-  }
+  updateSelectedPhysic(_enabled: boolean): void { /* removed — use updateSelectedPhysicsPosition */ }
 
-  updateSelectedPhysicWeight(weight: number): void {
-    const sel = this.findSelected();
-    if (!sel || sel.kind !== "mesh" || !sel.physic) return;
-    sel.physic = { weight };
-    this.refreshPlacedList();
-    this.sceneService.hasChanges.set(true);
-  }
+  updateSelectedPhysicWeight(_weight: number): void { /* removed — use updateSelectedPhysicsWeight */ }
 
   updateSelectedShadow(enabled: boolean): void {
     const sel = this.findSelected();
@@ -1733,7 +1721,9 @@ export class TerrainObjectsService {
     spawned.fusedAnimationIds = r.fusedAnimationIds
       ? [...r.fusedAnimationIds]
       : undefined;
-    spawned.physic = r.physic ? { ...r.physic } : undefined;
+    if (r.physicsPosition || r.physicsRotation || r.physicsWeight != null) {
+      spawned.physics = { position: r.physicsPosition, rotation: r.physicsRotation, weight: r.physicsWeight };
+    }
     spawned.intensity = r.intensity;
     if (spawned.light) spawned.light.intensity = r.intensity;
     spawned.lightRange = r.lightRange;

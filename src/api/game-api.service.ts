@@ -90,6 +90,13 @@ export class GameApiService {
          this.spawnPrefab(nameOrId, options),
    };
 
+   readonly physics = {
+      applyImpulse: (target: string | SpawnedProp, impulse: { x?: number; y?: number; z?: number }) => {
+         const id = typeof target === 'string' ? target : target.id;
+         this.threeSvc.applyImpulse(id, impulse);
+      },
+   };
+
    getObjectByID(id: string): SceneObject | null {
       return this.objectQuerySvc.getObjectByID(id);
    }
@@ -425,6 +432,12 @@ export class GameApiService {
          prefab: {
             create: (nameOrId: string, options?: SpawnPrefabOptions) =>
                this.spawnPrefab(nameOrId, options),
+         },
+         physics: {
+            applyImpulse: (target: string | SpawnedProp, impulse: { x?: number; y?: number; z?: number }) => {
+               const id = typeof target === 'string' ? target : target.id;
+               this.threeSvc.applyImpulse(id, impulse);
+            },
          },
          animate: (
             modelName: string,

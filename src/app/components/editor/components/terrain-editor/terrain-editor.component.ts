@@ -20,7 +20,7 @@ import { PreviewDialogComponent } from "../preview-dialog/preview-dialog.compone
 import { ContextMenuComponent } from "../../../shared/context-menu/context-menu.component";
 import type { ContextMenuItem } from "../../../shared/context-menu/context-menu.component";
 import { EditorTool } from "../../editor.types";
-import type { BrushMode, BrushShape, GizmoMode, PaintBrushType } from "./terrain.types";
+import type { BrushMode, BrushShape, GizmoMode, PaintBrushType, PlacedObject } from "./terrain.types";
 import type { GameObject } from "../../../../common/models/game-object.model";
 import { TerrainSceneService } from "./services/terrain-scene.service";
 import { TerrainGridService } from "./services/terrain-grid.service";
