@@ -330,20 +330,17 @@
           </div>
         }
 
-        <div class="row">
-          <label class="toggle-label">
-            <input type="checkbox" [checked]="obj.physics?.position"
-              (change)="physicsPositionChange.emit($any($event.target).checked)">
-            <div class="sub-label">Physics — Position</div>
-          </label>
-        </div>
-        <div class="row">
-          <label class="toggle-label">
-            <input type="checkbox" [checked]="obj.physics?.rotation"
-              (change)="physicsRotationChange.emit($any($event.target).checked)">
-            <div class="sub-label">Physics — Rotation</div>
-          </label>
-        </div>
+        <div class="sub-label">Physics</div>
+        <label class="toggle-row">
+          <input type="checkbox" [checked]="obj.physics?.position"
+            (change)="physicsPositionChange.emit($any($event.target).checked)">
+          <span>Position</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" [checked]="obj.physics?.rotation"
+            (change)="physicsRotationChange.emit($any($event.target).checked)">
+          <span>Rotation</span>
+        </label>
         @if (obj.physics?.position || obj.physics?.rotation) {
           <div class="row">
             <span class="row-label">Weight</span>
