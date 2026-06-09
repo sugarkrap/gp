@@ -43,6 +43,8 @@ export interface PlacedObjectRecord {
   propCameraId?: string | null;
   propAnimationId?: string;
   fusedAnimationIds?: string[];
+  physicsPosition?: boolean;
+  physicsRotation?: boolean;
 }
 
 export interface PlacedSpawnerRecord {

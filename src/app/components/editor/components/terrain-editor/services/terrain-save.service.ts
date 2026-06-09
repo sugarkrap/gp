@@ -270,6 +270,7 @@ export class TerrainSaveService {
           animationClip: obj.animationClip,
           propAnimationId: obj.propAnimationId,
           fusedAnimationIds: obj.fusedAnimationIds,
+          physics: obj.physics,
         };
         this.objectsService.placed.push(placed);
         modelLoadPromises.push(
@@ -551,6 +552,9 @@ export class TerrainSaveService {
           ? { fusedAnimationIds: info.fusedAnimationIds }
           : {}),
         ...(def?.modelUrl ? { modelUrl: def.modelUrl } : {}),
+        ...(info.physics?.position || info.physics?.rotation
+          ? { physics: { position: info.physics.position, rotation: info.physics.rotation } }
+          : {}),
       };
     });
 
@@ -719,6 +723,9 @@ export class TerrainSaveService {
           ? { fusedAnimationIds: info.fusedAnimationIds }
           : {}),
         ...(def?.modelUrl ? { modelUrl: def.modelUrl } : {}),
+        ...(info.physics?.position || info.physics?.rotation
+          ? { physics: { position: info.physics.position, rotation: info.physics.rotation } }
+          : {}),
       };
     });
     const spawners = this.spawnersService.placedSpawners.map((s) => ({

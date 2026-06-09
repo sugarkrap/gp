@@ -330,6 +330,21 @@
           </div>
         }
 
+        <div class="row">
+          <label class="toggle-label">
+            <input type="checkbox" [checked]="obj.physics?.position"
+              (change)="physicsPositionChange.emit($any($event.target).checked)">
+            <div class="sub-label">Physics — Position</div>
+          </label>
+        </div>
+        <div class="row">
+          <label class="toggle-label">
+            <input type="checkbox" [checked]="obj.physics?.rotation"
+              (change)="physicsRotationChange.emit($any($event.target).checked)">
+            <div class="sub-label">Physics — Rotation</div>
+          </label>
+        </div>
+
         @if (canEditTexture()) {
           <div class="row">
             <span class="row-label">Texture</span>

@@ -1067,6 +1067,22 @@ export class TerrainObjectsService {
     this.sceneService.hasChanges.set(true);
   }
 
+  updateSelectedPhysicsPosition(enabled: boolean): void {
+    const sel = this.findSelected();
+    if (!sel) return;
+    sel.physics = { ...sel.physics, position: enabled };
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
+  updateSelectedPhysicsRotation(enabled: boolean): void {
+    const sel = this.findSelected();
+    if (!sel) return;
+    sel.physics = { ...sel.physics, rotation: enabled };
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
   updateSelectedAnimationClip(clipName: string | null): void {
     const sel = this.findSelected();
     if (!sel) return;
@@ -1330,6 +1346,7 @@ export class TerrainObjectsService {
         : undefined,
       modelAnimations: p.modelAnimations,
       scale: { x: p.root.scale.x, y: p.root.scale.y, z: p.root.scale.z },
+      physics: p.physics,
     };
   }
 
@@ -1433,6 +1450,8 @@ export class TerrainObjectsService {
       fusedAnimationIds: p.fusedAnimationIds
         ? [...p.fusedAnimationIds]
         : undefined,
+      physicsPosition: p.physics?.position,
+      physicsRotation: p.physics?.rotation,
     };
   }
 
@@ -1495,6 +1514,9 @@ export class TerrainObjectsService {
         spawned.rimIntensity,
       );
       spawned.root.add(spawned.rimLightObj);
+    }
+    if (r.physicsPosition || r.physicsRotation) {
+      spawned.physics = { position: r.physicsPosition, rotation: r.physicsRotation };
     }
     return spawned;
   }

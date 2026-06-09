@@ -294,6 +294,12 @@ export class EditorComponent implements HasUnsavedChanges {
   onShadowLightIdChange(id: string | null): void {
     this.terrain?.updateSelectedShadowLightId(id);
   }
+  onPhysicsPositionChange(enabled: boolean): void {
+    this.terrain?.updateSelectedPhysicsPosition(enabled);
+  }
+  onPhysicsRotationChange(enabled: boolean): void {
+    this.terrain?.updateSelectedPhysicsRotation(enabled);
+  }
   onAnimationIdChange(id: string | null): void {
     this.terrain?.updateSelectedAnimationId(id);
   }

@@ -949,7 +949,7 @@ export class ThreeService {
          const [x, y, z] = options.scale;
          this.setModelScale(propId, x, y, z);
       }
-      const reserved = new Set(['scale', 'position', 'rotation', 'collision']);
+      const reserved = new Set(['scale', 'position', 'rotation', 'collision', 'physics']);
       for (const [nodePath, val] of Object.entries(options ?? {})) {
          if (reserved.has(nodePath) || val == null) continue;
          const nodeOpts = val as {
@@ -964,7 +964,102 @@ export class ThreeService {
             );
          }
       }
+      if (options?.physics) {
+         const entry = this.entitiesSvc.spawnEntries.find((e) => e.id === propId);
+         if (entry) {
+            entry.physics = { ...options.physics };
+            if (options.physics.position) entry.physicVelocity = new THREE.Vector3();
+            if (options.physics.rotation) entry.physicAngularVelocity = new THREE.Vector3();
+         }
+      }
       return this._makeSpawnedProp(propId);
+   }
+
+   /**
+    * Physics simulation for spawned props: gravity + slope-based rolling.
+    * Called each frame before animation updates so world matrices are fresh.
+    */
+   private static readonly _physTmpAxis = new THREE.Vector3();
+   private static readonly _physTmpQuat = new THREE.Quaternion();
+
+   private _updatePhysicsProps(delta: number): void {
+      for (const entry of this.entitiesSvc.spawnEntries) {
+         if (!entry.physics?.position && !entry.physics?.rotation) continue;
+         if (entry.mountedTo) continue;
+
+         const group = entry.group;
+         const pos = group.position;
+
+         if (!entry.physicVelocity) entry.physicVelocity = new THREE.Vector3();
+         if (!entry.physicAngularVelocity) entry.physicAngularVelocity = new THREE.Vector3();
+         const vel = entry.physicVelocity;
+         const angVel = entry.physicAngularVelocity;
+
+         const floorH = this.worldSvc.getFloorHeight(pos.x, pos.z);
+         const onGround = pos.y <= floorH + 0.05;
+
+         // ── Position: gravity ────────────────────────────────────────────
+         if (entry.physics.position) {
+            vel.y -= 15 * delta;
+            pos.x += vel.x * delta;
+            pos.y += vel.y * delta;
+            pos.z += vel.z * delta;
+
+            const newFloorH = this.worldSvc.getFloorHeight(pos.x, pos.z);
+            if (pos.y < newFloorH) {
+               pos.y = newFloorH;
+               const bounce = Math.abs(vel.y) > 0.5 ? 0.3 : 0;
+               vel.y = Math.abs(vel.y) > 0.5 ? -vel.y * bounce : 0;
+               vel.x *= 0.85;
+               vel.z *= 0.85;
+               // Damp rotation on impact
+               angVel.multiplyScalar(0.6);
+            }
+         }
+
+         // ── Rotation: roll on slope, tumble airborne ─────────────────────
+         if (entry.physics.rotation) {
+            if (onGround) {
+               // Approximate terrain slope from height samples
+               const eps = 0.25;
+               const h0 = this.worldSvc.getFloorHeight(pos.x, pos.z);
+               const hX = this.worldSvc.getFloorHeight(pos.x + eps, pos.z);
+               const hZ = this.worldSvc.getFloorHeight(pos.x, pos.z + eps);
+               const slopeX = (hX - h0) / eps; // positive = uphill in +X
+               const slopeZ = (hZ - h0) / eps;
+
+               // Rolling torque: downhill direction → angular velocity axis is perpendicular
+               const rollAccel = 10;
+               angVel.x += -slopeZ * rollAccel * delta;
+               angVel.z +=  slopeX * rollAccel * delta;
+
+               // Ground friction
+               angVel.multiplyScalar(Math.max(0, 1 - 5 * delta));
+            } else {
+               // Airborne: tumble proportional to horizontal velocity
+               const hspeed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
+               if (hspeed > 0.1) {
+                  const scale = 3 * delta / hspeed;
+                  angVel.x += -vel.z * scale;
+                  angVel.z +=  vel.x * scale;
+               }
+               // Minimal air resistance
+               angVel.multiplyScalar(Math.max(0, 1 - 0.3 * delta));
+            }
+
+            // Integrate angular velocity into quaternion
+            const speed = angVel.length();
+            if (speed > 0.001) {
+               ThreeService._physTmpAxis.copy(angVel).divideScalar(speed);
+               ThreeService._physTmpQuat.setFromAxisAngle(ThreeService._physTmpAxis, speed * delta);
+               group.quaternion.premultiply(ThreeService._physTmpQuat);
+            }
+         }
+
+         if (entry.collisionEnabled !== false) {
+            this.entitiesSvc.updateStaticBounds(entry.id);
+         }
+      }
    }
 
    /**
@@ -2003,6 +2098,7 @@ export class ThreeService {
          }
       }
 
+      this._updatePhysicsProps(delta);
       this.entitiesSvc.updateAnimations(delta);
       this._updateSfx(delta);
       this.entitiesSvc.separate(0.7);

@@ -70,4 +70,5 @@ export interface PlacedObjectInfo {
   /** Whether the loaded model contains bones / a rig. */
   hasRig?: boolean;
   scale?: { x: number; y: number; z: number };
+  physics?: { position?: boolean; rotation?: boolean };
 }

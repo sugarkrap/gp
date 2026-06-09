@@ -74,6 +74,8 @@ export interface PlacedObject {
   shadowDecals?: THREE.Mesh[];
   /** Proxy plane used for certain shadow modes (managed by shadow-decal.ts). */
   shadowProxy?: THREE.Mesh;
+  /** Physics simulation flags. */
+  physics?: { position?: boolean; rotation?: boolean };
 }
 
 export interface PlacedSpawner {
