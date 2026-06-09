@@ -23,6 +23,8 @@
       <app-prefab-editor
         #prefabEditorRef
         [activePrefab]="activePrefab()"
+        [prefabName]="prefabName()"
+        [prefabId]="prefabId()"
         (exit)="onPrefabExit()"
         (prefabSaved)="onPrefabSaved($event)"
       />
@@ -78,6 +80,7 @@
       [selectedSpawnerId]="terrain?.selectedSpawnerId() ?? null"
       [selectedDecalLayerId]="terrain?.decalSvc.activeLayerId() ?? null"
       [gizmoMode]="terrain?.gizmoMode() ?? 'translate'"
+      [prefabInstances]="terrain?.objectsSvc?.prefabInstanceList() ?? []"
       (selectObjectId)="onSelectPlaced($event)"
       (toggleObjectId)="onTogglePlaced($event)"
       (objectContextMenu)="onObjectContextMenu($event)"
@@ -124,6 +127,8 @@
       (spawnerRimColorChange)="onSpawnerRimColorChange($event)"
       (spawnerRimIntensityChange)="onSpawnerRimIntensityChange($event)"
       (deleteSpawner)="onDeleteSpawner()"
+      (selectPrefabInstance)="onSelectPrefabInstance($event)"
+      (removePrefabInstance)="onRemovePrefabInstance($event)"
     />
   } @else if (editorViewMode() === 'prefab') {
     <app-prefab-panel
@@ -131,9 +136,9 @@
       [connectingPoints]="prefabEditor?.connectingPoints() ?? []"
       [selectedId]="prefabEditor?.selectedId() ?? null"
       [gizmoMode]="prefabEditor?.gizmoMode() ?? 'translate'"
-      [prefabName]="prefabEditor?.prefabName() ?? ''"
+      [prefabName]="prefabName()"
       [saving]="prefabEditor?.saving() ?? false"
-      (nameChange)="prefabEditor?.prefabName.set($event)"
+      (nameChange)="prefabName.set($event)"
       (selectObject)="onPrefabSelectObject($event)"
       (removeObject)="onPrefabRemoveObject($event)"
       (removeConnectingPoint)="onPrefabRemoveConnectingPoint($event)"

@@ -35,6 +35,10 @@ export class PrefabEditorComponent implements OnDestroy {
 
   /** Currently open prefab (set from outside when entering prefab mode). */
   activePrefab = input<Prefab | null>(null);
+  /** Prefab name controlled by the parent editor component. */
+  prefabName = input.required<string>();
+  /** Prefab id controlled by the parent editor component. */
+  prefabId = input.required<string>();
 
   /** Emitted when the user clicks "Back" / saves. */
   exit = output<void>();
@@ -42,10 +46,6 @@ export class PrefabEditorComponent implements OnDestroy {
 
   readonly sceneReady = signal(false);
   readonly saving = signal(false);
-  readonly prefabName = signal("New Prefab");
-  readonly prefabId = signal(
-    `pfb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-  );
 
   private _ghostShownForId: string | null = null;
 
@@ -54,8 +54,6 @@ export class PrefabEditorComponent implements OnDestroy {
       this.sceneReady.set(true);
       const p = this.activePrefab();
       if (p) {
-        this.prefabName.set(p.name);
-        this.prefabId.set(p.id);
         void this.sceneSvc.loadPrefab(p);
       }
     });

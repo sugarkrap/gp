@@ -73,4 +73,7 @@ export interface PlacedObjectInfo {
   /** Physics configuration. When set, the placed object simulates gravity and floor collision. */
   physic?: { weight: number };
   shadowDebugSrc?: string;
+  /** If set, this object is part of a prefab instance. */
+  prefabInstanceId?: string;
+  prefabInstanceName?: string;
 }

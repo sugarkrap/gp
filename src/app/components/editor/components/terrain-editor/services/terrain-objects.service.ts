@@ -22,6 +22,16 @@ import type {
   CollisionFile,
 } from "../../../../../common/models/bounding-box.model";
 import { isCapsule } from "../../../../../common/models/bounding-box.model";
+import type { Prefab, PrefabConnectingPoint } from "../../../../../common/models/prefab.model";
+
+export interface PlacedPrefabInstance {
+  id: string;
+  prefabId: string;
+  name: string;
+  objectIds: string[];
+  parentGroup: THREE.Group;
+  connectingPoints: PrefabConnectingPoint[];
+}
 
 @Injectable()
 export class TerrainObjectsService {
@@ -32,6 +42,8 @@ export class TerrainObjectsService {
 
   placed: PlacedObject[] = [];
   _nextSpawnId: string | null = null;
+  private _prefabInstances = new Map<string, PlacedPrefabInstance>();
+  readonly prefabInstanceList = signal<PlacedPrefabInstance[]>([]);
   /** null = hidden, 0–100 = model loading in progress */
   readonly spawnProgress = signal<number | null>(null);
   readonly placedList = signal<PlacedObjectInfo[]>([]);
@@ -163,11 +175,32 @@ export class TerrainObjectsService {
 
   // ─── Spawning ─────────────────────────────────────────────────────────────────
 
-  doSpawn(def: GameObject, point: THREE.Vector3, opts?: { rotationY?: number; scale?: [number, number, number] }): void {
+  doSpawn(def: GameObject, point: THREE.Vector3, opts?: {
+    rotationY?: number;
+    scale?: [number, number, number];
+    prefabInstanceId?: string;
+    prefabInstanceName?: string;
+    localOffset?: THREE.Vector3;
+    parentGroupRotY?: number;
+  }): void {
     const id =
       this._nextSpawnId ??
       "placed-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    this._nextSpawnId = null;
     const color = def.defaultColor ?? "#ffffff";
+
+    if (opts?.localOffset) {
+      const cos = Math.cos(opts.parentGroupRotY ?? 0);
+      const sin = Math.sin(opts.parentGroupRotY ?? 0);
+      const ox = opts.localOffset.x;
+      const oz = opts.localOffset.z;
+      point = new THREE.Vector3(
+        point.x + cos * ox - sin * oz,
+        point.y + opts.localOffset.y,
+        point.z + sin * ox + cos * oz,
+      );
+    }
+
     const root = new THREE.Group();
     root.position.set(point.x, point.y, point.z);
     if (opts?.rotationY) root.rotation.y = opts.rotationY;
@@ -213,6 +246,8 @@ export class TerrainObjectsService {
         shadowBaked: false,
         shadowAutoDirection: false,
         shadowLightId: null,
+        prefabInstanceId: opts?.prefabInstanceId,
+        prefabInstanceName: opts?.prefabInstanceName,
       };
       this.sceneService.scene.add(root);
       this.placed.push(placed);
@@ -423,14 +458,71 @@ export class TerrainObjectsService {
         shadowBaked: false,
         shadowAutoDirection: false,
         shadowLightId: null,
+        prefabInstanceId: opts?.prefabInstanceId,
+        prefabInstanceName: opts?.prefabInstanceName,
       };
     }
 
+    placed!.prefabInstanceId = opts?.prefabInstanceId;
+    placed!.prefabInstanceName = opts?.prefabInstanceName;
     this.sceneService.scene.add(root);
-    this.placed.push(placed);
+    this.placed.push(placed!);
     this.refreshPlacedList();
     this.selectObject(id);
     this.sceneService.hasChanges.set(true);
+  }
+
+  doSpawnPrefabGroup(prefab: Prefab, dropPoint: THREE.Vector3, ghostRotY: number): string {
+    const instanceId = `pfb-inst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const parentGroup = new THREE.Group();
+    parentGroup.position.copy(dropPoint);
+    parentGroup.rotation.y = ghostRotY;
+    this.sceneService.scene.add(parentGroup);
+
+    const objectIds: string[] = [];
+    for (const pObj of prefab.objects) {
+      const def = this.registry.objects().find((o) => o.id === pObj.defId);
+      if (!def) continue;
+      const localPos = new THREE.Vector3(...pObj.position);
+      const rotY = (pObj.rotation[1] * Math.PI) / 180;
+      this._nextSpawnId = `placed-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      objectIds.push(this._nextSpawnId);
+      this.doSpawn(def, dropPoint, {
+        rotationY: rotY + ghostRotY,
+        scale: pObj.scale,
+        prefabInstanceId: instanceId,
+        prefabInstanceName: prefab.name,
+        localOffset: localPos,
+        parentGroupRotY: ghostRotY,
+      });
+    }
+
+    const instance: PlacedPrefabInstance = {
+      id: instanceId,
+      prefabId: prefab.id,
+      name: prefab.name,
+      objectIds,
+      parentGroup,
+      connectingPoints: prefab.connectingPoints,
+    };
+    this._prefabInstances.set(instanceId, instance);
+    this.prefabInstanceList.update(() => [...this._prefabInstances.values()]);
+    return instanceId;
+  }
+
+  getPrefabInstance(instanceId: string): PlacedPrefabInstance | undefined {
+    return this._prefabInstances.get(instanceId);
+  }
+
+  removePrefabInstance(instanceId: string): void {
+    const inst = this._prefabInstances.get(instanceId);
+    if (!inst) return;
+    for (const objId of inst.objectIds) {
+      this.deleteObject(objId);
+    }
+    this.sceneService.scene.remove(inst.parentGroup);
+    this._prefabInstances.delete(instanceId);
+    this.prefabInstanceList.update(() => [...this._prefabInstances.values()]);
   }
 
   async loadGltfIntoPlaced(placed: PlacedObject, url: string): Promise<void> {
@@ -1349,6 +1441,8 @@ export class TerrainObjectsService {
       modelAnimations: p.modelAnimations,
       scale: { x: p.root.scale.x, y: p.root.scale.y, z: p.root.scale.z },
       physic: p.physic ? { ...p.physic } : undefined,
+      prefabInstanceId: p.prefabInstanceId,
+      prefabInstanceName: p.prefabInstanceName,
     };
   }
 

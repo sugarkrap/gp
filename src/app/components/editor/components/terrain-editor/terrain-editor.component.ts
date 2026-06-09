@@ -1992,7 +1992,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
           this.ghostSvc.showPrefabGhost();
           this._ghostShownForId = draggedPrefab.id;
         }
-        this.ghostSvc.moveGhost(point);
+        const snapped = this._findNearestCpSnap(point, draggedPrefab);
+        this.ghostSvc.moveGhost(snapped ?? point);
       }
       return;
     }
@@ -2070,7 +2071,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       document.body.style.cursor = "";
       this.dragSpawnSvc.endDrag();
       if (point) {
-        this._doSpawnPrefab(draggedPrefab, point);
+        const snapped = this._findNearestCpSnap(point, draggedPrefab) ?? point;
+        this._doSpawnPrefab(draggedPrefab, snapped);
         this.historySvc.pushSnapshot();
       }
       return;
@@ -2311,24 +2313,28 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   // ─── Prefab spawn ─────────────────────────────────────────────────────────────
 
+  private _findNearestCpSnap(worldPos: THREE.Vector3, _prefab: Prefab): THREE.Vector3 | null {
+    const SNAP_DIST = 2;
+    let best: THREE.Vector3 | null = null;
+    let bestDist = SNAP_DIST;
+    for (const inst of this.objectsSvc.prefabInstanceList()) {
+      for (const cp of inst.connectingPoints) {
+        const group = inst.parentGroup;
+        const cpWorld = new THREE.Vector3(...cp.position).applyMatrix4(group.matrixWorld);
+        const d = cpWorld.distanceTo(worldPos);
+        if (d < bestDist) {
+          bestDist = d;
+          best = cpWorld.clone();
+          best.y = worldPos.y; // keep on terrain
+        }
+      }
+    }
+    return best;
+  }
+
   private _doSpawnPrefab(prefab: Prefab, dropPoint: THREE.Vector3): void {
     const ghostRot = this.ghostSvc.ghostRotationY();
-    const cos = Math.cos(ghostRot);
-    const sin = Math.sin(ghostRot);
-    for (const pObj of prefab.objects) {
-      const def = this.assetRegistry.objects().find((o) => o.id === pObj.defId);
-      if (!def) continue;
-      // Rotate the object's relative position by the ghost Y rotation.
-      const [rx, , rz] = pObj.position;
-      const worldX = dropPoint.x + cos * rx - sin * rz;
-      const worldZ = dropPoint.z + sin * rx + cos * rz;
-      const worldY = dropPoint.y + pObj.position[1];
-      const point = new THREE.Vector3(worldX, worldY, worldZ);
-      this.objectsSvc.doSpawn(def, point, {
-        rotationY: ((pObj.rotation[1] * Math.PI) / 180) + ghostRot,
-        scale: pObj.scale,
-      });
-    }
+    this.objectsSvc.doSpawnPrefabGroup(prefab, dropPoint, ghostRot);
   }
 
   // ─── Animate ─────────────────────────────────────────────────────────────────

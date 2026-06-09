@@ -12,10 +12,21 @@
       </button>
       @if (objectsOpen()) {
         <div class="tree-items">
-          @if (placed().length === 0) {
+          @if (prefabInstances().length === 0 && standalonePlaced().length === 0) {
             <span class="tree-empty">No objects placed</span>
           }
-          @for (obj of placed(); track obj.id) {
+          @for (inst of prefabInstances(); track inst.id) {
+            <button
+              class="tree-item prefab-instance-item"
+              (click)="selectPrefabInstance.emit(inst.id)"
+            >
+              <span class="item-icon">🧩</span>
+              <span class="item-name">{{ inst.name }}</span>
+              <span class="item-tag">prefab</span>
+              <button class="item-delete-btn" title="Remove prefab" (click)="$event.stopPropagation(); removePrefabInstance.emit(inst.id)">×</button>
+            </button>
+          }
+          @for (obj of standalonePlaced(); track obj.id) {
             <button
               class="tree-item"
               [class.selected]="selectedIds()?.has(obj.id) ?? false"

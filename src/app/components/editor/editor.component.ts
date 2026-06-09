@@ -51,6 +51,8 @@ export class EditorComponent implements HasUnsavedChanges {
   previewLod = signal<number | null>(null);
   editorViewMode = signal<"scene" | "prop" | "prefab">("scene");
   activePrefab = signal<Prefab | null>(null);
+  prefabName = signal("New Prefab");
+  prefabId = signal(`pfb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
   propActiveTool = signal<string | null>(null);
 
   currentMapName = signal<string | null>(null);
@@ -330,16 +332,37 @@ export class EditorComponent implements HasUnsavedChanges {
   onEnterPrefab(prefab: Prefab | null = null): void {
     this.activePrefab.set(prefab);
     this.editorViewMode.set("prefab");
+    if (prefab) {
+      this.prefabName.set(prefab.name);
+      this.prefabId.set(prefab.id);
+    } else {
+      this.prefabName.set("New Prefab");
+      this.prefabId.set(`pfb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    }
   }
 
   onPrefabExit(): void {
     this.activePrefab.set(null);
     this.editorViewMode.set("scene");
+    this.prefabName.set("New Prefab");
+    this.prefabId.set(`pfb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
   }
 
   onPrefabSaved(prefab: Prefab): void {
     // Optionally could show a toast here.
     void prefab;
+  }
+
+  onSelectPrefabInstance(instanceId: string): void {
+    const inst = this.terrain?.objectsSvc?.getPrefabInstance(instanceId);
+    if (inst?.objectIds.length) {
+      this.terrain?.selectObject(inst.objectIds[0]);
+    }
+  }
+
+  onRemovePrefabInstance(instanceId: string): void {
+    this.terrain?.objectsSvc?.removePrefabInstance(instanceId);
+    this.terrain?.historySvc?.pushSnapshot();
   }
 
   onPrefabGizmoModeChange(mode: GizmoMode): void {

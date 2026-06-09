@@ -76,6 +76,9 @@ export interface PlacedObject {
   shadowDecals?: THREE.Mesh[];
   /** Proxy plane used for certain shadow modes (managed by shadow-decal.ts). */
   shadowProxy?: THREE.Mesh;
+  /** If set, this object is part of a prefab instance. */
+  prefabInstanceId?: string;
+  prefabInstanceName?: string;
 }
 
 export interface PlacedSpawner {

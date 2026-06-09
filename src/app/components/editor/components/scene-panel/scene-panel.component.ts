@@ -7,6 +7,7 @@ import { ValueSliderComponent } from "../value-slider/value-slider.component";
 import { PropAnimationService } from "../terrain-editor/services/prop-animation.service";
 import type { PropAnimation } from "../../../../common/models/prop-animation.model";
 import type { DecalLayerInfo } from "../terrain-editor/services/terrain-decal.service";
+import type { PlacedPrefabInstance } from "../terrain-editor/services/terrain-objects.service";
 
 export type AxisVec = { axis: "x" | "y" | "z"; value: number };
 export type GizmoMode = "translate" | "rotate" | "scale";
@@ -40,6 +41,7 @@ export class ScenePanelComponent {
   }
 
   placed = input<PlacedObjectInfo[]>([]);
+  prefabInstances = input<PlacedPrefabInstance[]>([]);
   spawners = input<SpawnerInfo[]>([]);
   decalLayers = input<DecalLayerInfo[]>([]);
   selectedObjectId = input<string | null>(null);
@@ -98,6 +100,10 @@ export class ScenePanelComponent {
   spawnerRimIntensityChange = output<number>();
   deleteSpawner = output<void>();
 
+  // Prefab instance outputs
+  selectPrefabInstance = output<string>();
+  removePrefabInstance = output<string>();
+
   // Shared
   gizmoModeChange = output<GizmoMode>();
 
@@ -107,6 +113,10 @@ export class ScenePanelComponent {
 
   protected readonly ENTITY_TYPES = ENTITY_TYPES;
   protected readonly axes: ("x" | "y" | "z")[] = ["x", "y", "z"];
+
+  readonly standalonePlaced = computed(() =>
+    this.placed().filter((p) => !p.prefabInstanceId)
+  );
 
   readonly sortedDecalLayers = computed<DecalLayerInfo[]>(() =>
     [...this.decalLayers()].sort((a, b) => a.layerIndex - b.layerIndex)
