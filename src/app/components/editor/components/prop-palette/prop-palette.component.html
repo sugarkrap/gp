@@ -1,0 +1,29 @@
+@for (sub of flatSubgroups(); track sub.key) {
+  @if (sub.firstInCategory) {
+    <p class="cat-header">{{ sub.categoryLabel }}</p>
+  }
+  <p class="sub-header">{{ sub.subcategory }}</p>
+  <div class="model-grid">
+    @for (obj of sub.items; track obj.id) {
+      <div
+        class="model-thumb"
+        draggable="false"
+        [class.active]="selectedId() === obj.id"
+        [class.dragging]="dragSpawn.dragging()?.id === obj.id"
+        [title]="obj.name"
+        [style.--preview-url]="'url(' + getPreviewUrl(obj) + ')'"
+        (click)="onThumbClick($event, obj.id)"
+        (mousedown)="onThumbMouseDown($event, obj)"
+      >
+        <span class="model-thumb-name">{{ obj.name }}</span>
+        @if (obj.modelUrl) {
+          <button
+            class="model-thumb-delete"
+            title="Remove from palette"
+            (click)="$event.stopPropagation(); deleteRequest.emit(obj.id)"
+          >×</button>
+        }
+      </div>
+    }
+  </div>
+}

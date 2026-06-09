@@ -14,6 +14,11 @@
             (click)="toolChange.emit(tool.id)"
           >{{ tool.icon }}</button>
         }
+        <button
+          class="tool-btn"
+          title="Prefab Editor"
+          (click)="newPrefabClick.emit()"
+        >🧩</button>
       </div>
 
       <div class="divider"></div>
@@ -234,6 +239,24 @@
         }
 
       }
+    }
+
+    @case ('prefab') {
+      <p class="section-label">Props</p>
+      <app-prop-palette />
+      <div class="divider"></div>
+      <p class="section-label">Connecting Point</p>
+      <div class="section">
+        <div
+          class="cp-drag-item"
+          [class.dragging]="dragSpawn.draggingConnectingPoint()"
+          title="Drag to place a connecting point"
+          (mousedown)="onCpMouseDown($event)"
+        >
+          <span class="cp-icon">⬡→</span>
+          <span class="cp-label">Connector</span>
+        </div>
+      </div>
     }
 
     @case ('prop') {

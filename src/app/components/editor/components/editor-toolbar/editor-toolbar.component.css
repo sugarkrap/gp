@@ -792,3 +792,34 @@
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
+
+/* ── Connecting-point drag item (prefab mode) ──────────────────────────────── */
+
+.cp-drag-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  cursor: grab;
+  user-select: none;
+  font-size: 11px;
+  color: #664400;
+  font-weight: bold;
+}
+.cp-drag-item:hover { background: #e0dcd4; }
+.cp-drag-item.dragging { opacity: 0.5; cursor: grabbing; }
+
+.cp-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.cp-label {
+  font-size: 11px;
+}

@@ -8,6 +8,7 @@ import { toolsRouter } from "./routes/tools.route.js";
 import { animationsRouter } from "./routes/animations.route.js";
 import { propAnimationsRouter } from "./routes/prop-animations.route.js";
 import { thumbnailsRouter } from "./routes/thumbnails.route.js";
+import { prefabsRouter } from "./routes/prefabs.route.js";
 import { addDevClient } from "./dev-broadcast.js";
 
 /**
@@ -50,6 +51,7 @@ export function createApiApp(): express.Express {
   app.use("/api/animations", animationsRouter);
   app.use("/api/prop-animations", propAnimationsRouter);
   app.use("/api/thumbnails", thumbnailsRouter);
+  app.use("/api/prefabs", prefabsRouter);
 
   return app;
 }

@@ -1,0 +1,130 @@
+<div class="prefab-panel">
+
+  <!-- Header -->
+  <div class="panel-header">
+    <input
+      class="name-input"
+      type="text"
+      [value]="prefabName()"
+      placeholder="Prefab name"
+      (change)="nameChange.emit($any($event.target).value)"
+    />
+  </div>
+
+  <!-- Actions -->
+  <div class="panel-actions">
+    <button class="action-btn save-btn" [disabled]="saving()" (click)="saveClick.emit()">
+      {{ saving() ? '⏳ Saving…' : '💾 Save' }}
+    </button>
+    <button class="action-btn exit-btn" (click)="exitClick.emit()">✕ Close</button>
+  </div>
+
+  <div class="props-divider"></div>
+
+  <!-- Gizmo mode selector -->
+  <div class="panel-section">
+    <p class="section-label">Gizmo</p>
+    <div class="gizmo-modes">
+      <button [class.active]="gizmoMode() === 'translate'" (click)="gizmoModeChange.emit('translate')">↔ Move</button>
+      <button [class.active]="gizmoMode() === 'rotate'" (click)="gizmoModeChange.emit('rotate')">⟳ Rotate</button>
+      <button [class.active]="gizmoMode() === 'scale'" (click)="gizmoModeChange.emit('scale')">⤢ Scale</button>
+    </div>
+    <p class="hint">Tab to cycle</p>
+  </div>
+
+  <div class="props-divider"></div>
+
+  <!-- Selected object properties -->
+  @let sel = selectedObject();
+  @if (sel) {
+    <div class="panel-section">
+      <p class="section-label">{{ defName(sel.defId) }}</p>
+      <div class="row">
+        <span class="row-label">Position</span>
+        <div class="vec3">
+          <span>X {{ sel.position[0].toFixed(2) }}</span>
+          <span>Y {{ sel.position[1].toFixed(2) }}</span>
+          <span>Z {{ sel.position[2].toFixed(2) }}</span>
+        </div>
+      </div>
+      <div class="row">
+        <span class="row-label">Rotation°</span>
+        <div class="vec3">
+          <span>X {{ sel.rotation[0].toFixed(1) }}</span>
+          <span>Y {{ sel.rotation[1].toFixed(1) }}</span>
+          <span>Z {{ sel.rotation[2].toFixed(1) }}</span>
+        </div>
+      </div>
+      <div class="row">
+        <span class="row-label">Scale</span>
+        <div class="vec3">
+          <span>X {{ sel.scale[0].toFixed(2) }}</span>
+          <span>Y {{ sel.scale[1].toFixed(2) }}</span>
+          <span>Z {{ sel.scale[2].toFixed(2) }}</span>
+        </div>
+      </div>
+
+      <div class="sub-label">Shadow</div>
+      <div class="row">
+        <span class="row-label">Enabled</span>
+        <span class="row-value">{{ sel.shadow ? 'Yes' : 'No' }}</span>
+      </div>
+    </div>
+    <div class="props-divider"></div>
+  }
+
+  <!-- Objects list (shown when 2+ objects) -->
+  @if (objects().length >= 2) {
+    <div class="tree-section">
+      <button class="tree-header" (click)="objectsOpen.set(!objectsOpen())">
+        <span class="chevron" [class.open]="objectsOpen()">▶</span>
+        <span>Objects</span>
+        <span class="count">{{ objects().length }}</span>
+      </button>
+      @if (objectsOpen()) {
+        <div class="tree-items">
+          @for (obj of objects(); track obj.id) {
+            <button
+              class="tree-item"
+              [class.selected]="selectedId() === obj.id"
+              (click)="onObjectClick(obj.id)"
+            >
+              <span class="item-name">{{ defName(obj.defId) }}</span>
+              <button
+                class="item-delete"
+                title="Remove"
+                (click)="$event.stopPropagation(); removeObject.emit(obj.id)"
+              >×</button>
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  <!-- Connecting points list -->
+  @if (connectingPoints().length > 0) {
+    <div class="tree-section">
+      <button class="tree-header" (click)="cpsOpen.set(!cpsOpen())">
+        <span class="chevron" [class.open]="cpsOpen()">▶</span>
+        <span>Connecting Points</span>
+        <span class="count">{{ connectingPoints().length }}</span>
+      </button>
+      @if (cpsOpen()) {
+        <div class="tree-items">
+          @for (cp of connectingPoints(); track cp.id) {
+            <button class="tree-item">
+              <span class="item-name cp-name">⬡ {{ cp.id.slice(-4) }}</span>
+              <button
+                class="item-delete"
+                title="Remove"
+                (click)="$event.stopPropagation(); removeConnectingPoint.emit(cp.id)"
+              >×</button>
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+
+</div>

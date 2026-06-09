@@ -10,6 +10,8 @@ import {
   GizmoMode,
 } from "./components/scene-panel/scene-panel.component";
 import { PropPanelComponent } from "./components/prop-panel/prop-panel.component";
+import { PrefabEditorComponent } from "./components/prefab-editor/prefab-editor.component";
+import { PrefabPanelComponent } from "./components/prefab-panel/prefab-panel.component";
 import {
   FilePickerDialogComponent,
   FilePickerMode,
@@ -17,6 +19,7 @@ import {
 import { SceneSettingsDialogComponent } from "./components/settings-dialog/components/scene-settings-dialog/scene-settings-dialog.component";
 import { EditorTool } from "./editor.types";
 import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
+import type { Prefab } from "../../common/models/prefab.model";
 
 @Component({
   selector: "app-editor",
@@ -26,6 +29,8 @@ import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
     TerrainEditorComponent,
     ScenePanelComponent,
     PropPanelComponent,
+    PrefabEditorComponent,
+    PrefabPanelComponent,
     FilePickerDialogComponent,
     SceneSettingsDialogComponent,
     ConfirmDialogComponent,
@@ -37,13 +42,15 @@ import { HasUnsavedChanges } from "../../terrain-unsaved.guard";
 export class EditorComponent implements HasUnsavedChanges {
   @ViewChild(TerrainEditorComponent) terrain!: TerrainEditorComponent;
   @ViewChild(EditorToolbarComponent) toolbar?: EditorToolbarComponent;
+  @ViewChild(PrefabEditorComponent) prefabEditor?: PrefabEditorComponent;
 
   activeTool = signal<EditorTool>("select");
   selectedTextureId = signal<string | null>("tex-ground034");
   selectedObjectId = signal<string | null>(null);
   terrainSegments = signal(64);
   previewLod = signal<number | null>(null);
-  editorViewMode = signal<"scene" | "prop">("scene");
+  editorViewMode = signal<"scene" | "prop" | "prefab">("scene");
+  activePrefab = signal<Prefab | null>(null);
   propActiveTool = signal<string | null>(null);
 
   currentMapName = signal<string | null>(null);
@@ -318,6 +325,37 @@ export class EditorComponent implements HasUnsavedChanges {
 
   onViewTabChange(tab: "scene" | "prop"): void {
     this.editorViewMode.set(tab);
+  }
+
+  onEnterPrefab(prefab: Prefab | null = null): void {
+    this.activePrefab.set(prefab);
+    this.editorViewMode.set("prefab");
+  }
+
+  onPrefabExit(): void {
+    this.activePrefab.set(null);
+    this.editorViewMode.set("scene");
+  }
+
+  onPrefabSaved(prefab: Prefab): void {
+    // Optionally could show a toast here.
+    void prefab;
+  }
+
+  onPrefabGizmoModeChange(mode: GizmoMode): void {
+    this.prefabEditor?.sceneSvc.setGizmoMode(mode);
+  }
+
+  onPrefabRemoveObject(id: string): void {
+    this.prefabEditor?.sceneSvc.removeObject(id);
+  }
+
+  onPrefabRemoveConnectingPoint(id: string): void {
+    this.prefabEditor?.sceneSvc.removeConnectingPoint(id);
+  }
+
+  onPrefabSelectObject(id: string | null): void {
+    this.prefabEditor?.sceneSvc.selectObject(id);
   }
 
   onPropToolChange(tool: string | null): void {

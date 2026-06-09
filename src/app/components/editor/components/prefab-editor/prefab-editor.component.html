@@ -1,0 +1,14 @@
+<div class="prefab-editor">
+  <canvas
+    #canvas
+    class="prefab-canvas"
+    (mousemove)="onMouseMove($event)"
+    (mouseup)="onMouseUp($event)"
+    (mouseleave)="onCanvasLeave()"
+    (wheel)="onWheel($event)"
+  ></canvas>
+
+  @if (!sceneReady()) {
+    <div class="loading-overlay">Initializing…</div>
+  }
+</div>

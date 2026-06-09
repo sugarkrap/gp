@@ -6,6 +6,8 @@
     [selectedObjectId]="selectedObjectId()"
     [currentMapName]="currentMapName()"
     [propActiveTool]="propActiveTool()"
+    [editorViewMode]="editorViewMode()"
+    [hidden]="editorViewMode() === 'prefab'"
     (openNew)="onOpenNew()"
     (openLoad)="onOpenLoad()"
     (openLoadProp)="onOpenLoadProp()"
@@ -17,6 +19,16 @@
     (viewTabChange)="onViewTabChange($event)"
     (requestPropTool)="onPropToolChange($event)"
   />
+
+  @if (editorViewMode() === 'prefab') {
+    <app-prefab-editor
+      #prefabEditorRef
+      [activePrefab]="activePrefab()"
+      (exit)="onPrefabExit()"
+      (prefabSaved)="onPrefabSaved($event)"
+    />
+  }
+
   <app-editor-toolbar
     [activeTool]="activeTool()"
     [viewMode]="editorViewMode()"
@@ -53,7 +65,9 @@
     (addDecalLayerClick)="terrain.addDecalLayer()"
     (deleteObjectRequest)="onDeleteObjectRequest($event)"
     (deleteMultipleRequest)="onDeleteMultiplePaletteRequest($event)"
+    (newPrefabClick)="onEnterPrefab()"
   />
+
   @if (editorViewMode() === 'scene') {
     <app-scene-panel
       [placed]="terrain?.placedList() ?? []"
@@ -111,9 +125,26 @@
       (spawnerRimIntensityChange)="onSpawnerRimIntensityChange($event)"
       (deleteSpawner)="onDeleteSpawner()"
     />
+  } @else if (editorViewMode() === 'prefab') {
+    <app-prefab-panel
+      [objects]="prefabEditor?.objects() ?? []"
+      [connectingPoints]="prefabEditor?.connectingPoints() ?? []"
+      [selectedId]="prefabEditor?.selectedId() ?? null"
+      [gizmoMode]="prefabEditor?.gizmoMode() ?? 'translate'"
+      [prefabName]="prefabEditor?.prefabName() ?? ''"
+      [saving]="prefabEditor?.saving() ?? false"
+      (nameChange)="prefabEditor?.prefabName.set($event)"
+      (selectObject)="onPrefabSelectObject($event)"
+      (removeObject)="onPrefabRemoveObject($event)"
+      (removeConnectingPoint)="onPrefabRemoveConnectingPoint($event)"
+      (gizmoModeChange)="onPrefabGizmoModeChange($event)"
+      (saveClick)="prefabEditor?.onSave()"
+      (exitClick)="onPrefabExit()"
+    />
   } @else {
     <app-prop-panel [prop]="terrain?.selectedInfo() ?? null" />
   }
+
   @if (showSettings()) {
     <app-scene-settings-dialog
       [currentSegments]="terrainSegments()"

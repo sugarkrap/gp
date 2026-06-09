@@ -27,6 +27,7 @@ import {
   GameObjectCategory,
 } from "../../../../common/models/game-object.model";
 import { RoadToolComponent } from "../road-tool/road-tool.component";
+import { PropPaletteComponent } from "../prop-palette/prop-palette.component";
 
 @Component({
   selector: "app-editor-toolbar",
@@ -38,6 +39,7 @@ import { RoadToolComponent } from "../road-tool/road-tool.component";
     TooltipDirective,
     RoadToolComponent,
     Select,
+    PropPaletteComponent,
   ],
   templateUrl: "./editor-toolbar.component.html",
   styleUrl: "./editor-toolbar.component.css",
@@ -63,7 +65,7 @@ export class EditorToolbarComponent {
   readonly decalTextures = computed(() => this.registry.decalTextures());
 
   activeTool = input.required<EditorTool>();
-  viewMode = input<"scene" | "prop">("scene");
+  viewMode = input<"scene" | "prop" | "prefab">("scene");
   selectedHasRig = input<boolean>(false);
   propActiveTool = input<string | null>(null);
   selectedTextureId = input<string | null>(null);
@@ -329,6 +331,15 @@ export class EditorToolbarComponent {
 
   deleteObjectRequest = output<string>();
   deleteMultipleRequest = output<string[]>();
+
+  /** Emitted when the user clicks "New Prefab" in scene mode. */
+  newPrefabClick = output<void>();
+
+  onCpMouseDown(e: MouseEvent): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    this.dragSpawn.startDragConnectingPoint();
+  }
 
   /** IDs marked for bulk deletion via Ctrl+Click. */
   readonly paletteSelection = signal<Set<string>>(new Set());

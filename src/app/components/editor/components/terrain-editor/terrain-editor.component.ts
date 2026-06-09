@@ -118,6 +118,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   selectedObjectId = input<string | null>(null);
   currentMapName = input<string | null>(null);
   propActiveTool = input<string | null>(null);
+  /** When 'prefab', terrain editor ignores document-level key and drag events. */
+  editorViewMode = input<"scene" | "prop" | "prefab">("scene");
 
   // file menu outputs
   openNew = output<void>();
@@ -2061,6 +2063,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   @HostListener("document:mousemove", ["$event"])
   onDocumentMouseMove(e: MouseEvent): void {
+    if (this.editorViewMode() === "prefab") return;
     if (!this.dragSpawnSvc.dragging()) return;
     document.body.style.cursor = "grabbing";
     // If the event target is the canvas, onMouseMove handles the ghost.
@@ -2069,6 +2072,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   @HostListener("document:mouseup", ["$event"])
   onDocumentMouseUp(e: MouseEvent): void {
+    if (this.editorViewMode() === "prefab") return;
     document.body.style.cursor = "";
     // Cancel drag if released outside the canvas.
     if (e.button === 0 && this.dragSpawnSvc.dragging()) {
@@ -2119,6 +2123,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   @HostListener("document:keydown", ["$event"])
   onKeyDown(e: KeyboardEvent): void {
+    if (this.editorViewMode() === "prefab") return;
     if (e.ctrlKey && e.key === "z" && !e.shiftKey) {
       e.preventDefault();
       this.historySvc.undo();
@@ -2264,6 +2269,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   onWheel(e: WheelEvent): void {
     e.preventDefault();
+    // While dragging a prop, wheel rotates the ghost instead of zooming.
+    if (this.dragSpawnSvc.dragging()) {
+      this.ghostSvc.rotateGhostY(e.deltaY * 0.005);
+      return;
+    }
     const dir = new THREE.Vector3();
     this.sceneSvc.camera.getWorldDirection(dir);
     const delta = e.deltaY * 0.02;

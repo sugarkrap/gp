@@ -68,6 +68,10 @@ export class TerrainGhostService {
     if (this.ghostGroup) this.ghostGroup.position.copy(pos);
   }
 
+  rotateGhostY(deltaRad: number): void {
+    if (this.ghostGroup) this.ghostGroup.rotation.y += deltaRad;
+  }
+
   clearGhost(): void {
     if (!this.ghostGroup) return;
     this.sceneService.scene.remove(this.ghostGroup);
