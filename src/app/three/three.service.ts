@@ -843,6 +843,11 @@ export class ThreeService {
          this.fpsController.crouchSpeedFactor = Math.max(0, factor);
    }
 
+   /** Player mass for physics prop collisions. */
+   setControllerWeight(weight: number): void {
+      if (this.fpsController) this.fpsController.weight = Math.max(0.01, weight);
+   }
+
    /**
     * Mount the player camera into the named prop-camera on the named model.
     * Returns true on success, false when the mount path is not found.
@@ -1204,7 +1209,10 @@ export class ThreeService {
             if (relVn > 0) {
                const propVel = entry.physicVelocity!;
                const restitution = 0.4;
-               const impulseMag = (1 + restitution) * relVn;
+               const playerMass = fps.weight;
+               const propMass = Math.max(0.01, entry.physics?.weight ?? 0.5);
+               // Mass-weighted: heavier prop resists more; if player too light, impulse is small.
+               const impulseMag = (1 + restitution) * relVn * playerMass / (playerMass + propMass);
                propVel.x += impulseMag * nx;
                propVel.z += impulseMag * nz;
 

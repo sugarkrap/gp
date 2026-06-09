@@ -58,6 +58,9 @@ export class ControllerService {
       case "fps.controller.crouch.speedMultiplier":
         this.three.setCrouchSpeedFactor(this._asNonNeg(key, value));
         break;
+      case "fps.controller.weight":
+        this.three.setControllerWeight(this._asNonNeg(key, value));
+        break;
       default:
         throw new Error(`[ControllerService] Unknown controller key: '${key}'`);
     }

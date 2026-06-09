@@ -94,6 +94,8 @@ export class FpsController {
    crouchMode: 'hold' | 'toggle';
    /** Minimum ms between crouch-state changes (0 = no cooldown). */
    crouchCooldown: number;
+   /** Player mass for physics prop collisions. Higher = can push heavier props. */
+   weight: number;
 
    private velocity = new THREE.Vector3();
    /**
@@ -174,6 +176,7 @@ export class FpsController {
       this.crouchSpeedFactor = options.crouchSpeedFactor ?? 0.5;
       this.crouchMode = options.crouchMode ?? 'toggle';
       this.crouchCooldown = options.crouchCooldown ?? 0;
+      this.weight = 1;
       this._currentEyeHeight = this.eyeHeight;
 
       this._onKeyDown = (e) => {

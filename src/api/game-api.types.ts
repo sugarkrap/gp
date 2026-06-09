@@ -676,6 +676,7 @@ export interface GameScriptAPI {
    set(key: 'fps.controller.crouch.cooldown', value: number): void;
    set(key: 'fps.controller.speed', value: number): void;
    set(key: 'fps.controller.crouch.speedMultiplier', value: number): void;
+   set(key: 'fps.controller.weight', value: number): void;
    set(settings: SettingsTree): void;
    freezeController(): void;
    unfreezeController(): void;
