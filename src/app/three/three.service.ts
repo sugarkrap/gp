@@ -956,7 +956,7 @@ export class ThreeService {
          const [x, y, z] = options.scale;
          this.setModelScale(propId, x, y, z);
       }
-      const reserved = new Set(['scale', 'position', 'rotation', 'collision']);
+      const reserved = new Set(['scale', 'position', 'rotation', 'collision', 'physics']);
       for (const [nodePath, val] of Object.entries(options ?? {})) {
          if (reserved.has(nodePath) || val == null) continue;
          const nodeOpts = val as {
@@ -971,7 +971,165 @@ export class ThreeService {
             );
          }
       }
+      if (options?.physics) {
+         const entry = this.entitiesSvc.spawnEntries.find((e) => e.id === propId);
+         if (entry) {
+            entry.physics = { ...options.physics };
+            if (options.physics.position) entry.physicVelocity = new THREE.Vector3();
+            if (options.physics.rotation) entry.physicAngularVelocity = new THREE.Vector3();
+         }
+      }
       return this._makeSpawnedProp(propId);
+   }
+
+   /**
+    * Physics simulation for spawned props: gravity + slope-based rolling.
+    * Called each frame before animation updates so world matrices are fresh.
+    */
+   private static readonly _physTmpAxis = new THREE.Vector3();
+   private static readonly _physTmpQuat = new THREE.Quaternion();
+
+   private _updatePhysicsProps(delta: number): void {
+      for (const entry of this.entitiesSvc.spawnEntries) {
+         if (!entry.physics?.position && !entry.physics?.rotation) continue;
+         if (entry.mountedTo) continue;
+
+         const group = entry.group;
+         const pos = group.position;
+
+         if (!entry.physicVelocity) entry.physicVelocity = new THREE.Vector3();
+         if (!entry.physicAngularVelocity) entry.physicAngularVelocity = new THREE.Vector3();
+         const vel = entry.physicVelocity;
+         const angVel = entry.physicAngularVelocity;
+
+         const floorH = this.worldSvc.getFloorHeight(pos.x, pos.z);
+         const onGround = pos.y <= floorH + 0.05;
+
+         // ── Position: gravity ────────────────────────────────────────────
+         if (entry.physics.position) {
+            vel.y -= 15 * delta;
+            pos.x += vel.x * delta;
+            pos.y += vel.y * delta;
+            pos.z += vel.z * delta;
+
+            const newFloorH = this.worldSvc.getFloorHeight(pos.x, pos.z);
+            if (pos.y < newFloorH) {
+               pos.y = newFloorH;
+               const bounce = Math.abs(vel.y) > 0.5 ? 0.3 : 0;
+               vel.y = Math.abs(vel.y) > 0.5 ? -vel.y * bounce : 0;
+               vel.x *= 0.85;
+               vel.z *= 0.85;
+               // Damp rotation on impact
+               angVel.multiplyScalar(0.6);
+            }
+         }
+
+         // ── Rotation: roll on slope, tumble airborne ─────────────────────
+         if (entry.physics.rotation) {
+            if (onGround) {
+               // Approximate terrain slope from height samples
+               const eps = 0.25;
+               const h0 = this.worldSvc.getFloorHeight(pos.x, pos.z);
+               const hX = this.worldSvc.getFloorHeight(pos.x + eps, pos.z);
+               const hZ = this.worldSvc.getFloorHeight(pos.x, pos.z + eps);
+               const slopeX = (hX - h0) / eps; // positive = uphill in +X
+               const slopeZ = (hZ - h0) / eps;
+
+               // Rolling torque: downhill direction → angular velocity axis is perpendicular
+               const rollAccel = 10;
+               angVel.x += -slopeZ * rollAccel * delta;
+               angVel.z +=  slopeX * rollAccel * delta;
+
+               // Ground friction
+               angVel.multiplyScalar(Math.max(0, 1 - 5 * delta));
+            } else {
+               // Airborne: tumble proportional to horizontal velocity
+               const hspeed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
+               if (hspeed > 0.1) {
+                  const scale = 3 * delta / hspeed;
+                  angVel.x += -vel.z * scale;
+                  angVel.z +=  vel.x * scale;
+               }
+               // Minimal air resistance
+               angVel.multiplyScalar(Math.max(0, 1 - 0.3 * delta));
+            }
+
+            // Integrate angular velocity into quaternion
+            const speed = angVel.length();
+            if (speed > 0.001) {
+               ThreeService._physTmpAxis.copy(angVel).divideScalar(speed);
+               ThreeService._physTmpQuat.setFromAxisAngle(ThreeService._physTmpAxis, speed * delta);
+               group.quaternion.premultiply(ThreeService._physTmpQuat);
+            }
+         }
+
+         if (entry.collisionEnabled !== false) {
+            this.entitiesSvc.updateStaticBounds(entry.id);
+         }
+      }
+
+      // ── Prop-to-prop collision (weight-based impulse) ────────────────────
+      // Collect active physics props once per frame to avoid inner-loop re-scan.
+      const physProps = this.entitiesSvc.spawnEntries.filter(
+         (e) => (e.physics?.position || e.physics?.rotation) && !e.mountedTo,
+      );
+      for (let i = 0; i < physProps.length; i++) {
+         for (let j = i + 1; j < physProps.length; j++) {
+            const a = physProps[i];
+            const b = physProps[j];
+
+            const posA = a.group.position;
+            const posB = b.group.position;
+
+            // Estimate horizontal radius from local bounding box + scale.
+            const radA = a.localBbox
+               ? Math.max(
+                    a.localBbox.max.x - a.localBbox.min.x,
+                    a.localBbox.max.z - a.localBbox.min.z,
+                 ) / 2 * a.group.scale.x
+               : 0.5;
+            const radB = b.localBbox
+               ? Math.max(
+                    b.localBbox.max.x - b.localBbox.min.x,
+                    b.localBbox.max.z - b.localBbox.min.z,
+                 ) / 2 * b.group.scale.x
+               : 0.5;
+
+            const dx = posB.x - posA.x;
+            const dz = posB.z - posA.z;
+            const dist2 = dx * dx + dz * dz;
+            const minDist = radA + radB;
+            if (dist2 >= minDist * minDist || dist2 < 1e-6) continue;
+
+            const dist = Math.sqrt(dist2);
+            const nx = dx / dist;
+            const nz = dz / dist;
+
+            const massA = Math.max(0.01, a.physics?.weight ?? 0.5);
+            const massB = Math.max(0.01, b.physics?.weight ?? 0.5);
+            const invTotal = 1 / (massA + massB);
+
+            // Position correction: push apart, heavier prop yields less.
+            const overlap = minDist - dist;
+            const shareA = massB * invTotal; // fraction A must move
+            const shareB = massA * invTotal; // fraction B must move
+            if (a.physics?.position) { posA.x -= nx * overlap * shareA; posA.z -= nz * overlap * shareA; }
+            if (b.physics?.position) { posB.x += nx * overlap * shareB; posB.z += nz * overlap * shareB; }
+
+            // Velocity impulse along normal (only when approaching).
+            const velA = a.physicVelocity;
+            const velB = b.physicVelocity;
+            if (velA && velB) {
+               const relVn = (velA.x - velB.x) * nx + (velA.z - velB.z) * nz;
+               if (relVn < 0) {
+                  const restitution = 0.3;
+                  const j = -(1 + restitution) * relVn * invTotal;
+                  if (a.physics?.position) { velA.x += j * massB * nx; velA.z += j * massB * nz; }
+                  if (b.physics?.position) { velB.x -= j * massA * nx; velB.z -= j * massA * nz; }
+               }
+            }
+         }
+      }
    }
 
    /**
@@ -2018,6 +2176,7 @@ export class ThreeService {
          }
       }
 
+      this._updatePhysicsProps(delta);
       this.entitiesSvc.updateAnimations(delta);
       this._updateSfx(delta);
       this.entitiesSvc.separate(0.7);

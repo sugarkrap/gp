@@ -217,6 +217,7 @@ export class MapLoaderService {
       scale: (o["scale"] as
         | { x: number; y: number; z: number }
         | undefined) ?? { x: 1, y: 1, z: 1 },
+      physics: (o["physics"] as { position?: boolean; rotation?: boolean; weight?: number } | undefined) ?? undefined,
     }));
 
     report(45);

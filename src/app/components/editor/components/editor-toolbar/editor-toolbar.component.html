@@ -242,7 +242,6 @@
         <button
           class="tool-btn"
           [class.active]="propActiveTool() === 'animate'"
-          [disabled]="!selectedHasRig()"
           title="Animate"
           (click)="propToolChange.emit(propActiveTool() === 'animate' ? null : 'animate')"
         >🎬</button>
@@ -265,9 +264,6 @@
           (click)="propToolChange.emit(propActiveTool() === 'mounting' ? null : 'mounting')"
         >⚓</button>
       </div>
-      @if (!selectedHasRig() && propActiveTool() !== 'bounding') {
-        <p class="hint">Select a rigged model to enable animation, or use Bounding for any model.</p>
-      }
       @if (propActiveTool() === 'animate' && selectedHasRig()) {
         <p class="section-label">Bone Gizmo</p>
         <div class="section">

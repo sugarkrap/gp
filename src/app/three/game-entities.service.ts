@@ -112,6 +112,12 @@ export interface SpawnEntry {
    /** Whether this spawn should contribute static collision bounds.
     *  Script-spawned props with `collision: false` set this to `false`. */
    collisionEnabled?: boolean;
+   /** Physics simulation flags. */
+   physics?: { position?: boolean; rotation?: boolean; weight?: number };
+   /** Linear velocity for position physics (m/s, world space). */
+   physicVelocity?: THREE.Vector3;
+   /** Angular velocity for rotation physics (axis×speed, rad/s, world space). */
+   physicAngularVelocity?: THREE.Vector3;
 }
 
 /** Metadata + Three.js group for a spawner entity. */
@@ -286,6 +292,11 @@ export class GameEntitiesService {
                defId: obj.defId,
                group: root,
                collisionEnabled: !this._scriptSpawnIds.has(obj.id),
+               ...(obj.physics ? {
+                  physics: { ...obj.physics },
+                  ...(obj.physics.position ? { physicVelocity: new THREE.Vector3() } : {}),
+                  ...(obj.physics.rotation ? { physicAngularVelocity: new THREE.Vector3() } : {}),
+               } : {}),
             });
             modelPromises.push(
                new Promise<void>((resolve) => {

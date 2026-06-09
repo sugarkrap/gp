@@ -405,17 +405,32 @@ type _SpawnPropNodeOptions = {
  * `rotation` control placement; any other string key is treated as a node/bone
  * path relative to the model with per-node overrides.
  */
+export interface PropPhysicsOptions {
+   /** Simulate gravity and floor bouncing on this prop. */
+   position?: boolean;
+   /** Allow the prop to roll / tumble based on slope and velocity. */
+   rotation?: boolean;
+   /**
+    * Mass of the prop [0–∞, default 0.5].
+    * Heavier props yield less in collisions with lighter ones.
+    */
+   weight?: number;
+}
+
 export type SpawnPropOptions = {
    scale?: [number, number, number];
    position?: { x: number; y: number; z: number };
    rotation?: { x: number; y: number; z: number };
    /** Whether to register collision bounds. Defaults to `true`. */
    collision?: boolean;
+   /** Enable physics simulation on this prop (gravity, rolling). */
+   physics?: PropPhysicsOptions;
    [nodePath: string]:
       | _SpawnPropNodeOptions
       | [number, number, number]
       | { x: number; y: number; z: number }
       | boolean
+      | PropPhysicsOptions
       | undefined;
 };
 

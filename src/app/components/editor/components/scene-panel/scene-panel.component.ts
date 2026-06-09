@@ -74,6 +74,9 @@ export class ScenePanelComponent {
   shadowBlurChange = output<number>();
   shadowAutoDirectionChange = output<boolean>();
   shadowLightIdChange = output<string | null>();
+  physicsPositionChange = output<boolean>();
+  physicsRotationChange = output<boolean>();
+  physicsWeightChange = output<number>();
   animationIdChange = output<string | null>();
   animationClipChange = output<string | null>();
   propAnimationChange = output<string | null>();
