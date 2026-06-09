@@ -989,6 +989,38 @@ export class ThreeService {
    private static readonly _physTmpAxis = new THREE.Vector3();
    private static readonly _physTmpQuat = new THREE.Quaternion();
 
+   /**
+    * Returns the Y offset from the group origin to its lowest corner after
+    * applying the current rotation and scale.  Used so floor collision is
+    * resolved against the actual bottom of a rotated prop, not its centre.
+    *
+    * Only the Y row of the quaternion rotation matrix is needed, so we
+    * compute it directly rather than building the full matrix.
+    */
+   private _lowestCornerOffset(entry: SpawnEntry): number {
+      const bbox = entry.localBbox;
+      if (!bbox) return 0;
+
+      const { x: qx, y: qy, z: qz, w: qw } = entry.group.quaternion;
+      const { x: sx, y: sy, z: sz } = entry.group.scale;
+
+      // Y row of the rotation matrix derived from the unit quaternion.
+      const r10 = 2 * (qx * qy + qw * qz);
+      const r11 = 1 - 2 * (qx * qx + qz * qz);
+      const r12 = 2 * (qy * qz - qw * qx);
+
+      // Walk all 8 AABB corners, keep the minimum rotated Y.
+      let minY = Infinity;
+      for (let i = 0; i < 8; i++) {
+         const cx = (i & 1 ? bbox.max.x : bbox.min.x) * sx;
+         const cy = (i & 2 ? bbox.max.y : bbox.min.y) * sy;
+         const cz = (i & 4 ? bbox.max.z : bbox.min.z) * sz;
+         const ry = r10 * cx + r11 * cy + r12 * cz;
+         if (ry < minY) minY = ry;
+      }
+      return minY; // negative when any corner hangs below the origin
+   }
+
    private _updatePhysicsProps(delta: number): void {
       for (const entry of this.entitiesSvc.spawnEntries) {
          if (!entry.physics?.position && !entry.physics?.rotation) continue;
@@ -1002,64 +1034,66 @@ export class ThreeService {
          const vel = entry.physicVelocity;
          const angVel = entry.physicAngularVelocity;
 
-         const floorH = this.worldSvc.getFloorHeight(pos.x, pos.z);
-         const onGround = pos.y <= floorH + 0.05;
-
          // ── Position: gravity ────────────────────────────────────────────
          if (entry.physics.position) {
             vel.y -= 15 * delta;
             pos.x += vel.x * delta;
             pos.y += vel.y * delta;
             pos.z += vel.z * delta;
+         }
 
-            const newFloorH = this.worldSvc.getFloorHeight(pos.x, pos.z);
-            if (pos.y < newFloorH) {
-               pos.y = newFloorH;
+         // ── Rotation: integrate angular velocity into quaternion ──────────
+         // Done before the floor check so we can resolve against the new pose.
+         if (entry.physics.rotation) {
+            const speed = angVel.length();
+            if (speed > 0.001) {
+               ThreeService._physTmpAxis.copy(angVel).divideScalar(speed);
+               ThreeService._physTmpQuat.setFromAxisAngle(ThreeService._physTmpAxis, speed * delta);
+               group.quaternion.premultiply(ThreeService._physTmpQuat);
+            }
+         }
+
+         // ── Floor collision (centre + rotated bbox) ──────────────────────
+         // lowestCornerOffset is the Y distance from the group origin to its
+         // lowest corner in world space — negative when a corner dips below.
+         const lowestOffset = this._lowestCornerOffset(entry);
+         const floorH = this.worldSvc.getFloorHeight(pos.x, pos.z);
+         const lowestY  = pos.y + lowestOffset;
+         const onGround  = lowestY <= floorH + 0.05;
+
+         if (lowestY < floorH) {
+            pos.y += floorH - lowestY; // push up so lowest corner sits on floor
+            if (vel.y < 0) {
                const bounce = Math.abs(vel.y) > 0.5 ? 0.3 : 0;
                vel.y = Math.abs(vel.y) > 0.5 ? -vel.y * bounce : 0;
                vel.x *= 0.85;
                vel.z *= 0.85;
-               // Damp rotation on impact
                angVel.multiplyScalar(0.6);
             }
          }
 
-         // ── Rotation: roll on slope, tumble airborne ─────────────────────
+         // ── Rotation: angular acceleration from slope / airborne tumble ───
          if (entry.physics.rotation) {
             if (onGround) {
-               // Approximate terrain slope from height samples
                const eps = 0.25;
                const h0 = this.worldSvc.getFloorHeight(pos.x, pos.z);
                const hX = this.worldSvc.getFloorHeight(pos.x + eps, pos.z);
                const hZ = this.worldSvc.getFloorHeight(pos.x, pos.z + eps);
-               const slopeX = (hX - h0) / eps; // positive = uphill in +X
+               const slopeX = (hX - h0) / eps;
                const slopeZ = (hZ - h0) / eps;
 
-               // Rolling torque: downhill direction → angular velocity axis is perpendicular
                const rollAccel = 10;
                angVel.x += -slopeZ * rollAccel * delta;
                angVel.z +=  slopeX * rollAccel * delta;
-
-               // Ground friction
                angVel.multiplyScalar(Math.max(0, 1 - 5 * delta));
             } else {
-               // Airborne: tumble proportional to horizontal velocity
                const hspeed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
                if (hspeed > 0.1) {
                   const scale = 3 * delta / hspeed;
                   angVel.x += -vel.z * scale;
                   angVel.z +=  vel.x * scale;
                }
-               // Minimal air resistance
                angVel.multiplyScalar(Math.max(0, 1 - 0.3 * delta));
-            }
-
-            // Integrate angular velocity into quaternion
-            const speed = angVel.length();
-            if (speed > 0.001) {
-               ThreeService._physTmpAxis.copy(angVel).divideScalar(speed);
-               ThreeService._physTmpQuat.setFromAxisAngle(ThreeService._physTmpAxis, speed * delta);
-               group.quaternion.premultiply(ThreeService._physTmpQuat);
             }
          }
 
