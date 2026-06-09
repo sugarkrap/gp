@@ -300,6 +300,9 @@ export class EditorComponent implements HasUnsavedChanges {
   onPhysicsRotationChange(enabled: boolean): void {
     this.terrain?.updateSelectedPhysicsRotation(enabled);
   }
+  onPhysicsWeightChange(weight: number): void {
+    this.terrain?.updateSelectedPhysicsWeight(weight);
+  }
   onAnimationIdChange(id: string | null): void {
     this.terrain?.updateSelectedAnimationId(id);
   }

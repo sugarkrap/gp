@@ -553,7 +553,7 @@ export class TerrainSaveService {
           : {}),
         ...(def?.modelUrl ? { modelUrl: def.modelUrl } : {}),
         ...(info.physics?.position || info.physics?.rotation
-          ? { physics: { position: info.physics.position, rotation: info.physics.rotation } }
+          ? { physics: { position: info.physics.position, rotation: info.physics.rotation, weight: info.physics.weight ?? 0.5 } }
           : {}),
       };
     });
@@ -724,7 +724,7 @@ export class TerrainSaveService {
           : {}),
         ...(def?.modelUrl ? { modelUrl: def.modelUrl } : {}),
         ...(info.physics?.position || info.physics?.rotation
-          ? { physics: { position: info.physics.position, rotation: info.physics.rotation } }
+          ? { physics: { position: info.physics.position, rotation: info.physics.rotation, weight: info.physics.weight ?? 0.5 } }
           : {}),
       };
     });

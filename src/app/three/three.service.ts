@@ -1060,6 +1060,69 @@ export class ThreeService {
             this.entitiesSvc.updateStaticBounds(entry.id);
          }
       }
+
+      // ── Prop-to-prop collision (weight-based impulse) ────────────────────
+      // Collect active physics props once per frame to avoid inner-loop re-scan.
+      const physProps = this.entitiesSvc.spawnEntries.filter(
+         (e) => (e.physics?.position || e.physics?.rotation) && !e.mountedTo,
+      );
+      for (let i = 0; i < physProps.length; i++) {
+         for (let j = i + 1; j < physProps.length; j++) {
+            const a = physProps[i];
+            const b = physProps[j];
+
+            const posA = a.group.position;
+            const posB = b.group.position;
+
+            // Estimate horizontal radius from local bounding box + scale.
+            const radA = a.localBbox
+               ? Math.max(
+                    a.localBbox.max.x - a.localBbox.min.x,
+                    a.localBbox.max.z - a.localBbox.min.z,
+                 ) / 2 * a.group.scale.x
+               : 0.5;
+            const radB = b.localBbox
+               ? Math.max(
+                    b.localBbox.max.x - b.localBbox.min.x,
+                    b.localBbox.max.z - b.localBbox.min.z,
+                 ) / 2 * b.group.scale.x
+               : 0.5;
+
+            const dx = posB.x - posA.x;
+            const dz = posB.z - posA.z;
+            const dist2 = dx * dx + dz * dz;
+            const minDist = radA + radB;
+            if (dist2 >= minDist * minDist || dist2 < 1e-6) continue;
+
+            const dist = Math.sqrt(dist2);
+            const nx = dx / dist;
+            const nz = dz / dist;
+
+            const massA = Math.max(0.01, a.physics?.weight ?? 0.5);
+            const massB = Math.max(0.01, b.physics?.weight ?? 0.5);
+            const invTotal = 1 / (massA + massB);
+
+            // Position correction: push apart, heavier prop yields less.
+            const overlap = minDist - dist;
+            const shareA = massB * invTotal; // fraction A must move
+            const shareB = massA * invTotal; // fraction B must move
+            if (a.physics?.position) { posA.x -= nx * overlap * shareA; posA.z -= nz * overlap * shareA; }
+            if (b.physics?.position) { posB.x += nx * overlap * shareB; posB.z += nz * overlap * shareB; }
+
+            // Velocity impulse along normal (only when approaching).
+            const velA = a.physicVelocity;
+            const velB = b.physicVelocity;
+            if (velA && velB) {
+               const relVn = (velA.x - velB.x) * nx + (velA.z - velB.z) * nz;
+               if (relVn < 0) {
+                  const restitution = 0.3;
+                  const j = -(1 + restitution) * relVn * invTotal;
+                  if (a.physics?.position) { velA.x += j * massB * nx; velA.z += j * massB * nz; }
+                  if (b.physics?.position) { velB.x -= j * massA * nx; velB.z -= j * massA * nz; }
+               }
+            }
+         }
+      }
    }
 
    /**

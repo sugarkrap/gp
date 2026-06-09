@@ -113,7 +113,7 @@ export interface SpawnEntry {
     *  Script-spawned props with `collision: false` set this to `false`. */
    collisionEnabled?: boolean;
    /** Physics simulation flags. */
-   physics?: { position?: boolean; rotation?: boolean };
+   physics?: { position?: boolean; rotation?: boolean; weight?: number };
    /** Linear velocity for position physics (m/s, world space). */
    physicVelocity?: THREE.Vector3;
    /** Angular velocity for rotation physics (axis×speed, rad/s, world space). */

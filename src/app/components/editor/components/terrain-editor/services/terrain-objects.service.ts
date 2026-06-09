@@ -1083,6 +1083,14 @@ export class TerrainObjectsService {
     this.sceneService.hasChanges.set(true);
   }
 
+  updateSelectedPhysicsWeight(weight: number): void {
+    const sel = this.findSelected();
+    if (!sel) return;
+    sel.physics = { ...sel.physics, weight };
+    this.refreshPlacedList();
+    this.sceneService.hasChanges.set(true);
+  }
+
   updateSelectedAnimationClip(clipName: string | null): void {
     const sel = this.findSelected();
     if (!sel) return;
@@ -1452,6 +1460,7 @@ export class TerrainObjectsService {
         : undefined,
       physicsPosition: p.physics?.position,
       physicsRotation: p.physics?.rotation,
+      physicsWeight: p.physics?.weight,
     };
   }
 
@@ -1515,8 +1524,8 @@ export class TerrainObjectsService {
       );
       spawned.root.add(spawned.rimLightObj);
     }
-    if (r.physicsPosition || r.physicsRotation) {
-      spawned.physics = { position: r.physicsPosition, rotation: r.physicsRotation };
+    if (r.physicsPosition || r.physicsRotation || r.physicsWeight != null) {
+      spawned.physics = { position: r.physicsPosition, rotation: r.physicsRotation, weight: r.physicsWeight };
     }
     return spawned;
   }

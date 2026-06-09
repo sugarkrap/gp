@@ -45,6 +45,7 @@ export interface PlacedObjectRecord {
   fusedAnimationIds?: string[];
   physicsPosition?: boolean;
   physicsRotation?: boolean;
+  physicsWeight?: number;
 }
 
 export interface PlacedSpawnerRecord {

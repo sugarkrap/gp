@@ -54,7 +54,7 @@ export interface ParsedMapObject {
   /** URL to the .gltf file, for type === "model". Stored in scene.json for portability. */
   modelUrl?: string;
   /** Physics simulation flags (saved in map data, simulated at runtime). */
-  physics?: { position?: boolean; rotation?: boolean };
+  physics?: { position?: boolean; rotation?: boolean; weight?: number };
 }
 
 /** One entity spawner record from scene.json. */

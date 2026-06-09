@@ -344,6 +344,14 @@
             <div class="sub-label">Physics — Rotation</div>
           </label>
         </div>
+        @if (obj.physics?.position || obj.physics?.rotation) {
+          <div class="row">
+            <span class="row-label">Weight</span>
+            <input type="number" min="0" step="0.1"
+              [value]="obj.physics?.weight ?? 0.5"
+              (change)="physicsWeightChange.emit(+$any($event.target).value)">
+          </div>
+        }
 
         @if (canEditTexture()) {
           <div class="row">

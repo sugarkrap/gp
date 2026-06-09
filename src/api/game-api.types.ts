@@ -370,6 +370,11 @@ export interface PropPhysicsOptions {
    position?: boolean;
    /** Allow the prop to roll / tumble based on slope and velocity. */
    rotation?: boolean;
+   /**
+    * Mass of the prop [0–∞, default 0.5].
+    * Heavier props yield less in collisions with lighter ones.
+    */
+   weight?: number;
 }
 
 export type SpawnPropOptions = {
