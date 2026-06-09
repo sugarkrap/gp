@@ -19,11 +19,13 @@ import type {
   PropAnimation,
   BoneTrack,
   BoneKeyframe,
+  AnimationMarker,
 } from "../../../../common/models/prop-animation.model";
 import { canonicalBone, CANONICAL_TO_MIXAMO } from "../../../../three/bone-names";
 import { ValueSliderComponent } from "../value-slider/value-slider.component";
 import { ContextMenuComponent } from "../../../shared/context-menu/context-menu.component";
 import type { ContextMenuItem } from "../../../shared/context-menu/context-menu.component";
+import { DialogComponent } from "../../../shared/dialog/dialog.component";
 import { Select } from "../select/select.component";
 import type { SelectOption } from "../select/select.component";
 import { BoxSelectComponent } from "../../../shared/box-select/box-select.component";
@@ -37,7 +39,7 @@ const KF_HIT_RADIUS = 5;
 @Component({
   selector: "app-animation-timeline",
   standalone: true,
-  imports: [ValueSliderComponent, ContextMenuComponent, Select, BoxSelectComponent],
+  imports: [ValueSliderComponent, ContextMenuComponent, DialogComponent, Select, BoxSelectComponent],
   templateUrl: "./animation-timeline.component.html",
   styleUrl: "./animation-timeline.component.css",
 })
@@ -702,10 +704,27 @@ export class AnimationTimelineComponent implements OnDestroy {
   readonly kfMenuVisible = signal(false);
   readonly kfMenuX = signal(0);
   readonly kfMenuY = signal(0);
-  readonly kfMenuItems: ContextMenuItem[] = [
-    { label: "Duplicate keyframes", value: "duplicate" },
-    { label: "Delete keyframe", value: "delete", danger: true },
-  ];
+
+  /**
+   * Bone + index of the keyframe that was right-clicked. Drives the dynamic
+   * context-menu items (mark vs unmark) and the marker dialog flow.
+   */
+  private contextMenuKf: { bone: string; idx: number } | null = null;
+
+  readonly kfMenuItems = computed<ContextMenuItem[]>(() => {
+    // Re-evaluate whenever the animation data or menu visibility changes so the
+    // "mark / unmark" label reflects the current state.
+    this.kfMenuVisible();
+    const kf = this.contextMenuKf;
+    const marked = kf ? this.getMarkerAtKf(kf.bone, kf.idx) !== undefined : false;
+    return [
+      { label: "Duplicate keyframes", value: "duplicate" },
+      marked
+        ? { label: "Unmark keyframe", value: "unmark" }
+        : { label: "Mark keyframe", value: "mark" },
+      { label: "Delete keyframe", value: "delete", danger: true },
+    ];
+  });
 
   onKfContextMenu(e: MouseEvent, bone: string, idx: number): void {
     e.preventDefault();
@@ -714,6 +733,7 @@ export class AnimationTimelineComponent implements OnDestroy {
     // "Delete" acts on that one); on a selected keyframe, keep the existing
     // selection (so right-click → Delete on multi-selection bulk-deletes).
     if (!this.isKfSelected(bone, idx)) this.selectOnlyKf(bone, idx);
+    this.contextMenuKf = { bone, idx };
     this.kfMenuX.set(e.clientX);
     this.kfMenuY.set(e.clientY);
     this.kfMenuVisible.set(true);
@@ -722,6 +742,92 @@ export class AnimationTimelineComponent implements OnDestroy {
   onKfMenuSelect(value: string): void {
     if (value === "duplicate") this.duplicateSelectedKeyframes();
     if (value === "delete") this.deleteSelectedKeyframes();
+    if (value === "mark") this.beginMarkKeyframe();
+    if (value === "unmark") this.unmarkKeyframe();
+  }
+
+  // ── Marker dialog ──────────────────────────────────────────────────────────
+
+  /** Controls visibility of the "name this marker" dialog. */
+  readonly markerDialogVisible = signal(false);
+  /** Current value of the marker-name text input. */
+  readonly markerDialogName = signal("Marker");
+
+  /** Open the naming dialog for the last right-clicked keyframe. */
+  private beginMarkKeyframe(): void {
+    if (!this.contextMenuKf) return;
+    // Pre-fill with "Marker" or the existing marker's name if one already exists
+    // at this time (e.g. re-marking to rename).
+    const existing = this.getMarkerAtKf(
+      this.contextMenuKf.bone,
+      this.contextMenuKf.idx,
+    );
+    this.markerDialogName.set(existing?.name ?? "Marker");
+    this.markerDialogVisible.set(true);
+  }
+
+  /** Confirm the marker name from the dialog and write the marker to the clip. */
+  confirmMarkKeyframe(): void {
+    const kf = this.contextMenuKf;
+    const anim = this.activeAnim();
+    if (!kf || !anim) {
+      this.markerDialogVisible.set(false);
+      return;
+    }
+    const track = anim.tracks.find((t) => t.bone === kf.bone);
+    const keyframe = track?.keyframes[kf.idx];
+    if (!keyframe) {
+      this.markerDialogVisible.set(false);
+      return;
+    }
+    const name = this.markerDialogName().trim() || "Marker";
+    const time = parseFloat(keyframe.time.toFixed(4));
+    const updated = structuredClone(anim) as PropAnimation;
+    updated.markers = [
+      ...(updated.markers ?? []).filter(
+        (m) => Math.abs(m.time - time) > 0.001,
+      ),
+      { time, name },
+    ].sort((a, b) => a.time - b.time);
+    this.markerDialogVisible.set(false);
+    this.updateAnim(updated);
+  }
+
+  /** Remove the marker (if any) at the right-clicked keyframe's time. */
+  private unmarkKeyframe(): void {
+    const kf = this.contextMenuKf;
+    const anim = this.activeAnim();
+    if (!kf || !anim) return;
+    const track = anim.tracks.find((t) => t.bone === kf.bone);
+    const keyframe = track?.keyframes[kf.idx];
+    if (!keyframe) return;
+    const time = parseFloat(keyframe.time.toFixed(4));
+    const updated = structuredClone(anim) as PropAnimation;
+    updated.markers = (updated.markers ?? []).filter(
+      (m) => Math.abs(m.time - time) > 0.001,
+    );
+    this.updateAnim(updated);
+  }
+
+  // ── Marker helpers ─────────────────────────────────────────────────────────
+
+  /**
+   * Return the marker for the keyframe at `bone[idx]`, or `undefined` if none.
+   * A keyframe is considered "marked" when a clip-level marker exists within
+   * 1 ms of its time.
+   */
+  getMarkerAtKf(bone: string, idx: number): AnimationMarker | undefined {
+    const anim = this.activeAnim();
+    if (!anim?.markers?.length) return undefined;
+    const track = anim.tracks.find((t) => t.bone === bone);
+    const kf = track?.keyframes[idx];
+    if (!kf) return undefined;
+    return anim.markers.find((m) => Math.abs(m.time - kf.time) < 0.001);
+  }
+
+  /** Whether a keyframe dot should be rendered in the "marked" (yellow) style. */
+  isKfMarked(bone: string, idx: number): boolean {
+    return this.getMarkerAtKf(bone, idx) !== undefined;
   }
 
   duplicateSelectedKeyframes(): void {

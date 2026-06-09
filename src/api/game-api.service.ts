@@ -21,6 +21,7 @@ import type {
    PropAPI,
    TweenOptions,
    AnimateOptions,
+   AnimateCallable,
    SettingsTree,
    SettingValue,
    FpsControllerAPI,
@@ -130,13 +131,24 @@ export class GameApiService {
       this.controllerSvc.enableCrouchCamera();
    }
 
-   animate(
-      modelName: string,
-      clipName: string | string[],
-      options?: boolean | AnimateOptions,
-   ): void {
-      this.animationSvc.animate(modelName, clipName, options);
-   }
+   readonly animate: AnimateCallable = Object.assign(
+      (
+         modelName: string,
+         clipName: string | string[],
+         options?: boolean | AnimateOptions,
+      ): void => {
+         this.animationSvc.animate(modelName, clipName, options);
+      },
+      {
+         onEvent: (
+            clipName: string,
+            markerName: string,
+            callback: () => void,
+         ): (() => void) => {
+            return this.animationSvc.onAnimationEvent(clipName, markerName, callback);
+         },
+      },
+   ) as AnimateCallable;
 
    async loadModel(
       name: string | string[],

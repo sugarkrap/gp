@@ -199,6 +199,46 @@ export interface AnimateOptions {
    lazyApply?: boolean;
 }
 
+/**
+ * The `game.animate` callable. Can be invoked as a function to play a clip,
+ * and also exposes `onEvent` for subscribing to named animation markers.
+ *
+ * @example
+ * game.animate('Rose FBX', 'Rose Idle');
+ * game.animate.onEvent('Rose Idle', 'footstep', () => playFootstepSound());
+ */
+export interface AnimateCallable {
+   /** Play a clip on a named model. */
+   <M extends _ModelName>(
+      modelName: M,
+      clipName: _AnimationClipsFor<M> | _AnimationClipsFor<M>[],
+      options?: boolean | AnimateOptions,
+   ): void;
+   /** Play a clip on a prop instance ID or dynamic model name. */
+   (
+      propId: string,
+      clipName: string | string[],
+      options?: boolean | AnimateOptions,
+   ): void;
+   /**
+    * Subscribe to a named animation marker. `callback` fires every time the
+    * playhead crosses `markerName` during playback of `clipName`. Returns an
+    * unsubscribe function.
+    *
+    * @example
+    * const unsub = game.animate.onEvent('Rose Run', 'Footstep L', () => {
+    *   game.sfx.add({ type: 'splash', position: [0, 0, 0] });
+    * });
+    * // later:
+    * unsub();
+    */
+   onEvent(
+      clipName: string,
+      markerName: string,
+      callback: () => void,
+   ): () => void;
+}
+
 /** A scene object as returned by the game API. */
 export interface SceneObject {
    id: string;
@@ -668,6 +708,9 @@ export interface GameScriptAPI {
     * - `options: { duration, easing? }` → cross-fade with custom curve
     * - `options: { blend: true }` → layer on top of the current clip per-bone
     *
+    * Also exposes `game.animate.onEvent(clipName, markerName, callback)` for
+    * reacting to named markers placed on keyframes in the animation timeline.
+    *
     * @example
     * game.animate('Rose FBX', 'Rose Idle');                              // hard cut
     * game.animate('Rose FBX', 'Rose Run', true);                         // 300ms linear
@@ -677,17 +720,10 @@ export interface GameScriptAPI {
     * // animate a specific prop instance
     * const prop = await game.prop.spawn('Rose FBX');
     * game.animate(prop.id, 'Rose Idle');
+    * // subscribe to a named marker
+    * game.animate.onEvent('Rose Run', 'Footstep L', () => console.log('step!'));
     */
-   animate<M extends _ModelName>(
-      modelName: M,
-      clipName: _AnimationClipsFor<M> | _AnimationClipsFor<M>[],
-      options?: boolean | AnimateOptions,
-   ): void;
-   animate(
-      propId: string,
-      clipName: string | string[],
-      options?: boolean | AnimateOptions,
-   ): void;
+   animate: AnimateCallable;
    /**
     * Animate a numeric value from `from` to `to` over `options.duration` ms,
     * calling `onUpdate` every frame with the current interpolated value.

@@ -203,7 +203,14 @@ export class ThreeService {
             }
 
             const value = Reflect.get(target, prop, target);
-            return typeof value === 'function' ? value.bind(target) : value;
+            if (typeof value === 'function') {
+               // Callable objects that carry extra own properties (e.g.
+               // `animate.onEvent`) must NOT be rebound — binding strips those
+               // properties. They use closures instead of `this`.
+               if (Object.keys(value as object).length > 0) return value;
+               return value.bind(target);
+            }
+            return value;
          },
       }) as unknown as GameScriptAPI;
 
@@ -1778,6 +1785,14 @@ export class ThreeService {
            },
    ): void {
       this.entitiesSvc.playAnimation(target, clipName, options as never);
+   }
+
+   onAnimationEvent(
+      clipName: string,
+      markerName: string,
+      callback: () => void,
+   ): () => void {
+      return this.entitiesSvc.onAnimationEvent(clipName, markerName, callback);
    }
 
    /** Dismount the player camera and return to free-roaming FPS. */

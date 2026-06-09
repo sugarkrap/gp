@@ -14,6 +14,14 @@ export class AnimationService {
     this.three.playAnimation(modelName, clipName, options);
   }
 
+  onAnimationEvent(
+    clipName: string,
+    markerName: string,
+    callback: () => void,
+  ): () => void {
+    return this.three.onAnimationEvent(clipName, markerName, callback);
+  }
+
   async loadModel(
     name: string | string[],
     options?: LoadModelOptions,
