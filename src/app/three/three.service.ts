@@ -1717,40 +1717,6 @@ export class ThreeService {
       }
    }
 
-   /**
-    * Advance physics simulation for all spawned props that have physics enabled.
-    * Applies gravity and settles them on the terrain floor.
-    */
-   private _updatePhysicsProps(delta: number): void {
-      for (const entry of this.entitiesSvc.spawnEntries) {
-         if (!entry.physic || !entry.physicVelocity || entry.mountedTo) continue;
-         const vel = entry.physicVelocity;
-         const group = entry.group;
-
-         vel.y -= 15 * delta;
-
-         group.position.y += vel.y * delta;
-         group.position.x += vel.x * delta;
-         group.position.z += vel.z * delta;
-
-         const floorY = this.worldSvc.getFloorHeight(
-            group.position.x,
-            group.position.z,
-         );
-         if (group.position.y < floorY) {
-            group.position.y = floorY;
-            const bounceFactor = Math.max(0, 0.3 - entry.physic.weight * 0.3);
-            vel.y = Math.abs(vel.y) > 0.2 ? -vel.y * bounceFactor : 0;
-            vel.x *= 0.8;
-            vel.z *= 0.8;
-         }
-
-         if (entry.collisionEnabled !== false) {
-            this.entitiesSvc.updateStaticBounds(entry.id);
-         }
-      }
-   }
-
    private _resolveSpawnEntry(
       nameOrId: string,
    ): import('./game-entities.service').SpawnEntry | undefined {
