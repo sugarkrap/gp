@@ -298,6 +298,9 @@ export class GameWorldService {
             on,
          );
       }
+      for (const entry of this._decalCanvasEntries) {
+         this.toggleMaps(entry.mesh.material as THREE.MeshStandardMaterial, on);
+      }
    }
 
    private toggleMaps(mat: THREE.MeshStandardMaterial, on: boolean): void {
@@ -419,6 +422,28 @@ export class GameWorldService {
             roughness: 0.85,
             metalness: 0,
          });
+         // Normal + roughness, mirroring the single-layer decal material.
+         const normalMap = dl.normalImageData
+            ? this.canvasTextureFromDataURL(
+                 dl.normalImageData,
+                 THREE.NoColorSpace,
+                 decalScale,
+              )
+            : null;
+         const roughnessMap = dl.roughImageData
+            ? this.canvasTextureFromDataURL(
+                 dl.roughImageData,
+                 THREE.NoColorSpace,
+                 decalScale,
+              )
+            : null;
+         if (normalMap) mat.normalScale.set(1.5, 1.5);
+         if (roughnessMap) mat.roughness = 1;
+         this.matMaps.set(mat, { normalMap, roughnessMap });
+         const rnOn = this.gfxSvc.roughnessNormal();
+         mat.normalMap = rnOn ? normalMap : null;
+         mat.roughnessMap = rnOn ? roughnessMap : null;
+
          const mesh = new THREE.Mesh(geo, mat);
          mesh.position.set(cx, 0, cz);
          mesh.renderOrder = dl.layerIndex + 1;
