@@ -156,7 +156,10 @@ class Weapons implements GameScript {
 
    private changeToWeapon(game: GameScriptAPI, weapon: WEAPON) {
       if (this.canSwitch()) {
-         this.stopWeaponActionLoop(game, { cancelPendingImpact: true, cancelCooldown: true });
+         this.stopWeaponActionLoop(game, {
+            cancelPendingImpact: true,
+            cancelCooldown: true,
+         });
          this.current = weapon;
 
          game.output(UI.INVENTORY, {
@@ -200,7 +203,6 @@ class Weapons implements GameScript {
             position: [0.51, -0.04, -0.11],
             rotation: [-20, -130, -246],
             scale: [0.5, 0.5, 0.5],
-            lag: { weight: 0.6 },
          });
 
          this.mountedProp = prop;
@@ -250,11 +252,9 @@ class Weapons implements GameScript {
             break;
          case WEAPON.MOP:
             if (this.mopDirtiness >= 100) {
-               void game
-                  .call('dirt', 'smear')
-                  .catch((err) => {
-                     console.warn('[weapons] dirt.smear failed:', err);
-                  });
+               void game.call('dirt', 'smear').catch((err) => {
+                  console.warn('[weapons] dirt.smear failed:', err);
+               });
             } else {
                game
                   .call<boolean>('dirt', 'clean')

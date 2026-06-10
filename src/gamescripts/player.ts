@@ -205,6 +205,7 @@ export class PlayerScript implements GameScript {
             crouch: {
                speedMultiplier: 0.6,
             },
+            weight: 9,
          },
          model: {
             'Rose FBX': {
