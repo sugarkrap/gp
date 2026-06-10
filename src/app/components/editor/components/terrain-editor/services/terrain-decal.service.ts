@@ -8,8 +8,20 @@ const DEBUG_DECAL_CANVASES = true;
 
 const FLAT_ROUGH = "rgb(217,217,217)";
 const TILE_SIZE = 128;
-const BIG_SIZE = 2048;
-const TILES_ACROSS = BIG_SIZE / TILE_SIZE;
+const DECAL_PX_PER_METER = 16;
+const MIN_CANVAS = 1024;
+const MAX_CANVAS = 4096;
+
+/** Canvas resolution for a layer covering `extentMeters`: ~16 px/m so big maps
+ *  don't squeeze into a fixed 2048px budget, rounded to whole dirty-tiles. */
+function decalCanvasSize(extentMeters: number): number {
+  const px = Math.min(MAX_CANVAS, Math.max(MIN_CANVAS, extentMeters * DECAL_PX_PER_METER));
+  return Math.ceil(px / TILE_SIZE) * TILE_SIZE;
+}
+
+/** Decals lie on the ground and are viewed at grazing angles — without
+ *  anisotropic filtering they blur a few metres out. Three clamps to GPU max. */
+const DECAL_ANISOTROPY = 16;
 
 interface DecalTile {
   canvas: HTMLCanvasElement;
@@ -207,10 +219,12 @@ export class TerrainDecalService {
     const r = Math.max(rx, ry);
     const str = brushStrength;
 
+    const tilesAcrossX = Math.ceil(W / TILE_SIZE);
+    const tilesAcrossY = Math.ceil(H / TILE_SIZE);
     const minCol = Math.max(0, Math.floor((cx - r) / TILE_SIZE));
-    const maxCol = Math.min(TILES_ACROSS - 1, Math.floor((cx + r) / TILE_SIZE));
+    const maxCol = Math.min(tilesAcrossX - 1, Math.floor((cx + r) / TILE_SIZE));
     const minRow = Math.max(0, Math.floor((cy - r) / TILE_SIZE));
-    const maxRow = Math.min(TILES_ACROSS - 1, Math.floor((cy + r) / TILE_SIZE));
+    const maxRow = Math.min(tilesAcrossY - 1, Math.floor((cy + r) / TILE_SIZE));
     if (minCol > maxCol || minRow > maxRow) return;
 
     const dabSize = Math.ceil(r * 2);
@@ -355,10 +369,12 @@ export class TerrainDecalService {
     const ry = (worldRadius / (maxZ - minZ)) * H;
     const r = Math.max(rx, ry);
 
+    const tilesAcrossX = Math.ceil(W / TILE_SIZE);
+    const tilesAcrossY = Math.ceil(H / TILE_SIZE);
     const minCol = Math.max(0, Math.floor((cx - r) / TILE_SIZE));
-    const maxCol = Math.min(TILES_ACROSS - 1, Math.floor((cx + r) / TILE_SIZE));
+    const maxCol = Math.min(tilesAcrossX - 1, Math.floor((cx + r) / TILE_SIZE));
     const minRow = Math.max(0, Math.floor((cy - r) / TILE_SIZE));
-    const maxRow = Math.min(TILES_ACROSS - 1, Math.floor((cy + r) / TILE_SIZE));
+    const maxRow = Math.min(tilesAcrossY - 1, Math.floor((cy + r) / TILE_SIZE));
     if (minCol > maxCol || minRow > maxRow) return;
 
     const eraseOnTile = (ctx: CanvasRenderingContext2D, tileCx: number, tileCy: number): void => {
@@ -514,38 +530,43 @@ export class TerrainDecalService {
 
   private _buildCanvasLayerFromRecord(record: { minX: number; maxX: number; minZ: number; maxZ: number; imageData?: string; normalImageData?: string; roughImageData?: string }, layerIndex: number): CanvasDecalLayer {
     const { minX, maxX, minZ, maxZ } = record;
+    const size = decalCanvasSize(Math.max(maxX - minX, maxZ - minZ));
 
     const canvas = document.createElement("canvas");
-    canvas.width = BIG_SIZE; canvas.height = BIG_SIZE;
+    canvas.width = size; canvas.height = size;
     const ctx = canvas.getContext("2d")!;
     const texture = new THREE.CanvasTexture(canvas);
+    texture.anisotropy = DECAL_ANISOTROPY;
     if (record.imageData) {
       const img = new Image();
-      img.onload = () => { ctx.drawImage(img, 0, 0); texture.needsUpdate = true; };
+      // Stretch to the canvas: records saved at the old fixed 2048 may differ.
+      img.onload = () => { ctx.drawImage(img, 0, 0, size, size); texture.needsUpdate = true; };
       img.src = record.imageData;
     }
 
     const normalCanvas = document.createElement("canvas");
-    normalCanvas.width = BIG_SIZE; normalCanvas.height = BIG_SIZE;
+    normalCanvas.width = size; normalCanvas.height = size;
     const normalCtx = normalCanvas.getContext("2d")!;
-    normalCtx.fillStyle = "rgb(128,128,255)"; normalCtx.fillRect(0, 0, BIG_SIZE, BIG_SIZE);
+    normalCtx.fillStyle = "rgb(128,128,255)"; normalCtx.fillRect(0, 0, size, size);
     const normalTexture = new THREE.CanvasTexture(normalCanvas);
     normalTexture.colorSpace = THREE.NoColorSpace;
+    normalTexture.anisotropy = DECAL_ANISOTROPY;
     if (record.normalImageData) {
       const nImg = new Image();
-      nImg.onload = () => { normalCtx.drawImage(nImg, 0, 0); normalTexture.needsUpdate = true; };
+      nImg.onload = () => { normalCtx.drawImage(nImg, 0, 0, size, size); normalTexture.needsUpdate = true; };
       nImg.src = record.normalImageData;
     }
 
     const roughCanvas = document.createElement("canvas");
-    roughCanvas.width = BIG_SIZE; roughCanvas.height = BIG_SIZE;
+    roughCanvas.width = size; roughCanvas.height = size;
     const roughCtx = roughCanvas.getContext("2d")!;
-    roughCtx.fillStyle = FLAT_ROUGH; roughCtx.fillRect(0, 0, BIG_SIZE, BIG_SIZE);
+    roughCtx.fillStyle = FLAT_ROUGH; roughCtx.fillRect(0, 0, size, size);
     const roughTexture = new THREE.CanvasTexture(roughCanvas);
     roughTexture.colorSpace = THREE.NoColorSpace;
+    roughTexture.anisotropy = DECAL_ANISOTROPY;
     if (record.roughImageData) {
       const rImg = new Image();
-      rImg.onload = () => { roughCtx.drawImage(rImg, 0, 0); roughTexture.needsUpdate = true; };
+      rImg.onload = () => { roughCtx.drawImage(rImg, 0, 0, size, size); roughTexture.needsUpdate = true; };
       rImg.src = record.roughImageData;
     }
 
@@ -576,24 +597,29 @@ export class TerrainDecalService {
   }
 
   private _createCanvasLayerGeometry(minX: number, maxX: number, minZ: number, maxZ: number, layerIndex: number): CanvasDecalLayer {
+    const size = decalCanvasSize(Math.max(maxX - minX, maxZ - minZ));
+
     const canvas = document.createElement("canvas");
-    canvas.width = BIG_SIZE; canvas.height = BIG_SIZE;
+    canvas.width = size; canvas.height = size;
     const ctx = canvas.getContext("2d")!;
     const texture = new THREE.CanvasTexture(canvas);
+    texture.anisotropy = DECAL_ANISOTROPY;
 
     const normalCanvas = document.createElement("canvas");
-    normalCanvas.width = BIG_SIZE; normalCanvas.height = BIG_SIZE;
+    normalCanvas.width = size; normalCanvas.height = size;
     const normalCtx = normalCanvas.getContext("2d")!;
-    normalCtx.fillStyle = "rgb(128,128,255)"; normalCtx.fillRect(0, 0, BIG_SIZE, BIG_SIZE);
+    normalCtx.fillStyle = "rgb(128,128,255)"; normalCtx.fillRect(0, 0, size, size);
     const normalTexture = new THREE.CanvasTexture(normalCanvas);
     normalTexture.colorSpace = THREE.NoColorSpace;
+    normalTexture.anisotropy = DECAL_ANISOTROPY;
 
     const roughCanvas = document.createElement("canvas");
-    roughCanvas.width = BIG_SIZE; roughCanvas.height = BIG_SIZE;
+    roughCanvas.width = size; roughCanvas.height = size;
     const roughCtx = roughCanvas.getContext("2d")!;
-    roughCtx.fillStyle = FLAT_ROUGH; roughCtx.fillRect(0, 0, BIG_SIZE, BIG_SIZE);
+    roughCtx.fillStyle = FLAT_ROUGH; roughCtx.fillRect(0, 0, size, size);
     const roughTexture = new THREE.CanvasTexture(roughCanvas);
     roughTexture.colorSpace = THREE.NoColorSpace;
+    roughTexture.anisotropy = DECAL_ANISOTROPY;
 
     const W = maxX - minX;
     const H = maxZ - minZ;

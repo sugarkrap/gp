@@ -319,22 +319,35 @@ export class GameWorldService {
       }
    }
 
-   /** Build a CanvasTexture from a base64 PNG, uploading once it decodes. */
+   /** Max anisotropic filtering: ground decals are viewed at grazing angles,
+    *  where the default (1) mip filtering smears them into a blur. */
+   private decalAnisotropy(): number {
+      return this.sceneSvc.renderer?.getMaxAnisotropy?.() ?? 8;
+   }
+
+   /** Build a CanvasTexture from a base64 PNG, uploading once it decodes.
+    *  The canvas adopts the source image's resolution (× scale) on decode,
+    *  so high-res maps aren't silently resampled to a fixed size. */
    private canvasTextureFromDataURL(
       dataUrl: string,
       colorSpace: THREE.ColorSpace,
       scale = 1,
    ): THREE.CanvasTexture {
-      const dim = Math.round(2048 * scale);
       const canvas = document.createElement('canvas');
-      canvas.width = dim;
-      canvas.height = dim;
+      // Placeholder until the PNG decodes; resized to the source size then.
+      canvas.width = 64;
+      canvas.height = 64;
       const ctx = canvas.getContext('2d')!;
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = colorSpace;
+      tex.anisotropy = this.decalAnisotropy();
       const img = new Image();
       img.onload = () => {
-         ctx.drawImage(img, 0, 0, dim, dim);
+         const w = Math.max(1, Math.round(img.naturalWidth * scale));
+         const h = Math.max(1, Math.round(img.naturalHeight * scale));
+         canvas.width = w;
+         canvas.height = h;
+         ctx.drawImage(img, 0, 0, w, h);
          tex.needsUpdate = true;
       };
       img.src = dataUrl;
@@ -382,10 +395,19 @@ export class GameWorldService {
 
          const tex = new THREE.CanvasTexture(canvas);
          tex.colorSpace = THREE.SRGBColorSpace;
+         tex.anisotropy = this.decalAnisotropy();
          if (dl.imageData) {
             const img = new Image();
             img.onload = () => {
-               ctx.drawImage(img, 0, 0, dim, dim);
+               // Adopt the saved PNG's resolution (× quality scale) so maps
+               // painted at higher resolutions aren't resampled down to 2048.
+               const w = Math.max(1, Math.round(img.naturalWidth * decalScale));
+               const h = Math.max(1, Math.round(img.naturalHeight * decalScale));
+               if (canvas.width !== w || canvas.height !== h) {
+                  canvas.width = w;
+                  canvas.height = h;
+               }
+               ctx.drawImage(img, 0, 0, w, h);
                tex.needsUpdate = true;
             };
             img.src = dl.imageData;
@@ -647,6 +669,7 @@ export class GameWorldService {
       entry.texture?.dispose();
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = this.decalAnisotropy();
       tex.needsUpdate = true;
       entry.texture = tex;
       for (const mesh of entry.meshes) {

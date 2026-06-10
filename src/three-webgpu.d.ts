@@ -18,6 +18,7 @@ declare module "three/webgpu" {
     render(scene: any, camera: any): void;
     shadowMap: { enabled: boolean };
     getPixelRatio(): number;
+    getMaxAnisotropy(): number;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     getSize(target: any): any;
     dispose(): void;
