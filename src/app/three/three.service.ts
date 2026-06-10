@@ -1327,9 +1327,14 @@ export class ThreeService {
                const slopeX = (hX - h0) / eps;
                const slopeZ = (hZ - h0) / eps;
 
-               const rollAccel = 10;
-               angVel.x += -slopeZ * rollAccel * delta;
-               angVel.z +=  slopeX * rollAccel * delta;
+               // Static-friction deadzone: gentle slopes shouldn't torque the
+               // prop at all, or uneven terrain keeps feeding spin and the
+               // prop can never settle below the sleep threshold.
+               if (slopeX * slopeX + slopeZ * slopeZ > 0.04) {
+                  const rollAccel = 10;
+                  angVel.x += -slopeZ * rollAccel * delta;
+                  angVel.z +=  slopeX * rollAccel * delta;
+               }
 
                if (entry.localBbox) {
                   const bbox = entry.localBbox;
@@ -1361,6 +1366,14 @@ export class ThreeService {
                      const tipAccel = 15 * 0.5 / Math.max(0.05, halfR * halfR);
                      angVel.x += lever.z * tipAccel * delta;
                      angVel.z -= lever.x * tipAccel * delta;
+
+                     // The restoring torque is a lossless spring, so a nudged
+                     // prop rocks forever. Real props bleed energy in each
+                     // face-slap; approximate that by damping hard while the
+                     // gravity torque does negative work (brakes the swing).
+                     // A genuine flip has the torque assisting — unaffected.
+                     const work = lever.z * angVel.x - lever.x * angVel.z;
+                     if (work < 0) angVel.multiplyScalar(Math.max(0, 1 - 8 * delta));
                   }
                }
                angVel.multiplyScalar(Math.max(0, 1 - 1.5 * delta));
