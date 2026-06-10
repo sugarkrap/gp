@@ -95,7 +95,6 @@ export class ThreeService {
    private _lastPositionSend = 0;
    private rafId = 0;
    private _prevCrouching = false;
-   private _physLogTimer = 0;
    private _inputSub: Subscription | null = null;
    /**
     * Optional model whose Y rotation tracks the player heading each frame.
@@ -1020,6 +1019,8 @@ export class ThreeService {
    private static readonly _physTmpQuat = new THREE.Quaternion();
    private static readonly _physTmpLocal = new THREE.Vector3();
    private static readonly _physTmpPush = new THREE.Vector3();
+   private static readonly _physTmpLever = new THREE.Vector3();
+   private static readonly _physTmpCorners = new Float64Array(24);
 
    /**
     * Returns the Y offset from the group origin to its lowest corner after
@@ -1051,6 +1052,58 @@ export class ThreeService {
          if (ry < minY) minY = ry;
       }
       return minY; // negative when any corner hangs below the origin
+   }
+
+   /**
+    * Horizontal lever arm from the support footprint to the centre of mass,
+    * in world space (y is left at 0).  Corners within 4 cm of the lowest one
+    * form the support; the lever is the XZ offset from their centroid to the
+    * rotated bbox centre.  Zero when a prop rests flat (CoM over the support),
+    * a restoring arm when slightly tilted, and a growing arm once the CoM
+    * passes the support edge — i.e. past the tipping point.
+    */
+   private _tipLeverArm(entry: SpawnEntry, out: THREE.Vector3): THREE.Vector3 | null {
+      const bbox = entry.localBbox;
+      if (!bbox) return null;
+
+      const { x: qx, y: qy, z: qz, w: qw } = entry.group.quaternion;
+      const { x: sx, y: sy, z: sz } = entry.group.scale;
+
+      // Full rotation matrix derived from the unit quaternion.
+      const r00 = 1 - 2 * (qy * qy + qz * qz), r01 = 2 * (qx * qy - qw * qz), r02 = 2 * (qx * qz + qw * qy);
+      const r10 = 2 * (qx * qy + qw * qz), r11 = 1 - 2 * (qx * qx + qz * qz), r12 = 2 * (qy * qz - qw * qx);
+      const r20 = 2 * (qx * qz - qw * qy), r21 = 2 * (qy * qz + qw * qx), r22 = 1 - 2 * (qx * qx + qy * qy);
+
+      const corners = ThreeService._physTmpCorners;
+      let minY = Infinity;
+      for (let i = 0; i < 8; i++) {
+         const cx = (i & 1 ? bbox.max.x : bbox.min.x) * sx;
+         const cy = (i & 2 ? bbox.max.y : bbox.min.y) * sy;
+         const cz = (i & 4 ? bbox.max.z : bbox.min.z) * sz;
+         corners[i * 3]     = r00 * cx + r01 * cy + r02 * cz;
+         corners[i * 3 + 1] = r10 * cx + r11 * cy + r12 * cz;
+         corners[i * 3 + 2] = r20 * cx + r21 * cy + r22 * cz;
+         if (corners[i * 3 + 1] < minY) minY = corners[i * 3 + 1];
+      }
+
+      let sumX = 0, sumZ = 0, n = 0;
+      for (let i = 0; i < 8; i++) {
+         if (corners[i * 3 + 1] <= minY + 0.04) {
+            sumX += corners[i * 3];
+            sumZ += corners[i * 3 + 2];
+            n++;
+         }
+      }
+      if (!n) return null;
+
+      const mx = (bbox.min.x + bbox.max.x) / 2 * sx;
+      const my = (bbox.min.y + bbox.max.y) / 2 * sy;
+      const mz = (bbox.min.z + bbox.max.z) / 2 * sz;
+      return out.set(
+         r00 * mx + r01 * my + r02 * mz - sumX / n,
+         0,
+         r20 * mx + r21 * my + r22 * mz - sumZ / n,
+      );
    }
 
    private _updatePhysicsProps(delta: number): void {
@@ -1096,11 +1149,14 @@ export class ThreeService {
          if (lowestY < floorH) {
             pos.y += floorH - lowestY; // push up so lowest corner sits on floor
             if (vel.y < 0) {
-               const bounce = Math.abs(vel.y) > 0.5 ? 0.3 : 0;
-               vel.y = Math.abs(vel.y) > 0.5 ? -vel.y * bounce : 0;
+               // A resting prop re-enters this branch every frame (gravity sinks
+               // it, the floor pushes it back), so spin may only be damped on a
+               // real impact or tipping motion dies within a few frames.
+               const impact = Math.abs(vel.y) > 0.5;
+               vel.y = impact ? -vel.y * 0.3 : 0;
                vel.x *= 0.85;
                vel.z *= 0.85;
-               angVel.multiplyScalar(0.6);
+               if (impact) angVel.multiplyScalar(0.6);
             }
          }
 
@@ -1125,10 +1181,10 @@ export class ThreeService {
                   if (bottomY < surfY) {
                      pos.y += surfY - bottomY;
                      if (vel.y < 0) {
-                        const bounce = Math.abs(vel.y) > 0.5 ? 0.3 : 0;
-                        vel.y = Math.abs(vel.y) > 0.5 ? -vel.y * bounce : 0;
+                        const impact = Math.abs(vel.y) > 0.5;
+                        vel.y = impact ? -vel.y * 0.3 : 0;
                         vel.x *= 0.85; vel.z *= 0.85;
-                        angVel.multiplyScalar(0.6);
+                        if (impact) angVel.multiplyScalar(0.6);
                      }
                   }
                   continue;
@@ -1216,7 +1272,25 @@ export class ThreeService {
                const rollAccel = 10;
                angVel.x += -slopeZ * rollAccel * delta;
                angVel.z +=  slopeX * rollAccel * delta;
-               angVel.multiplyScalar(Math.max(0, 1 - 5 * delta));
+
+               // Gravity torque about the support edge (τ = r × mg): rights a
+               // nudged prop, and once the CoM passes the support it keeps the
+               // prop falling so a player impulse can flip it all the way over.
+               const lever = this._tipLeverArm(entry, ThreeService._physTmpLever);
+               if (lever && entry.localBbox) {
+                  const bbox = entry.localBbox;
+                  const sc = entry.group.scale;
+                  const halfR = Math.max(
+                     (bbox.max.x - bbox.min.x) * Math.abs(sc.x),
+                     (bbox.max.y - bbox.min.y) * Math.abs(sc.y),
+                     (bbox.max.z - bbox.min.z) * Math.abs(sc.z),
+                  ) / 2;
+                  // g / I with a box-ish inertia estimate from the half-extent.
+                  const tipAccel = 15 * 0.5 / Math.max(0.05, halfR * halfR);
+                  angVel.x += lever.z * tipAccel * delta;
+                  angVel.z -= lever.x * tipAccel * delta;
+               }
+               angVel.multiplyScalar(Math.max(0, 1 - 1.5 * delta));
             } else {
                const hspeed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
                if (hspeed > 0.1) {
@@ -1241,25 +1315,6 @@ export class ThreeService {
          (e) => (e.physics?.position || e.physics?.rotation) && !e.mountedTo,
       );
 
-      // DEBUG: log all physics prop positions + player position once per second.
-      this._physLogTimer -= delta;
-      if (this._physLogTimer <= 0) {
-         this._physLogTimer = 1;
-         const fps = this.fpsController;
-         const pp = fps?.bodyPosition;
-         const playerStr = pp ? `player=(${pp.x.toFixed(2)},${pp.y.toFixed(2)},${pp.z.toFixed(2)}) mounted=${fps?.isMounted}` : 'player=null';
-         if (physProps.length === 0) {
-            console.log(`[physProps] none | ${playerStr}`);
-         } else {
-            for (const e of physProps) {
-               const p = e.group.position;
-               const dx = pp ? p.x - pp.x : 0;
-               const dz = pp ? p.z - pp.z : 0;
-               const dist = Math.sqrt(dx * dx + dz * dz);
-               console.log(`[physProps] "${e.name}" pos=(${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}) vel=(${e.physicVelocity?.x.toFixed(2)},${e.physicVelocity?.y.toFixed(2)},${e.physicVelocity?.z.toFixed(2)}) xzDist=${dist.toFixed(2)} | ${playerStr}`);
-            }
-         }
-      }
       for (let i = 0; i < physProps.length; i++) {
          for (let j = i + 1; j < physProps.length; j++) {
             const a = physProps[i];
@@ -1329,7 +1384,9 @@ export class ThreeService {
          const playerHeadY = fps.isMounted ? playerPos.y + fps.eyeHeight : playerPos.y;
 
          for (const entry of physProps) {
-            if (!entry.physics?.position) continue;
+            const hasPosPhys = !!entry.physics?.position;
+            const hasRotPhys = !!(entry.physics?.rotation && entry.physicAngularVelocity);
+            if (!hasPosPhys && !hasRotPhys) continue;
 
             const propPos = entry.group.position;
             const scaleY = entry.group.scale.y;
@@ -1348,11 +1405,6 @@ export class ThreeService {
             const dist2 = dx * dx + dz * dz;
             const minDist = PLAYER_R + propR;
 
-            // DEBUG: log whenever player is within 10m XZ of a physics prop
-            if (dist2 < 100) {
-               console.log(`[impulse:near] [${entry.name}] dist=${Math.sqrt(dist2).toFixed(2)} minDist=${minDist.toFixed(2)} propY=${propPos.y.toFixed(2)} propMinY=${propMinY.toFixed(2)} propMaxY=${propMaxY.toFixed(2)} feetY=${playerFeetY.toFixed(2)} headY=${playerHeadY.toFixed(2)} vOverlap=${propMinY < playerHeadY && propMaxY > playerFeetY} xzOverlap=${dist2 < minDist * minDist}`);
-            }
-
             // Skip if there is no vertical overlap between player and prop.
             if (propMinY >= playerHeadY || propMaxY <= playerFeetY) continue;
 
@@ -1368,36 +1420,44 @@ export class ThreeService {
             const propShare = playerMass / totalMass;
             const playerShare = propMass / totalMass;
 
-            // Split the position correction by mass so heavy props push the player back.
-            const overlap = minDist - dist;
-            propPos.x += nx * overlap * propShare;
-            propPos.z += nz * overlap * propShare;
-            playerPos.x -= nx * overlap * playerShare;
-            playerPos.z -= nz * overlap * playerShare;
+            // Split the position correction by mass so heavy props push the player
+            // back. Rotation-only props don't translate; the static-bounds
+            // resolver keeps blocking the player against them.
+            if (hasPosPhys) {
+               const overlap = minDist - dist;
+               propPos.x += nx * overlap * propShare;
+               propPos.z += nz * overlap * propShare;
+               playerPos.x -= nx * overlap * playerShare;
+               playerPos.z -= nz * overlap * playerShare;
+            }
 
-            // Cancel the player's velocity component into the prop so the FPS
-            // controller doesn't immediately undo the position correction next frame.
             const relVn = playerVel.x * nx + playerVel.z * nz;
             if (relVn > 0) {
-               playerVel.x -= relVn * nx * playerShare;
-               playerVel.z -= relVn * nz * playerShare;
-
-               const propVel = entry.physicVelocity!;
                const restitution = 0.4;
                const impulseMag = (1 + restitution) * relVn * playerMass / totalMass;
-               propVel.x += impulseMag * nx;
-               propVel.z += impulseMag * nz;
+
+               if (hasPosPhys) {
+                  // Cancel the player's velocity component into the prop so the FPS
+                  // controller doesn't immediately undo the position correction next frame.
+                  playerVel.x -= relVn * nx * playerShare;
+                  playerVel.z -= relVn * nz * playerShare;
+
+                  const propVel = entry.physicVelocity!;
+                  propVel.x += impulseMag * nx;
+                  propVel.z += impulseMag * nz;
+               }
 
                // Angular impulse: rolling + tipping from contact-point torque (r × F).
-               if (entry.physics?.rotation && entry.physicAngularVelocity) {
-                  const angVel = entry.physicAngularVelocity;
+               if (hasRotPhys) {
+                  const angVel = entry.physicAngularVelocity!;
                   // Rolling: tangential spin as if there were surface friction.
                   angVel.x += -nz * impulseMag * 0.5;
                   angVel.z +=  nx * impulseMag * 0.5;
                   // Tipping: τ = r × F where r.y = (playerCenterY − propCenterY).
                   // Hitting above the prop CoM tips it forward; below tips it backward.
                   const playerCenterY = playerFeetY + fps.eyeHeight * 0.5;
-                  const yOffset = playerCenterY - propPos.y;
+                  const propCenterY = (propMinY + propMaxY) / 2;
+                  const yOffset = playerCenterY - propCenterY;
                   const tipScale = 1.5 / Math.max(0.1, propR);
                   angVel.x += yOffset * nz * impulseMag * tipScale;
                   angVel.z -= yOffset * nx * impulseMag * tipScale;

@@ -722,7 +722,6 @@ export class FpsController {
       // that was skipped by the lateral resolver (Y ranges don't overlap).
       if (feetY <= surfY + 0.35 && feetY >= surfY - 0.4) {
          if (feetY < surfY) {
-            console.log(`[snap] feetY=${feetY.toFixed(2)} → surfY=${surfY.toFixed(2)} playerXZ=(${pos.x.toFixed(2)},${pos.z.toFixed(2)})`);
             pos.y = surfY + eyeOffset;
             if (this.velocity.y < 0) this.velocity.y = 0;
             this.onFloor = true;
