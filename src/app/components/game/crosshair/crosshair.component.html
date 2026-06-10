@@ -1,24 +1,23 @@
 @let type = crosshair();
 @if (type !== CROSSHAIR.HIDDEN) {
-<div class="crosshair" [class.sneak]="type === CROSSHAIR.SNEAK">
-  <div class="line left"></div>
-  <div class="center">
-    @switch (type) {
-        @case(CROSSHAIR.DEFAULT) {
-            <div class="dot"></div>
-        }
-        @case(CROSSHAIR.INTERACTIVE) {
-            <app-icon
-             name="interactive"
-             [size]="32"/>
-        }
-        @case(CROSSHAIR.SNEAK) {
-            <app-icon
-             name="hidden"
-             [size]="32"/>
-        }
-    }
-  </div>
-  <div class="line right"></div>
-</div>
+   @if (tooltipText()) {
+      <div class="tooltip">{{ tooltipText() }}</div>
+   }
+   <div class="crosshair" [class.sneak]="type === CROSSHAIR.SNEAK">
+      <div class="line left"></div>
+      <div class="center">
+         @switch (type) {
+            @case (CROSSHAIR.DEFAULT) {
+               <div class="dot"></div>
+            }
+            @case (CROSSHAIR.INTERACTIVE) {
+               <app-icon name="interactive" [size]="32" />
+            }
+            @case (CROSSHAIR.SNEAK) {
+               <app-icon name="hidden" [size]="32" />
+            }
+         }
+      </div>
+      <div class="line right"></div>
+   </div>
 }

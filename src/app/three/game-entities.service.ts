@@ -1912,10 +1912,14 @@ function _filterClip(
       }
       return true;
    });
-   return new THREE.AnimationClip(
+   const filtered = new THREE.AnimationClip(
       clip.name,
       clip.duration,
       tracks,
       clip.blendMode,
    );
+   // Preserve clip-level metadata (e.g. userData.markers) so animate.onEvent
+   // callbacks still fire on bone-filtered copies of the clip.
+   Object.assign(filtered.userData, clip.userData);
+   return filtered;
 }

@@ -1,6 +1,18 @@
-import type { GameScript, GameScriptAPI } from '../api/game-api.types';
+import type {
+   GameScript,
+   GameScriptAPI,
+   PreloadAPI,
+   SpawnedProp,
+} from '../api/game-api.types';
 import { UI, CONVERSATION, GameInput } from '../api/game-api.types';
-import { CROSSHAIR } from '../app/components/game/crosshair/crosshair.component';
+import {
+   Action,
+   CROSSHAIR,
+} from '../app/components/game/crosshair/crosshair.component';
+import {
+   INTERACTIBLE,
+   INTERACTIBLES,
+} from './definitions/interactibles-registry';
 
 /**
  * Manages the full interaction lifecycle with the object named "dummyCube".
@@ -18,6 +30,28 @@ import { CROSSHAIR } from '../app/components/game/crosshair/crosshair.component'
 export class CubeTalkingScript implements GameScript {
    private _prevFacingName: string | null = null;
    private _interacting = false;
+   private currentlyFacingInteractive: INTERACTIBLE | null = null;
+   private _lampProp: SpawnedProp | null = null;
+
+   preload(game: PreloadAPI): void {
+      game.loadModel('Lamparina');
+   }
+
+   async onLoad(game: GameScriptAPI): Promise<void> {
+      this._lampProp = await game.prop.spawn('Lamparina', {
+         position: { x: 0, y: 0, z: -100 },
+         collision: false,
+      });
+
+      game.onEvent('lamp:mount', ({ model }: { model: string }) => {
+         this._lampProp?.mountTo(model, {
+            targetMountPointName: 'Lantern',
+            position: [0, 0, 0],
+            rotation: [0, 0, 0],
+            scale: [0.1, 0.1, 0.1],
+         });
+      });
+   }
 
    update(game: GameScriptAPI): void {
       // While interaction is active, the conversation component owns the UI state.
@@ -33,20 +67,40 @@ export class CubeTalkingScript implements GameScript {
       console.log('Facing object changed:', currentName);
 
       if (currentName?.includes('INTERACTIVE_')) {
+         const interactibleKey = currentName.replace('INTERACTIVE_', '');
+         const interactible =
+            INTERACTIBLE[interactibleKey as keyof typeof INTERACTIBLE];
+         if (interactible) {
+            this.currentlyFacingInteractive = interactible;
+            const name = INTERACTIBLES[interactible].name;
+            game.output(UI.CROSSHAIR, {
+               action: Action.SHOW_TOOLTIP,
+               text: name,
+            });
+         }
          game.output(UI.CROSSHAIR, CROSSHAIR.INTERACTIVE);
       } else {
+         game.output(UI.CROSSHAIR, {
+            action: Action.HIDE_TOOLTIP,
+         });
+         this.currentlyFacingInteractive = null;
          game.output(UI.CROSSHAIR, CROSSHAIR.DEFAULT);
       }
    }
 
    onKeyPressed(key: string, game: GameScriptAPI): void {
       if (key !== 'KeyE' || this._interacting) return;
-      if (this._prevFacingName !== 'dummyCube') return;
 
+      if (this.currentlyFacingInteractive === INTERACTIBLE.LAMP) {
+         console.log('Interacted with lamp!');
+         game.emitEvent('player:pickupLamp');
+      }
+      /* if (this._prevFacingName !== 'dummyCube') return;
+      
       this._interacting = true;
       game.freezeController();
       game.output(UI.CROSSHAIR, CROSSHAIR.HIDDEN);
-      game.output(UI.CONVERSATION, CONVERSATION.DUMMY_CUBE);
+      game.output(UI.CONVERSATION, CONVERSATION.DUMMY_CUBE); */
    }
 
    onInputEvent(action: GameInput, game: GameScriptAPI): void {

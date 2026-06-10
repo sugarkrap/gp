@@ -1,10 +1,15 @@
 export enum INTERACTIBLE {
    DUMMY_CUBE = 'DUMMY_CUBE',
+   LAMP = 'LAMP',
 }
 
 export const INTERACTIBLES = {
-   DUMMY_CUBE: {
-      name: INTERACTIBLE.DUMMY_CUBE,
+   [INTERACTIBLE.DUMMY_CUBE]: {
+      name: 'Dummy Cube',
       description: 'A cube that wants to talk.',
    },
-} as const;
+   [INTERACTIBLE.LAMP]: {
+      name: 'Lamp',
+      description: 'A lamp that provides light.',
+   },
+};

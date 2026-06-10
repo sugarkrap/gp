@@ -15,6 +15,7 @@ import { WEAPON, weapons } from './definitions/weapon-registry';
 
 enum PlayerSpecialAction {
    WALK_CROUCH = `${PLAYER_ACTION.CROUCHING}${PLAYER_ACTION.WALKING}`,
+   PICKUP = 'pickup',
 }
 
 export const animationsTPS: Partial<
@@ -26,6 +27,7 @@ export const animationsTPS: Partial<
    [PLAYER_ACTION.JUMPING]: 'Android Jump',
    [PLAYER_ACTION.FALLING]: 'Android Jump',
    [PlayerSpecialAction.WALK_CROUCH]: 'Android Crouch Walk',
+   [PlayerSpecialAction.PICKUP]: 'FPS picking up',
 };
 
 // Glob pattern that matches Rose FBX's centre-chain bones (J_Bip_C_*):
@@ -243,6 +245,39 @@ export class PlayerScript implements GameScript {
       game.onEvent<{ weapon: WEAPON }>('player:weaponUseStop', ({ weapon }) => {
          this.onPlayerWeaponUseStop(game, weapon);
       });
+
+      game.onEvent('player:pickupLamp', () => {
+         if (!this.currentTPSAnimation) return;
+         const pickupAnim = animationsTPS[PlayerSpecialAction.PICKUP]!;
+         const fpsIdle = this.fpsIdleAnim;
+         game.animate(
+            'Rose FBX',
+            [this.currentTPSAnimation, fpsIdle, pickupAnim],
+            {
+               duration: 300,
+               easing: 'bezier',
+               mustCompleteOnce: true,
+               loop: false,
+               blending: {
+                  [this.currentTPSAnimation]: { lowerBodyAnimation: true },
+                  [fpsIdle]: { upperRightAnimation: true },
+                  [pickupAnim]: {
+                     upperLeftAnimation: true,
+                     include: ROSE_CENTER_BONES,
+                  },
+               },
+            },
+         );
+      });
+
+      game.animate.onEvent(
+         animationsTPS[PlayerSpecialAction.PICKUP]!,
+         'PickupMarker',
+         () => {
+            game.emitEvent('lamp:mount', { model: 'Rose FBX' });
+            this.onPlayerWeaponUseStop(game, this.currentWeapon);
+         },
+      );
    }
 
    update(_game: GameScriptAPI): void {
