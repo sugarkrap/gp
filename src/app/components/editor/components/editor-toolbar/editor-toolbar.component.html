@@ -311,6 +311,12 @@
           title="Prop mounting"
           (click)="propToolChange.emit(propActiveTool() === 'mounting' ? null : 'mounting')"
         >⚓</button>
+        <button
+          class="tool-btn"
+          [class.active]="propActiveTool() === 'lighting'"
+          title="Prop lights"
+          (click)="propToolChange.emit(propActiveTool() === 'lighting' ? null : 'lighting')"
+        >💡</button>
       </div>
       @if (propActiveTool() === 'animate' && selectedHasRig()) {
         <p class="section-label">Bone Gizmo</p>

@@ -716,9 +716,13 @@ export class FpsController {
          return;
       }
 
-      // Snap if feet are within 0.35 m of (or below) the surface.
-      if (feetY <= surfY + 0.35) {
+      // Snap only when feet are within the snap band: up to 0.35 m above the
+      // surface (on-floor tolerance) or up to 0.4 m below it (max step-up).
+      // The lower bound prevents snapping the player to the top of a tall object
+      // that was skipped by the lateral resolver (Y ranges don't overlap).
+      if (feetY <= surfY + 0.35 && feetY >= surfY - 0.4) {
          if (feetY < surfY) {
+            console.log(`[snap] feetY=${feetY.toFixed(2)} → surfY=${surfY.toFixed(2)} playerXZ=(${pos.x.toFixed(2)},${pos.z.toFixed(2)})`);
             pos.y = surfY + eyeOffset;
             if (this.velocity.y < 0) this.velocity.y = 0;
             this.onFloor = true;

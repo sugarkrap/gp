@@ -95,6 +95,7 @@ export class ThreeService {
    private _lastPositionSend = 0;
    private rafId = 0;
    private _prevCrouching = false;
+   private _physLogTimer = 0;
    private _inputSub: Subscription | null = null;
    /**
     * Optional model whose Y rotation tracks the player heading each frame.
@@ -1017,6 +1018,8 @@ export class ThreeService {
     */
    private static readonly _physTmpAxis = new THREE.Vector3();
    private static readonly _physTmpQuat = new THREE.Quaternion();
+   private static readonly _physTmpLocal = new THREE.Vector3();
+   private static readonly _physTmpPush = new THREE.Vector3();
 
    /**
     * Returns the Y offset from the group origin to its lowest corner after
@@ -1101,6 +1104,105 @@ export class ThreeService {
             }
          }
 
+         // ── Static obstacle collision (sphere vs OBB / capsule / ramp) ─────
+         if (entry.localBbox) {
+            const bbox = entry.localBbox;
+            const sc   = entry.group.scale;
+            // Bounding sphere: largest half-extent from bbox origin, scaled.
+            const propR = Math.max(
+               Math.max(Math.abs(bbox.max.x), Math.abs(bbox.min.x)) * Math.abs(sc.x),
+               Math.max(Math.abs(bbox.max.y), Math.abs(bbox.min.y)) * Math.abs(sc.y),
+               Math.max(Math.abs(bbox.max.z), Math.abs(bbox.min.z)) * Math.abs(sc.z),
+            );
+            const local = ThreeService._physTmpLocal;
+            const push  = ThreeService._physTmpPush;
+
+            for (const obs of this.entitiesSvc.staticBounds) {
+               if (obs.kind === 'ramp') {
+                  const surfY = obs.surfaceWorldYAt(pos.x, pos.z);
+                  if (surfY === -Infinity) continue;
+                  const bottomY = pos.y + bbox.min.y * Math.abs(sc.y);
+                  if (bottomY < surfY) {
+                     pos.y += surfY - bottomY;
+                     if (vel.y < 0) {
+                        const bounce = Math.abs(vel.y) > 0.5 ? 0.3 : 0;
+                        vel.y = Math.abs(vel.y) > 0.5 ? -vel.y * bounce : 0;
+                        vel.x *= 0.85; vel.z *= 0.85;
+                        angVel.multiplyScalar(0.6);
+                     }
+                  }
+                  continue;
+               }
+
+               if (obs.kind === 'capsule') {
+                  const p0 = obs.p0, p1 = obs.p1;
+                  const abx = p1.x - p0.x, aby = p1.y - p0.y, abz = p1.z - p0.z;
+                  const abLenSq = abx*abx + aby*aby + abz*abz;
+                  const t = abLenSq > 1e-12
+                     ? Math.max(0, Math.min(1, ((pos.x-p0.x)*abx + (pos.y-p0.y)*aby + (pos.z-p0.z)*abz) / abLenSq))
+                     : 0;
+                  const cx = p0.x + t*abx, cy = p0.y + t*aby, cz = p0.z + t*abz;
+                  const dx = pos.x - cx, dy = pos.y - cy, dz = pos.z - cz;
+                  const dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+                  const minD = obs.radius + propR;
+                  if (dist >= minD || dist < 1e-8) continue;
+                  const pen = minD - dist;
+                  const nx = dx/dist, ny = dy/dist, nz = dz/dist;
+                  pos.x += nx*pen; pos.y += ny*pen; pos.z += nz*pen;
+                  const vAlong = vel.x*nx + vel.y*ny + vel.z*nz;
+                  if (vAlong < 0) {
+                     const r = Math.abs(vel.y) > 0.5 ? 0.4 : 0.1;
+                     vel.x -= nx*vAlong*(1+r); vel.y -= ny*vAlong*(1+r); vel.z -= nz*vAlong*(1+r);
+                     vel.multiplyScalar(0.9);
+                     angVel.multiplyScalar(0.7);
+                  }
+                  continue;
+               }
+
+               // OBB: sphere vs oriented box.
+               const obb = obs;
+               const hx = obb.halfExtents.x, hy = obb.halfExtents.y, hz = obb.halfExtents.z;
+               // Broad phase: axis-aligned.
+               const dx0 = pos.x - obb.center.x, dy0 = pos.y - obb.center.y, dz0 = pos.z - obb.center.z;
+               if (Math.abs(dx0) > hx+propR+0.1 || Math.abs(dy0) > hy+propR+0.1 || Math.abs(dz0) > hz+propR+0.1) continue;
+
+               obb.worldToLocal(pos, local);
+               // Closest point on OBB surface to sphere centre (in OBB local space).
+               const clx = Math.max(-hx, Math.min(hx, local.x));
+               const cly = Math.max(-hy, Math.min(hy, local.y));
+               const clz = Math.max(-hz, Math.min(hz, local.z));
+               const ddx = local.x - clx, ddy = local.y - cly, ddz = local.z - clz;
+               const dist2 = ddx*ddx + ddy*ddy + ddz*ddz;
+
+               let nlx: number, nly: number, nlz: number, pen: number;
+               if (dist2 < 1e-16) {
+                  // Sphere centre inside OBB — push out along min-penetration axis.
+                  const dNX = hx - Math.abs(local.x);
+                  const dNY = hy - Math.abs(local.y);
+                  const dNZ = hz - Math.abs(local.z);
+                  if (dNX <= dNY && dNX <= dNZ) { nlx = local.x >= 0 ? 1 : -1; nly = 0; nlz = 0; pen = dNX + propR; }
+                  else if (dNY <= dNZ)           { nlx = 0; nly = local.y >= 0 ? 1 : -1; nlz = 0; pen = dNY + propR; }
+                  else                           { nlx = 0; nly = 0; nlz = local.z >= 0 ? 1 : -1; pen = dNZ + propR; }
+               } else {
+                  const dist = Math.sqrt(dist2);
+                  if (dist >= propR) continue;
+                  pen = propR - dist;
+                  nlx = ddx/dist; nly = ddy/dist; nlz = ddz/dist;
+               }
+
+               // Convert local push normal to world space.
+               obb.localDirToWorld(push.set(nlx, nly, nlz), push);
+               pos.addScaledVector(push, pen);
+               const vAlong = vel.dot(push);
+               if (vAlong < 0) {
+                  const r = Math.abs(vel.y) > 0.5 ? 0.4 : 0.1;
+                  vel.addScaledVector(push, -vAlong * (1 + r));
+                  vel.multiplyScalar(0.9);
+                  angVel.multiplyScalar(0.7);
+               }
+            }
+         }
+
          // ── Rotation: angular acceleration from slope / airborne tumble ───
          if (entry.physics.rotation) {
             if (onGround) {
@@ -1138,6 +1240,26 @@ export class ThreeService {
       const physProps = this.entitiesSvc.spawnEntries.filter(
          (e) => (e.physics?.position || e.physics?.rotation) && !e.mountedTo,
       );
+
+      // DEBUG: log all physics prop positions + player position once per second.
+      this._physLogTimer -= delta;
+      if (this._physLogTimer <= 0) {
+         this._physLogTimer = 1;
+         const fps = this.fpsController;
+         const pp = fps?.bodyPosition;
+         const playerStr = pp ? `player=(${pp.x.toFixed(2)},${pp.y.toFixed(2)},${pp.z.toFixed(2)}) mounted=${fps?.isMounted}` : 'player=null';
+         if (physProps.length === 0) {
+            console.log(`[physProps] none | ${playerStr}`);
+         } else {
+            for (const e of physProps) {
+               const p = e.group.position;
+               const dx = pp ? p.x - pp.x : 0;
+               const dz = pp ? p.z - pp.z : 0;
+               const dist = Math.sqrt(dx * dx + dz * dz);
+               console.log(`[physProps] "${e.name}" pos=(${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}) vel=(${e.physicVelocity?.x.toFixed(2)},${e.physicVelocity?.y.toFixed(2)},${e.physicVelocity?.z.toFixed(2)}) xzDist=${dist.toFixed(2)} | ${playerStr}`);
+            }
+         }
+      }
       for (let i = 0; i < physProps.length; i++) {
          for (let j = i + 1; j < physProps.length; j++) {
             const a = physProps[i];
@@ -1198,13 +1320,13 @@ export class ThreeService {
 
       // ── Player → prop impulse ────────────────────────────────────────────
       const fps = this.fpsController;
-      if (fps && !fps.isMounted) {
+      if (fps) {
          const playerPos = fps.bodyPosition;
          const playerVel = (fps as unknown as { velocity: THREE.Vector3 }).velocity;
          const PLAYER_R = 0.3;
-         // bodyPosition is the eye/camera when free-FPS, so feet = eye - eyeHeight.
-         const playerFeetY = playerPos.y - fps.eyeHeight;
-         const playerHeadY = playerPos.y;
+         // When mounted, bodyPosition is model root (feet level); free-FPS it's the eye.
+         const playerFeetY = fps.isMounted ? playerPos.y : playerPos.y - fps.eyeHeight;
+         const playerHeadY = fps.isMounted ? playerPos.y + fps.eyeHeight : playerPos.y;
 
          for (const entry of physProps) {
             if (!entry.physics?.position) continue;
@@ -1213,9 +1335,6 @@ export class ThreeService {
             const scaleY = entry.group.scale.y;
             const propMinY = propPos.y + (entry.localBbox?.min.y ?? -0.5) * scaleY;
             const propMaxY = propPos.y + (entry.localBbox?.max.y ??  0.5) * scaleY;
-
-            // Skip if there is no vertical overlap between player and prop.
-            if (propMinY >= playerHeadY || propMaxY <= playerFeetY) continue;
 
             const propR = entry.localBbox
                ? Math.max(
@@ -1228,6 +1347,15 @@ export class ThreeService {
             const dz = propPos.z - playerPos.z;
             const dist2 = dx * dx + dz * dz;
             const minDist = PLAYER_R + propR;
+
+            // DEBUG: log whenever player is within 10m XZ of a physics prop
+            if (dist2 < 100) {
+               console.log(`[impulse:near] [${entry.name}] dist=${Math.sqrt(dist2).toFixed(2)} minDist=${minDist.toFixed(2)} propY=${propPos.y.toFixed(2)} propMinY=${propMinY.toFixed(2)} propMaxY=${propMaxY.toFixed(2)} feetY=${playerFeetY.toFixed(2)} headY=${playerHeadY.toFixed(2)} vOverlap=${propMinY < playerHeadY && propMaxY > playerFeetY} xzOverlap=${dist2 < minDist * minDist}`);
+            }
+
+            // Skip if there is no vertical overlap between player and prop.
+            if (propMinY >= playerHeadY || propMaxY <= playerFeetY) continue;
+
             if (dist2 >= minDist * minDist || dist2 < 1e-6) continue;
 
             const dist = Math.sqrt(dist2);
@@ -1247,20 +1375,32 @@ export class ThreeService {
             playerPos.x -= nx * overlap * playerShare;
             playerPos.z -= nz * overlap * playerShare;
 
-            // Apply velocity impulse only if player is moving toward the prop.
+            // Cancel the player's velocity component into the prop so the FPS
+            // controller doesn't immediately undo the position correction next frame.
             const relVn = playerVel.x * nx + playerVel.z * nz;
             if (relVn > 0) {
+               playerVel.x -= relVn * nx * playerShare;
+               playerVel.z -= relVn * nz * playerShare;
+
                const propVel = entry.physicVelocity!;
                const restitution = 0.4;
                const impulseMag = (1 + restitution) * relVn * playerMass / totalMass;
                propVel.x += impulseMag * nx;
                propVel.z += impulseMag * nz;
 
-               // Angular impulse: spin based on tangential contact offset.
+               // Angular impulse: rolling + tipping from contact-point torque (r × F).
                if (entry.physics?.rotation && entry.physicAngularVelocity) {
                   const angVel = entry.physicAngularVelocity;
+                  // Rolling: tangential spin as if there were surface friction.
                   angVel.x += -nz * impulseMag * 0.5;
                   angVel.z +=  nx * impulseMag * 0.5;
+                  // Tipping: τ = r × F where r.y = (playerCenterY − propCenterY).
+                  // Hitting above the prop CoM tips it forward; below tips it backward.
+                  const playerCenterY = playerFeetY + fps.eyeHeight * 0.5;
+                  const yOffset = playerCenterY - propPos.y;
+                  const tipScale = 1.5 / Math.max(0.1, propR);
+                  angVel.x += yOffset * nz * impulseMag * tipScale;
+                  angVel.z -= yOffset * nx * impulseMag * tipScale;
                }
             }
          }
@@ -2320,6 +2460,12 @@ export class ThreeService {
       const now = performance.now();
       const delta = Math.min((now - this.prevFrameTime) / 1000, 0.1);
       this.prevFrameTime = now;
+
+      // Physics props move each frame; remove their stale static bounds before
+      // anything runs so floor-snap can't teleport the player onto them.
+      for (const entry of this.entitiesSvc.spawnEntries) {
+         if (entry.physics?.position) this.entitiesSvc.removeStaticBounds(entry.id);
+      }
 
       this.fpsController?.update(
          delta,

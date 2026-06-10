@@ -96,6 +96,7 @@ export type ModelName =
   | "ID748"
   | "ID864"
   | "ID913"
+  | "Lamparina"
   | "Large Shed A"
   | "Large Shed B"
   | "Leanto A"
@@ -143,6 +144,7 @@ export type ModelName =
   | "bush06"
   | "bush07"
   | "bush08"
+  | "old_low_poly_lantern"
   | "tree01"
   | "tree02"
   | "tree03"
@@ -243,7 +245,7 @@ export type RegistryClip =
  * Only models that have at least one prop animation appear here.
  */
 export interface PropAnimationClipMap {
-  "Rose FBX": "Android Crouch Rest" | "Android Crouch Walk" | "Android Jump" | "Android Rest" | "Android Walk" | "Clip 28" | "Cover to stand" | "Cover to stand 2" | "FPS idle" | "FPS idle 2" | "FPS idle 3" | "FPS right arm mop action" | "FPS right arm mop idle" | "Failling to roll" | "Falling idle" | "Idle" | "Idle 2" | "Idle 2 (2)" | "Idle 3" | "Idle 4" | "Jumping up" | "Rose Idle" | "Rose Walking" | "Running" | "Shut down" | "Sit down for idle" | "Sitting clapping" | "Sitting down" | "Snatch ledge" | "Sneaky crouch" | "Sneaky idle external" | "Sneaky walk" | "Stop Walking With Rifle" | "Talking on the Phone" | "Thankful" | "Walking (Adventure)" | "Walking backward" | "mixamo.com";
+  "Rose FBX": "Android Crouch Rest" | "Android Crouch Walk" | "Android Jump" | "Android Rest" | "Android Walk" | "Clip 28" | "Clip 39" | "Cover to stand" | "Cover to stand 2" | "FPS idle" | "FPS idle 2" | "FPS idle 3" | "FPS right arm mop action" | "FPS right arm mop idle" | "Failling to roll" | "Falling idle" | "Idle" | "Idle 2" | "Idle 2 (2)" | "Idle 3" | "Idle 4" | "Jumping up" | "Rose Idle" | "Rose Walking" | "Running" | "Shut down" | "Sit down for idle" | "Sitting clapping" | "Sitting down" | "Snatch ledge" | "Sneaky crouch" | "Sneaky idle external" | "Sneaky walk" | "Stop Walking With Rifle" | "Talking on the Phone" | "Thankful" | "Walking (Adventure)" | "Walking backward" | "mixamo.com";
 }
 
 // ── Combined per-model clip type ─────────────────────────────────────────────
@@ -272,7 +274,7 @@ export type AnimationClipsFor<M extends ModelName> =
  * Only models that have at least one mount point appear here.
  */
 export interface ModelMountPoints {
-  "Rose FBX": "Mop too big";
+  "Rose FBX": "Lantern" | "Mop too big";
 }
 
 /**
@@ -406,12 +408,14 @@ export enum ModelIcon {
   "ID748" = "/models/props/ID748_preview.png",
   "ID864" = "/models/props/ID864_preview.png",
   "ID913" = "/models/props/ID913_preview.png",
+  "Lamparina" = "/models/props/Lamparina_preview.png",
   "Large Shed A" = "/models/Shacks Shanties Sheds and Gantries 0001/Large Shed A_preview.png",
   "Large Shed B" = "/models/Shacks Shanties Sheds and Gantries 0001/Large Shed B_preview.png",
   "Leanto A" = "/models/Shacks Shanties Sheds and Gantries 0001/Leanto A_preview.png",
   "Leanto B" = "/models/Shacks Shanties Sheds and Gantries 0001/Leanto B_preview.png",
   "Metal Gantry Floor" = "/models/Shacks Shanties Sheds and Gantries 0001/Metal Gantry Floor_preview.png",
   "Mop" = "/models/props/mop_preview.png",
+  "old_low_poly_lantern" = "/models/old-low-poly-lantern/old-low-poly-lantern_preview.png",
   "Pallet" = "/models/Shacks Shanties Sheds and Gantries 0001/Pallet_preview.png",
   "Pasted  PCube22.001" = "/models/props/pasted__pCube22.001_preview.png",
   "Pasted  PCube41" = "/models/props/pasted__pCube41_preview.png",
