@@ -118,6 +118,13 @@ export interface SpawnEntry {
    physicVelocity?: THREE.Vector3;
    /** Angular velocity for rotation physics (axis×speed, rad/s, world space). */
    physicAngularVelocity?: THREE.Vector3;
+   /** True while the prop is sleeping: simulation is skipped until contact,
+    *  an impulse, or an external transform wakes it. */
+   physicsAsleep?: boolean;
+   /** Seconds the prop has been at rest; sleeps once this passes the threshold. */
+   physicsSleepTimer?: number;
+   /** Pose snapshot taken on falling asleep, used to detect external moves. */
+   physicsSleepPos?: THREE.Vector3;
 }
 
 /** Metadata + Three.js group for a spawner entity. */

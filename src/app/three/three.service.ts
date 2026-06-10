@@ -1145,6 +1145,12 @@ export class ThreeService {
       return out;
    }
 
+   /** Wake a sleeping physics prop and restart its rest timer. */
+   private _wakeProp(entry: SpawnEntry): void {
+      entry.physicsAsleep = false;
+      entry.physicsSleepTimer = 0;
+   }
+
    private _updatePhysicsProps(delta: number): void {
       for (const entry of this.entitiesSvc.spawnEntries) {
          if (!entry.physics?.position && !entry.physics?.rotation) continue;
@@ -1152,6 +1158,19 @@ export class ThreeService {
 
          const group = entry.group;
          const pos = group.position;
+
+         // ── Sleep mode: skip simulation while at rest ─────────────────────
+         // Wake if something external (editor gizmo, script) moved the prop,
+         // so it doesn't hover where it was dragged.
+         if (entry.physicsAsleep) {
+            const sp = entry.physicsSleepPos;
+            const moved = !sp
+               || Math.abs(pos.x - sp.x) > 1e-4
+               || Math.abs(pos.y - sp.y) > 1e-4
+               || Math.abs(pos.z - sp.z) > 1e-4;
+            if (!moved) continue;
+            this._wakeProp(entry);
+         }
 
          if (!entry.physicVelocity) entry.physicVelocity = new THREE.Vector3();
          if (!entry.physicAngularVelocity) entry.physicAngularVelocity = new THREE.Vector3();
@@ -1357,6 +1376,23 @@ export class ThreeService {
             }
          }
 
+         // ── Fall asleep once settled ──────────────────────────────────────
+         // Stops the per-frame gravity/floor churn (and its micro-jitter) for
+         // props at rest; contacts, impulses, or external moves wake them.
+         const restingLin = vel.lengthSq() < 0.01;        // < 0.1 m/s
+         const restingAng = angVel.lengthSq() < 0.0225;   // < 0.15 rad/s
+         if (onGround && restingLin && restingAng) {
+            entry.physicsSleepTimer = (entry.physicsSleepTimer ?? 0) + delta;
+            if (entry.physicsSleepTimer >= 0.5) {
+               entry.physicsAsleep = true;
+               vel.set(0, 0, 0);
+               angVel.set(0, 0, 0);
+               (entry.physicsSleepPos ??= new THREE.Vector3()).copy(pos);
+            }
+         } else {
+            entry.physicsSleepTimer = 0;
+         }
+
          // Physics-enabled (movable) props are handled by the impulse system below;
          // registering them as static obstacles would cause the player to step on top.
          if (entry.collisionEnabled !== false && !entry.physics?.position) {
@@ -1374,6 +1410,8 @@ export class ThreeService {
          for (let j = i + 1; j < physProps.length; j++) {
             const a = physProps[i];
             const b = physProps[j];
+            // Two sleeping props can't start colliding on their own.
+            if (a.physicsAsleep && b.physicsAsleep) continue;
 
             const posA = a.group.position;
             const posB = b.group.position;
@@ -1390,6 +1428,10 @@ export class ThreeService {
             const dist2 = dx * dx + dz * dz;
             const minDist = radA + radB;
             if (dist2 >= minDist * minDist || dist2 < 1e-6) continue;
+
+            // A moving prop ran into a sleeping one — wake it so it reacts.
+            if (a.physicsAsleep) this._wakeProp(a);
+            if (b.physicsAsleep) this._wakeProp(b);
 
             const dist = Math.sqrt(dist2);
             const nx = dx / dist;
@@ -1453,6 +1495,8 @@ export class ThreeService {
             if (propMinY >= playerHeadY || propMaxY <= playerFeetY) continue;
 
             if (dist2 >= minDist * minDist || dist2 < 1e-6) continue;
+
+            if (entry.physicsAsleep) this._wakeProp(entry);
 
             const dist = Math.sqrt(dist2);
             const nx = dx / dist;
@@ -1819,6 +1863,7 @@ export class ThreeService {
       if (!entry.physics) entry.physics = { position: true, weight: 0.5 };
       if (!entry.physics.position) entry.physics.position = true;
       if (!entry.physicVelocity) entry.physicVelocity = new THREE.Vector3();
+      this._wakeProp(entry);
       entry.physicVelocity.x += impulse.x ?? 0;
       entry.physicVelocity.y += impulse.y ?? 0;
       entry.physicVelocity.z += impulse.z ?? 0;
