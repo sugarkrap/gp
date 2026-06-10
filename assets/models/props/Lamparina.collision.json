@@ -49,5 +49,20 @@
     },
     "radius": 1.0000001788139343,
     "height": 5.5973862409591675
-  }
+  },
+  "lights": [
+    {
+      "id": "130a6528-2993-42a4-80c3-33ab079fb351",
+      "type": "point",
+      "name": "Point Light 1",
+      "color": "#ffddaa",
+      "intensity": 0.4,
+      "position": [
+        0,
+        1.9877304176781405,
+        0
+      ],
+      "range": 10
+    }
+  ]
 }
