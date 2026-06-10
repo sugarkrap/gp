@@ -1273,11 +1273,7 @@ export class ThreeService {
                angVel.x += -slopeZ * rollAccel * delta;
                angVel.z +=  slopeX * rollAccel * delta;
 
-               // Gravity torque about the support edge (τ = r × mg): rights a
-               // nudged prop, and once the CoM passes the support it keeps the
-               // prop falling so a player impulse can flip it all the way over.
-               const lever = this._tipLeverArm(entry, ThreeService._physTmpLever);
-               if (lever && entry.localBbox) {
+               if (entry.localBbox) {
                   const bbox = entry.localBbox;
                   const sc = entry.group.scale;
                   const halfR = Math.max(
@@ -1285,18 +1281,38 @@ export class ThreeService {
                      (bbox.max.y - bbox.min.y) * Math.abs(sc.y),
                      (bbox.max.z - bbox.min.z) * Math.abs(sc.z),
                   ) / 2;
-                  // g / I with a box-ish inertia estimate from the half-extent.
-                  const tipAccel = 15 * 0.5 / Math.max(0.05, halfR * halfR);
-                  angVel.x += lever.z * tipAccel * delta;
-                  angVel.z -= lever.x * tipAccel * delta;
+
+                  // Ground friction torque: drag pins the sliding base while
+                  // inertia carries the top onward, steering the spin toward
+                  // forward rolling (ω → (v.z, −v.x)/r). Gated on sliding speed
+                  // so it can't damp gravity tipping on a stationary prop.
+                  const hspeed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
+                  if (hspeed > 0.3) {
+                     const invR = 1 / Math.max(0.1, halfR);
+                     const blend = Math.min(1, 6 * delta);
+                     angVel.x += ( vel.z * invR - angVel.x) * blend;
+                     angVel.z += (-vel.x * invR - angVel.z) * blend;
+                  }
+
+                  // Gravity torque about the support edge (τ = r × mg): rights a
+                  // nudged prop, and once the CoM passes the support it keeps the
+                  // prop falling so a player impulse can flip it all the way over.
+                  const lever = this._tipLeverArm(entry, ThreeService._physTmpLever);
+                  if (lever) {
+                     // g / I with a box-ish inertia estimate from the half-extent.
+                     const tipAccel = 15 * 0.5 / Math.max(0.05, halfR * halfR);
+                     angVel.x += lever.z * tipAccel * delta;
+                     angVel.z -= lever.x * tipAccel * delta;
+                  }
                }
                angVel.multiplyScalar(Math.max(0, 1 - 1.5 * delta));
             } else {
                const hspeed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
                if (hspeed > 0.1) {
+                  // Tumble forward over the direction of travel (ω = (v.z, −v.x)).
                   const scale = 3 * delta / hspeed;
-                  angVel.x += -vel.z * scale;
-                  angVel.z +=  vel.x * scale;
+                  angVel.x +=  vel.z * scale;
+                  angVel.z += -vel.x * scale;
                }
                angVel.multiplyScalar(Math.max(0, 1 - 0.3 * delta));
             }
@@ -1450,9 +1466,10 @@ export class ThreeService {
                // Angular impulse: rolling + tipping from contact-point torque (r × F).
                if (hasRotPhys) {
                   const angVel = entry.physicAngularVelocity!;
-                  // Rolling: tangential spin as if there were surface friction.
-                  angVel.x += -nz * impulseMag * 0.5;
-                  angVel.z +=  nx * impulseMag * 0.5;
+                  // Rolling: tangential spin as if there were surface friction —
+                  // forward over the push direction (ω = (n.z, −n.x)).
+                  angVel.x +=  nz * impulseMag * 0.5;
+                  angVel.z += -nx * impulseMag * 0.5;
                   // Tipping: τ = r × F where r.y = (playerCenterY − propCenterY).
                   // Hitting above the prop CoM tips it forward; below tips it backward.
                   const playerCenterY = playerFeetY + fps.eyeHeight * 0.5;
