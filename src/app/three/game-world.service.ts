@@ -6,7 +6,7 @@ export interface DecalCanvasEntry {
    context: CanvasRenderingContext2D;
    layer: string;
    canvas: HTMLCanvasElement;
-   texture: import('three').CanvasTexture;
+   texture: import('three').Texture;
    mesh: import('three').Mesh;
    bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
    /** Call after drawing on `context` to push the changes to the GPU texture. */
@@ -325,29 +325,31 @@ export class GameWorldService {
       return this.sceneSvc.renderer?.getMaxAnisotropy?.() ?? 8;
    }
 
-   /** Build a CanvasTexture from a base64 PNG, uploading once it decodes.
-    *  The canvas adopts the source image's resolution (× scale) on decode,
-    *  so high-res maps aren't silently resampled to a fixed size. */
+   /** Build a texture from a base64 PNG, uploading once it decodes.
+    *  The image is only attached after decoding, at its final size: the WebGPU
+    *  backend allocates the GPU texture on first upload and later updates must
+    *  match that size, so resizing a live canvas would leave the texture stuck
+    *  on the placeholder. Until decode it renders as three's 1×1 default. */
    private canvasTextureFromDataURL(
       dataUrl: string,
       colorSpace: THREE.ColorSpace,
       scale = 1,
-   ): THREE.CanvasTexture {
-      const canvas = document.createElement('canvas');
-      // Placeholder until the PNG decodes; resized to the source size then.
-      canvas.width = 64;
-      canvas.height = 64;
-      const ctx = canvas.getContext('2d')!;
-      const tex = new THREE.CanvasTexture(canvas);
+   ): THREE.Texture {
+      const tex = new THREE.Texture();
       tex.colorSpace = colorSpace;
       tex.anisotropy = this.decalAnisotropy();
       const img = new Image();
       img.onload = () => {
-         const w = Math.max(1, Math.round(img.naturalWidth * scale));
-         const h = Math.max(1, Math.round(img.naturalHeight * scale));
-         canvas.width = w;
-         canvas.height = h;
-         ctx.drawImage(img, 0, 0, w, h);
+         if (scale !== 1) {
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+            const ctx = canvas.getContext('2d')!;
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            tex.image = canvas;
+         } else {
+            tex.image = img;
+         }
          tex.needsUpdate = true;
       };
       img.src = dataUrl;
@@ -393,10 +395,13 @@ export class GameWorldService {
          canvas.height = dim;
          const ctx = canvas.getContext('2d')!;
 
-         const tex = new THREE.CanvasTexture(canvas);
+         const tex = new THREE.Texture();
          tex.colorSpace = THREE.SRGBColorSpace;
          tex.anisotropy = this.decalAnisotropy();
          if (dl.imageData) {
+            // Attach the canvas only once it has its final size (see
+            // canvasTextureFromDataURL): the GPU texture is allocated on first
+            // upload and a later canvas resize would break every update.
             const img = new Image();
             img.onload = () => {
                // Adopt the saved PNG's resolution (× quality scale) so maps
@@ -408,9 +413,13 @@ export class GameWorldService {
                   canvas.height = h;
                }
                ctx.drawImage(img, 0, 0, w, h);
+               tex.image = canvas;
                tex.needsUpdate = true;
             };
             img.src = dl.imageData;
+         } else {
+            tex.image = canvas;
+            tex.needsUpdate = true;
          }
 
          // Build terrain-conforming decal mesh for this layer.
