@@ -1063,6 +1063,36 @@ export class ThreeService {
     * passes the support edge — i.e. past the tipping point.
     */
    private _tipLeverArm(entry: SpawnEntry, out: THREE.Vector3): THREE.Vector3 | null {
+      const corners = this._rotatedCorners(entry);
+      if (!corners) return null;
+
+      let minY = Infinity;
+      for (let i = 0; i < 8; i++) {
+         if (corners[i * 3 + 1] < minY) minY = corners[i * 3 + 1];
+      }
+
+      // CoM = rotated bbox centre = mean of the rotated corners.
+      let sumX = 0, sumZ = 0, n = 0, comX = 0, comZ = 0;
+      for (let i = 0; i < 8; i++) {
+         comX += corners[i * 3] / 8;
+         comZ += corners[i * 3 + 2] / 8;
+         if (corners[i * 3 + 1] <= minY + 0.04) {
+            sumX += corners[i * 3];
+            sumZ += corners[i * 3 + 2];
+            n++;
+         }
+      }
+      if (!n) return null;
+
+      return out.set(comX - sumX / n, 0, comZ - sumZ / n);
+   }
+
+   /**
+    * Rotates the scaled local-bbox corners into world space (as offsets from
+    * the group origin) into the shared `_physTmpCorners` scratch buffer.
+    * Returns null when the entry has no local bbox.
+    */
+   private _rotatedCorners(entry: SpawnEntry): Float64Array | null {
       const bbox = entry.localBbox;
       if (!bbox) return null;
 
@@ -1075,7 +1105,6 @@ export class ThreeService {
       const r20 = 2 * (qx * qz - qw * qy), r21 = 2 * (qy * qz + qw * qx), r22 = 1 - 2 * (qx * qx + qy * qy);
 
       const corners = ThreeService._physTmpCorners;
-      let minY = Infinity;
       for (let i = 0; i < 8; i++) {
          const cx = (i & 1 ? bbox.max.x : bbox.min.x) * sx;
          const cy = (i & 2 ? bbox.max.y : bbox.min.y) * sy;
@@ -1083,27 +1112,37 @@ export class ThreeService {
          corners[i * 3]     = r00 * cx + r01 * cy + r02 * cz;
          corners[i * 3 + 1] = r10 * cx + r11 * cy + r12 * cz;
          corners[i * 3 + 2] = r20 * cx + r21 * cy + r22 * cz;
-         if (corners[i * 3 + 1] < minY) minY = corners[i * 3 + 1];
       }
+      return corners;
+   }
 
-      let sumX = 0, sumZ = 0, n = 0;
+   private static readonly _physTmpExtents = { minY: 0, maxY: 0, radius: 0 };
+
+   /**
+    * World-space collision extents of a prop derived from its rotated bbox
+    * corners: vertical min/max offsets from the group origin and the
+    * horizontal bounding radius.  Unlike reading the raw local bbox, this is
+    * correct for props spawned (or knocked) into a rotated pose.  The result
+    * is written into a shared scratch object — copy values before the next call.
+    */
+   private _worldExtents(entry: SpawnEntry): { minY: number; maxY: number; radius: number } | null {
+      const corners = this._rotatedCorners(entry);
+      if (!corners) return null;
+
+      let minY = Infinity, maxY = -Infinity, r2 = 0;
       for (let i = 0; i < 8; i++) {
-         if (corners[i * 3 + 1] <= minY + 0.04) {
-            sumX += corners[i * 3];
-            sumZ += corners[i * 3 + 2];
-            n++;
-         }
+         const x = corners[i * 3], y = corners[i * 3 + 1], z = corners[i * 3 + 2];
+         if (y < minY) minY = y;
+         if (y > maxY) maxY = y;
+         const d2 = x * x + z * z;
+         if (d2 > r2) r2 = d2;
       }
-      if (!n) return null;
 
-      const mx = (bbox.min.x + bbox.max.x) / 2 * sx;
-      const my = (bbox.min.y + bbox.max.y) / 2 * sy;
-      const mz = (bbox.min.z + bbox.max.z) / 2 * sz;
-      return out.set(
-         r00 * mx + r01 * my + r02 * mz - sumX / n,
-         0,
-         r20 * mx + r21 * my + r22 * mz - sumZ / n,
-      );
+      const out = ThreeService._physTmpExtents;
+      out.minY = minY;
+      out.maxY = maxY;
+      out.radius = Math.sqrt(r2);
+      return out;
    }
 
    private _updatePhysicsProps(delta: number): void {
@@ -1339,19 +1378,12 @@ export class ThreeService {
             const posA = a.group.position;
             const posB = b.group.position;
 
-            // Estimate horizontal radius from local bounding box + scale.
-            const radA = a.localBbox
-               ? Math.max(
-                    a.localBbox.max.x - a.localBbox.min.x,
-                    a.localBbox.max.z - a.localBbox.min.z,
-                 ) / 2 * a.group.scale.x
-               : 0.5;
-            const radB = b.localBbox
-               ? Math.max(
-                    b.localBbox.max.x - b.localBbox.min.x,
-                    b.localBbox.max.z - b.localBbox.min.z,
-                 ) / 2 * b.group.scale.x
-               : 0.5;
+            // Horizontal radii from rotated bbox corners (the shared extents
+            // scratch is overwritten per call, so read the radius immediately).
+            const extA = this._worldExtents(a);
+            const radA = extA ? extA.radius : 0.5;
+            const extB = this._worldExtents(b);
+            const radB = extB ? extB.radius : 0.5;
 
             const dx = posB.x - posA.x;
             const dz = posB.z - posA.z;
@@ -1405,16 +1437,12 @@ export class ThreeService {
             if (!hasPosPhys && !hasRotPhys) continue;
 
             const propPos = entry.group.position;
-            const scaleY = entry.group.scale.y;
-            const propMinY = propPos.y + (entry.localBbox?.min.y ?? -0.5) * scaleY;
-            const propMaxY = propPos.y + (entry.localBbox?.max.y ??  0.5) * scaleY;
-
-            const propR = entry.localBbox
-               ? Math.max(
-                    entry.localBbox.max.x - entry.localBbox.min.x,
-                    entry.localBbox.max.z - entry.localBbox.min.z,
-                 ) / 2 * entry.group.scale.x
-               : 0.5;
+            // Rotated-corner extents so props spawned (or knocked) into a
+            // rotated pose still pass the overlap tests below.
+            const ext = this._worldExtents(entry);
+            const propMinY = propPos.y + (ext ? ext.minY : -0.5);
+            const propMaxY = propPos.y + (ext ? ext.maxY :  0.5);
+            const propR = ext ? ext.radius : 0.5;
 
             const dx = propPos.x - playerPos.x;
             const dz = propPos.z - playerPos.z;
