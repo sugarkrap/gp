@@ -125,3 +125,22 @@
   text-align: right;
   flex-shrink: 0;
 }
+
+.light-anim-btn {
+  height: 18px;
+  min-width: 36px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-family: inherit;
+  background: #d4d0c8;
+  border: 1px solid;
+  border-color: #fff #808080 #808080 #fff;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: #444;
+}
+.light-anim-btn:hover { background: #e0dcd4; }
+.light-anim-btn.active { color: #000; font-weight: bold; }
+.light-row.selected .light-anim-btn { background: #000090; color: #cce; border-color: #224 #88c #88c #224; }
+.light-row.selected .light-anim-btn.active { color: #fff; }

@@ -55,14 +55,15 @@
       "id": "130a6528-2993-42a4-80c3-33ab079fb351",
       "type": "point",
       "name": "Point Light 1",
-      "color": "#ffddaa",
+      "color": "#ffa348",
       "intensity": 0.4,
       "position": [
         0,
-        1.9877304176781405,
+        0.929797536251729,
         0
       ],
-      "range": 10
+      "range": 10,
+      "intensityAnimation": "flame"
     }
   ]
 }

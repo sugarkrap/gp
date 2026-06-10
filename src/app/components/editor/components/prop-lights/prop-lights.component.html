@@ -59,9 +59,25 @@
             (change)="onIntensityChange(light.id, $any($event.target).value)"
             (click)="$event.stopPropagation()"
           />
+          <button
+            class="light-anim-btn"
+            [class.active]="light.intensityAnimation && light.intensityAnimation !== 'none'"
+            title="Intensity animation"
+            (click)="openAnimDialog(light.id, $event)"
+          >{{ (light.intensityAnimation && light.intensityAnimation !== 'none') ? light.intensityAnimation : '—' }}</button>
         </div>
       }
     </div>
   }
 
 </div>
+
+@if (animDialogId(); as dialogId) {
+  @if (svc.lights().find(l => l.id === dialogId); as dialogLight) {
+    <app-light-anim-dialog
+      [light]="dialogLight"
+      (change)="onAnimDialogChange($event)"
+      (close)="animDialogId.set(null)"
+    />
+  }
+}

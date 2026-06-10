@@ -542,6 +542,15 @@ export class GameEntitiesService {
                                        l.position[1],
                                        l.position[2],
                                     );
+                                    if (l.intensityAnimation && l.intensityAnimation !== 'none') {
+                                       threeLight.userData['intensityAnim'] = l.intensityAnimation;
+                                       threeLight.userData['animMin']   = l.intensityAnimMin   ?? 0;
+                                       threeLight.userData['animMax']   = l.intensityAnimMax   != null ? l.intensityAnimMax : l.intensity * 2.5;
+                                       threeLight.userData['animSpeed'] = l.intensityAnimSpeed ?? 1.0;
+                                       const animLights = (root.userData['animLights'] as THREE.Light[] | undefined) ?? [];
+                                       animLights.push(threeLight);
+                                       root.userData['animLights'] = animLights;
+                                    }
                                     root.add(threeLight);
                                  }
                               }
@@ -1608,7 +1617,24 @@ export class GameEntitiesService {
    /** Update animation mixers on all spawned objects. Call once per frame. */
    updateAnimations(delta: number): void {
       const now = performance.now();
+      const t = now / 1000;
       for (const entry of this._spawnEntries) {
+         const animLights = entry.group.userData['animLights'] as THREE.Light[] | undefined;
+         if (animLights?.length) {
+            for (const light of animLights) {
+               if (light.userData['intensityAnim'] === 'flame') {
+                  const min   = light.userData['animMin']   as number;
+                  const max   = light.userData['animMax']   as number;
+                  const speed = light.userData['animSpeed'] as number;
+                  // Layered sines — peak sum ±1.5, normalised to [0, 1].
+                  const raw = Math.sin(t * 1.7 * speed) * 0.9
+                            + Math.sin(t * 3.1 * speed) * 0.4
+                            + Math.sin(t * 5.3 * speed) * 0.2;
+                  const normalized = (raw + 1.5) / 3.0;
+                  light.intensity = min + normalized * (max - min);
+               }
+            }
+         }
          const mixer = entry.group.userData['mixer'] as
             | THREE.AnimationMixer
             | undefined;

@@ -10,11 +10,13 @@ import {
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { PropLightsService } from "../terrain-editor/services/prop-lights.service";
+import { LightAnimDialogComponent } from "./light-anim-dialog.component";
+import type { PropLight } from "../../../../common/models/prop-light.model";
 
 @Component({
   selector: "app-prop-lights",
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, LightAnimDialogComponent],
   templateUrl: "./prop-lights.component.html",
   styleUrl: "./prop-lights.component.css",
 })
@@ -27,6 +29,8 @@ export class PropLightsComponent implements OnDestroy {
 
   /** Id currently being renamed inline (null = none). */
   readonly editingId = signal<string | null>(null);
+  /** Id of the light whose animation dialog is open (null = closed). */
+  readonly animDialogId = signal<string | null>(null);
   /** Uncommitted text while renaming. */
   editingText = "";
 
@@ -77,6 +81,21 @@ export class PropLightsComponent implements OnDestroy {
 
   onIntensityChange(id: string, value: string): void {
     this.svc.updateLight(id, { intensity: +value });
+  }
+
+  onAnimationChange(id: string, value: string): void {
+    this.svc.updateLight(id, { intensityAnimation: value as 'none' | 'flame' });
+  }
+
+  openAnimDialog(id: string, event: Event): void {
+    event.stopPropagation();
+    this.commitRename();
+    this.animDialogId.set(id);
+  }
+
+  onAnimDialogChange(changes: Partial<PropLight>): void {
+    const id = this.animDialogId();
+    if (id) this.svc.updateLight(id, changes);
   }
 
   @HostListener("document:keydown", ["$event"])

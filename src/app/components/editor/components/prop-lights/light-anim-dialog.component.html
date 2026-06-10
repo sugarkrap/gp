@@ -1,0 +1,41 @@
+<app-dialog title="Intensity Animation" width="260px" [zIndex]="1100" (close)="close.emit()">
+  <div class="body">
+
+    <div class="setting-row">
+      <label class="setting-label" for="anim-type">Animation</label>
+      <select
+        id="anim-type"
+        class="anim-select"
+        [value]="animation()"
+        (change)="onAnimationChange($any($event.target).value)"
+      >
+        <option value="none">None</option>
+        <option value="flame">Flame</option>
+      </select>
+    </div>
+
+    @if (animation() !== 'none') {
+      <hr class="divider" />
+
+      <app-value-slider
+        label="Min"
+        [value]="animMin()"
+        [min]="0" [max]="animMax()" [step]="0.1" [decimals]="1"
+        (valueChange)="setMin($event)"
+      />
+      <app-value-slider
+        label="Max"
+        [value]="animMax()"
+        [min]="animMin()" [max]="20" [step]="0.1" [decimals]="1"
+        (valueChange)="setMax($event)"
+      />
+      <app-value-slider
+        label="Speed"
+        [value]="animSpeed()"
+        [min]="0.1" [max]="5" [step]="0.1" [decimals]="1"
+        (valueChange)="setSpeed($event)"
+      />
+    }
+
+  </div>
+</app-dialog>
