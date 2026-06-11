@@ -44,9 +44,15 @@ export class LanternScript implements GameScript {
          // and its GPU resources are already resident since it's on screen.
          // Its scale (and collision bounds, restored on unmount) carry over
          // from the editor placement.
+         // The position offset is in J_Bip_L_Hand bone-local space, and this
+         // rig's hand-bone axes are rotated: bone Z points world-UP in the
+         // bind pose (so "hang below the hand" is -Z), bone X/Y are roughly
+         // horizontal. The lantern model's origin is at its base and it is
+         // ~0.56 m tall at this scale, so -0.52 on Z puts the top ring right
+         // at the palm.
          game.prop.mountTo('INTERACTIVE_LAMP', model, {
             targetMountPointName: 'Lantern',
-            position: [0.06, 0.84, -0.14],
+            position: [0, 0, -0.52],
             rotation: [0, 0, 0],
          });
          // Mounted: broadcast the carried state so player.ts switches the
