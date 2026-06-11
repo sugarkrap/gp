@@ -674,7 +674,15 @@ export interface CameraAPI {
  * executed immediately.
  */
 export interface PreloadAPI {
-   /** Declare a model (or list of models) that must be loaded before `onLoad()` fires. */
+   /**
+    * Declare a model (or list of models) that must be loaded before `onLoad()`
+    * fires. NOTE: this spawns a visible, named singleton instance at
+    * `options.position` (default: the world origin) — that named instance is
+    * what `game.animate('Name', ...)`, `game.set(...)` and mount targets
+    * resolve by name. For props you intend to `game.prop.spawn()` yourself,
+    * do NOT declare them here: spawning loads the model through the shared
+    * GLTF cache, and declaring it too would leave a stray instance at origin.
+    */
    loadModel(name: _ModelName | _ModelName[], options?: LoadModelOptions): void;
    /**
     * Declare an animation clip (or list of clips) that must be loaded and

@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { retargetClip } from './animation-retarget';
 import { propAnimationToClip, fetchPropAnimation, ease } from './prop-clip';
 import {
@@ -269,9 +271,53 @@ export class GameEntitiesService {
       return this._sceneCameras;
    }
 
+   /**
+    * Parsed-GLTF cache keyed by encoded URL. Each model file is fetched and
+    * parsed once; every spawn gets its own instance via _instantiateGltfScene.
+    */
+   private readonly _gltfCache = new Map<string, Promise<GLTF>>();
+   private readonly _gltfLoader = new GLTFLoader();
+
+   private _loadGltfCached(encodedUrl: string): Promise<GLTF> {
+      const cached = this._gltfCache.get(encodedUrl);
+      if (cached) return cached;
+      const p: Promise<GLTF> = this._gltfLoader.loadAsync(encodedUrl);
+      this._gltfCache.set(encodedUrl, p);
+      // Don't poison the cache with a failed load.
+      p.catch(() => this._gltfCache.delete(encodedUrl));
+      return p;
+   }
+
+   /**
+    * Clone the cached scene for one spawn. The node graph and skeletons are
+    * cloned, and materials are cloned per instance (scripts mutate them via
+    * `prop.set('texture', ...)` and the roughness/normal toggle). Geometries
+    * and textures stay shared so the GPU uploads each asset only once across
+    * all instances of a model.
+    */
+   private _instantiateGltfScene(source: THREE.Group): THREE.Group {
+      const inst = cloneSkeleton(source) as THREE.Group;
+      const cloned = new Map<THREE.Material, THREE.Material>();
+      const cloneMat = (m: THREE.Material): THREE.Material => {
+         let c = cloned.get(m);
+         if (!c) {
+            c = m.clone();
+            cloned.set(m, c);
+         }
+         return c;
+      };
+      inst.traverse((node: THREE.Object3D) => {
+         const mesh = node as THREE.Mesh;
+         if (!mesh.isMesh) return;
+         mesh.material = Array.isArray(mesh.material)
+            ? mesh.material.map(cloneMat)
+            : cloneMat(mesh.material);
+      });
+      return inst;
+   }
+
    async spawnObjects(objects: ParsedMapObject[]): Promise<void> {
       const texLoader = new THREE.TextureLoader();
-      const gltfLoader = new GLTFLoader();
       const modelPromises: Promise<void>[] = [];
 
       for (const obj of objects) {
@@ -306,16 +352,27 @@ export class GameEntitiesService {
                } : {}),
             });
             modelPromises.push(
-               new Promise<void>((resolve) => {
+               (async () => {
                   const encodedUrl = modelUrl
                      .split('/')
                      .map((s) => encodeURIComponent(s))
                      .join('/');
-                  gltfLoader.load(
-                     encodedUrl,
-                     (gltf) => {
+                  let gltf: GLTF;
+                  try {
+                     gltf = await this._loadGltfCached(encodedUrl);
+                  } catch (err) {
+                     console.warn(
+                        '[Game] Failed to load model',
+                        modelUrl,
+                        err,
+                     );
+                     return;
+                  }
+                  // Per-spawn instance of the cached, shared asset.
+                  const instScene = this._instantiateGltfScene(gltf.scene);
+                  {
                         const roughNormalOn = this.gfxSvc.roughnessNormal();
-                        gltf.scene.traverse((node: THREE.Object3D) => {
+                        instScene.traverse((node: THREE.Object3D) => {
                            const mesh = node as THREE.Mesh;
                            if (mesh.isMesh) {
                               mesh.castShadow = true;
@@ -339,10 +396,10 @@ export class GameEntitiesService {
                            }
                            node.userData['spawnId'] = obj.id;
                         });
-                        this.fixMaterialTransparency(gltf.scene);
-                        root.add(gltf.scene);
+                        this.fixMaterialTransparency(instScene);
+                        root.add(instScene);
                         // Keep a reference to the GLTF scene for animation mixer creation.
-                        root.userData['gltfScene'] = gltf.scene;
+                        root.userData['gltfScene'] = instScene;
                         // Cache an AABB for cheap ray-box intersection in getFacingObject.
                         root.userData['bbox'] = new THREE.Box3().setFromObject(
                            root,
@@ -356,8 +413,10 @@ export class GameEntitiesService {
                         }
                         // Cache clips so scripts can play them by name via game.animate().
                         if (gltf.animations?.length) {
-                           root.userData['clips'] =
-                              gltf.animations as THREE.AnimationClip[];
+                           // Copy: the cached gltf is shared across instances.
+                           root.userData['clips'] = [
+                              ...gltf.animations,
+                           ] as THREE.AnimationClip[];
                         }
 
                         // Also copy externally-loaded clips from sibling instances
@@ -404,7 +463,7 @@ export class GameEntitiesService {
                         // Fused clips (layered) take precedence, then a single prop clip,
                         // then an embedded clip.
                         if (!useBaked && obj.fusedAnimationIds?.length) {
-                           const mixer = new THREE.AnimationMixer(gltf.scene);
+                           const mixer = new THREE.AnimationMixer(instScene);
                            root.userData['mixer'] = mixer;
                            void Promise.all(
                               obj.fusedAnimationIds.map((id) =>
@@ -424,7 +483,7 @@ export class GameEntitiesService {
                               (anim) => {
                                  if (!anim) return;
                                  const mixer = new THREE.AnimationMixer(
-                                    gltf.scene,
+                                    instScene,
                                  );
                                  mixer
                                     .clipAction(propAnimationToClip(anim))
@@ -444,11 +503,11 @@ export class GameEntitiesService {
                            );
                            if (clip) {
                               const mixer = new THREE.AnimationMixer(
-                                 gltf.scene,
+                                 instScene,
                               );
                               // Retarget remaps bone names and drops Z-up position/scale tracks.
                               mixer
-                                 .clipAction(retargetClip(gltf.scene, clip))
+                                 .clipAction(retargetClip(instScene, clip))
                                  .play();
                               // Store mixer on the root so it can be updated
                               root.userData['mixer'] = mixer;
@@ -462,13 +521,16 @@ export class GameEntitiesService {
                            /\.gltf$/,
                            '.collision.json',
                         );
-                        fetch(collisionUrl)
-                           .then((r) =>
-                              r.ok
-                                 ? (r.json() as Promise<CollisionFile>)
-                                 : null,
-                           )
-                           .then((data) => {
+                        let data: CollisionFile | null = null;
+                        try {
+                           const r = await fetch(collisionUrl);
+                           data = r.ok
+                              ? ((await r.json()) as CollisionFile)
+                              : null;
+                        } catch {
+                           // no collision file — proceed without bounds
+                        }
+                        {
                               root.updateWorldMatrix(true, false);
                               // If the collision file has user-authored shapes, derive a
                               // tight local AABB from them. This avoids the stale/oversized
@@ -554,23 +616,9 @@ export class GameEntitiesService {
                                     root.add(threeLight);
                                  }
                               }
-                              resolve();
-                           })
-                           .catch(() => {
-                              resolve(); // no collision file — still resolve
-                           });
-                     },
-                     undefined,
-                     (err) => {
-                        console.warn(
-                           '[Game] Failed to load model',
-                           modelUrl,
-                           err,
-                        );
-                        resolve();
-                     },
-                  );
-               }),
+                        }
+                  }
+               })(),
             );
             continue;
          } else if (obj.kind === 'mesh') {
@@ -1561,6 +1609,9 @@ export class GameEntitiesService {
    }
 
    disposeObjects(): void {
+      // Drop cached assets: disposed entries dispose shared geometries, and a
+      // stale cache would also mask asset edits across scene reloads.
+      this._gltfCache.clear();
       this._staticBoundEntries = [];
       this._staticBoundsCache = null;
       this._mountPoints = [];

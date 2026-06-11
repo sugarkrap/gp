@@ -980,6 +980,28 @@ export class ThreeService {
          const [x, y, z] = options.scale;
          this.setModelScale(propId, x, y, z);
       }
+      // Warm GPU resources while the prop is (typically) parked off-screen so
+      // its first visible frame — e.g. right after mountTo — doesn't hitch on
+      // pipeline compilation and uploads.
+      {
+         const entry = this.entitiesSvc.spawnEntries.find(
+            (e) => e.id === propId,
+         );
+         const renderer = this.sceneSvc.renderer as
+            | {
+                 compileAsync?: (
+                    scene: THREE.Object3D,
+                    camera: THREE.Camera,
+                    targetScene?: THREE.Scene | null,
+                 ) => Promise<unknown>;
+              }
+            | undefined;
+         if (entry && renderer?.compileAsync && this.sceneSvc.camera) {
+            void renderer
+               .compileAsync(entry.group, this.sceneSvc.camera, this.sceneSvc.scene)
+               .catch(() => {});
+         }
+      }
       const reserved = new Set(['scale', 'position', 'rotation', 'collision', 'physics']);
       for (const [nodePath, val] of Object.entries(options ?? {})) {
          if (reserved.has(nodePath) || val == null) continue;
