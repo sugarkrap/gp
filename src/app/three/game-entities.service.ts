@@ -316,6 +316,124 @@ export class GameEntitiesService {
       return inst;
    }
 
+   /**
+    * Instantiate a PropLight definition and attach it under a prop root.
+    * Shared by the spawn pipeline (collision-file lights) and the runtime
+    * prop light API (`game.prop.addLight` / `prop.add('light', ...)`).
+    */
+   attachPropLight(
+      root: THREE.Group,
+      l: import('../common/models/prop-light.model').PropLight,
+   ): THREE.Light {
+      let threeLight: THREE.Light;
+      if (l.type === 'point') {
+         threeLight = new THREE.PointLight(
+            new THREE.Color(l.color),
+            l.intensity,
+            l.range ?? 10,
+            1.4,
+         );
+      } else {
+         const dl = new THREE.DirectionalLight(
+            new THREE.Color(l.color),
+            l.intensity,
+         );
+         const target = new THREE.Object3D();
+         const off = l.targetOffset ?? [0, -1, 0];
+         target.position.set(
+            l.position[0] + off[0],
+            l.position[1] + off[1],
+            l.position[2] + off[2],
+         );
+         root.add(target);
+         dl.target = target;
+         // Kept for removal and position/targetOffset updates via the prop
+         // light API.
+         dl.userData['_dlTarget'] = target;
+         dl.userData['_dlOffset'] = off;
+         threeLight = dl;
+      }
+      threeLight.name = l.name;
+      threeLight.position.set(l.position[0], l.position[1], l.position[2]);
+      this.setPropLightAnimation(root, threeLight, l);
+      root.add(threeLight);
+      return threeLight;
+   }
+
+   /** Find a light under a prop root by its authored/assigned name. */
+   findPropLight(root: THREE.Group, name: string): THREE.Light | undefined {
+      let found: THREE.Light | undefined;
+      root.traverse((node: THREE.Object3D) => {
+         if (found) return;
+         const light = node as THREE.Light;
+         if (light.isLight && light.name === name) found = light;
+      });
+      return found;
+   }
+
+   /**
+    * Apply (or clear) intensity-animation settings on a prop light and keep
+    * the root's `animLights` registry — read by the per-frame flame driver in
+    * `updateAnimations` — in sync. Omitted fields keep their current values.
+    */
+   setPropLightAnimation(
+      root: THREE.Group,
+      light: THREE.Light,
+      settings: {
+         intensityAnimation?: import('../common/models/prop-light.model').IntensityAnimation;
+         intensityAnimMin?: number;
+         intensityAnimMax?: number;
+         intensityAnimSpeed?: number;
+      },
+   ): void {
+      if (settings.intensityAnimMin !== undefined)
+         light.userData['animMin'] = settings.intensityAnimMin;
+      if (settings.intensityAnimMax !== undefined)
+         light.userData['animMax'] = settings.intensityAnimMax;
+      if (settings.intensityAnimSpeed !== undefined)
+         light.userData['animSpeed'] = settings.intensityAnimSpeed;
+
+      const mode =
+         settings.intensityAnimation ??
+         (light.userData['intensityAnim'] as
+            | import('../common/models/prop-light.model').IntensityAnimation
+            | undefined) ??
+         'none';
+      const animLights =
+         (root.userData['animLights'] as THREE.Light[] | undefined) ?? [];
+
+      if (mode === 'none') {
+         delete light.userData['intensityAnim'];
+         root.userData['animLights'] = animLights.filter((x) => x !== light);
+         return;
+      }
+
+      light.userData['intensityAnim'] = mode;
+      if (light.userData['animMin'] === undefined)
+         light.userData['animMin'] = 0;
+      if (light.userData['animMax'] === undefined)
+         light.userData['animMax'] = light.intensity * 2.5;
+      if (light.userData['animSpeed'] === undefined)
+         light.userData['animSpeed'] = 1.0;
+      if (!animLights.includes(light)) {
+         animLights.push(light);
+         root.userData['animLights'] = animLights;
+      }
+   }
+
+   /** Detach and dispose a prop light (and a directional light's target). */
+   removePropLight(root: THREE.Group, light: THREE.Light): void {
+      const animLights =
+         (root.userData['animLights'] as THREE.Light[] | undefined) ?? [];
+      root.userData['animLights'] = animLights.filter((x) => x !== light);
+      const target = light.userData['_dlTarget'] as
+         | THREE.Object3D
+         | undefined;
+      if (target) target.parent?.remove(target);
+      light.parent?.remove(light);
+      light.dispose();
+   }
+
    async spawnObjects(objects: ParsedMapObject[]): Promise<void> {
       const texLoader = new THREE.TextureLoader();
       const modelPromises: Promise<void>[] = [];
@@ -575,45 +693,7 @@ export class GameEntitiesService {
                               // Attach prop-tool lights as children of the model root.
                               if (data?.lights?.length) {
                                  for (const l of data.lights) {
-                                    let threeLight: THREE.Light;
-                                    if (l.type === 'point') {
-                                       threeLight = new THREE.PointLight(
-                                          new THREE.Color(l.color),
-                                          l.intensity,
-                                          l.range ?? 10,
-                                          1.4,
-                                       );
-                                    } else {
-                                       const dl = new THREE.DirectionalLight(
-                                          new THREE.Color(l.color),
-                                          l.intensity,
-                                       );
-                                       const target = new THREE.Object3D();
-                                       const off = l.targetOffset ?? [0, -1, 0];
-                                       target.position.set(
-                                          l.position[0] + off[0],
-                                          l.position[1] + off[1],
-                                          l.position[2] + off[2],
-                                       );
-                                       root.add(target);
-                                       dl.target = target;
-                                       threeLight = dl;
-                                    }
-                                    threeLight.position.set(
-                                       l.position[0],
-                                       l.position[1],
-                                       l.position[2],
-                                    );
-                                    if (l.intensityAnimation && l.intensityAnimation !== 'none') {
-                                       threeLight.userData['intensityAnim'] = l.intensityAnimation;
-                                       threeLight.userData['animMin']   = l.intensityAnimMin   ?? 0;
-                                       threeLight.userData['animMax']   = l.intensityAnimMax   != null ? l.intensityAnimMax : l.intensity * 2.5;
-                                       threeLight.userData['animSpeed'] = l.intensityAnimSpeed ?? 1.0;
-                                       const animLights = (root.userData['animLights'] as THREE.Light[] | undefined) ?? [];
-                                       animLights.push(threeLight);
-                                       root.userData['animLights'] = animLights;
-                                    }
-                                    root.add(threeLight);
+                                    this.attachPropLight(root, l);
                                  }
                               }
                         }

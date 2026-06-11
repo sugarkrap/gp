@@ -18,6 +18,9 @@ import type {
    SpawnPropOptions,
    SpawnedProp,
    PropMountOptions,
+   PropLightType,
+   PropLightOptions,
+   PropAddLightOptions,
    PropAPI,
    PrefabAPI,
    SpawnedPrefab,
@@ -83,6 +86,15 @@ export class GameApiService {
       mountTo: (propId: string, target: string, options?: PropMountOptions) =>
          this.propMountTo(propId, target, options),
       unmount: (propId: string) => this.propUnmount(propId),
+      addLight: (
+         propId: string,
+         type: PropLightType,
+         options?: PropAddLightOptions,
+      ) => this.threeSvc.propAddLight(propId, type, options),
+      setLight: (propId: string, lightName: string, options: PropLightOptions) =>
+         this.threeSvc.propSetLight(propId, lightName, options),
+      removeLight: (propId: string, lightName: string) =>
+         this.threeSvc.propRemoveLight(propId, lightName),
    };
 
    readonly prefab: PrefabAPI = {
@@ -428,6 +440,18 @@ export class GameApiService {
                options?: PropMountOptions,
             ) => this.propMountTo(propId, target, options),
             unmount: (propId: string) => this.propUnmount(propId),
+            addLight: (
+               propId: string,
+               type: PropLightType,
+               options?: PropAddLightOptions,
+            ) => this.threeSvc.propAddLight(propId, type, options),
+            setLight: (
+               propId: string,
+               lightName: string,
+               options: PropLightOptions,
+            ) => this.threeSvc.propSetLight(propId, lightName, options),
+            removeLight: (propId: string, lightName: string) =>
+               this.threeSvc.propRemoveLight(propId, lightName),
          },
          prefab: {
             create: (nameOrId: string, options?: SpawnPrefabOptions) =>

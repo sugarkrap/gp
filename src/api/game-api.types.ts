@@ -503,6 +503,62 @@ export interface PropAPI {
     * world-root object with collision bounds re-enabled.
     */
    unmount(propThatWillBeUnmountedNameOrId: string): void;
+   /**
+    * Attach a new light under a prop (spawned, `loadModel()` singleton, or
+    * editor-placed object — same resolution as `mountTo`). See
+    * `SpawnedProp.add('light', ...)` for the pipeline-rebuild caveat.
+    */
+   addLight(
+      propNameOrId: string,
+      type: PropLightType,
+      options?: PropAddLightOptions,
+   ): void;
+   /** Tweak a light on a prop by light name (editor-authored or runtime-added). */
+   setLight(
+      propNameOrId: string,
+      lightName: string,
+      options: PropLightOptions,
+   ): void;
+   /** Remove a light from a prop by light name. */
+   removeLight(propNameOrId: string, lightName: string): void;
+}
+
+/** Runtime light types for prop lights. `'omni'` is an alias of `'point'`. */
+export type PropLightType = 'point' | 'omni' | 'directional';
+
+/** Intensity-animation settings for a prop light (the editor's flame flicker). */
+export interface PropLightAnimationSettings {
+   /** `'flame'` flickers intensity each frame via layered sines; `'none'` stops it. */
+   intensityAnimation?: 'none' | 'flame';
+   /** Minimum intensity while animated. Default 0. */
+   intensityAnimMin?: number;
+   /** Maximum intensity while animated. Default: `intensity * 2.5`. */
+   intensityAnimMax?: number;
+   /** Flicker speed multiplier. Default 1. */
+   intensityAnimSpeed?: number;
+}
+
+/** Mutable properties of a prop light, used by add/set. */
+export interface PropLightOptions extends PropLightAnimationSettings {
+   /** Hex color, e.g. `'#ffa348'`. */
+   color?: string;
+   /**
+    * Base intensity. While an intensity animation is active the per-frame
+    * value is driven between `intensityAnimMin`/`Max` instead.
+    */
+   intensity?: number;
+   /** Model-local position of the light. */
+   position?: [number, number, number];
+   /** Point lights only: range in metres (`THREE.PointLight.distance`, 0 = infinite). */
+   range?: number;
+   /** Directional lights only: aim offset from the light's position. Default `[0, -1, 0]`. */
+   targetOffset?: [number, number, number];
+}
+
+/** Options for `prop.add('light', ...)` / `game.prop.addLight(...)`. */
+export interface PropAddLightOptions extends PropLightOptions {
+   /** Unique name used to address the light in set/remove. Default `'Light N'`. */
+   name?: string;
 }
 
 /**
@@ -517,6 +573,17 @@ export interface SpawnedProp {
    readonly position: { x: number; y: number; z: number };
    /** Current Euler rotation in radians. */
    readonly rotation: { x: number; y: number; z: number };
+   /**
+    * Attach a new light under this prop, addressable by `options.name`
+    * (defaults to `'Light N'`). Behaves exactly like a light authored in the
+    * editor's prop tool, including the flame intensity animation.
+    *
+    * NOTE: adding or removing a light changes the scene's lighting state and
+    * can rebuild render pipelines across many materials — prefer doing this
+    * at load time and tweaking via `set('light', ...)` during gameplay
+    * (e.g. drive `intensity` to 0 instead of removing).
+    */
+   add(key: 'light', type: PropLightType, options?: PropAddLightOptions): void;
    /**
     * Get a mutable canvas context copy of a material's base-color texture (`map`).
     * `materialName` matches the material name authored in the model (e.g. `'sponge'`).
@@ -541,6 +608,13 @@ export interface SpawnedProp {
          | ImageData
          | { isTexture: true; needsUpdate?: boolean },
    ): void;
+   /**
+    * Tweak a light on this prop by name — works for lights authored in the
+    * editor's prop tool and lights added at runtime via `add('light', ...)`.
+    */
+   set(key: 'light', lightName: string, options: PropLightOptions): void;
+   /** Remove a light from this prop by name. See the pipeline-rebuild note on `add`. */
+   remove(key: 'light', lightName: string): void;
    /** Shorthand for `game.prop.mountTo(this.id, target, options)`. */
    mountTo(target: string, options?: PropMountOptions): void;
    /** Shorthand for `game.prop.unmount(this.id)`. */

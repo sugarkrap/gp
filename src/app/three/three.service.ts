@@ -17,6 +17,9 @@ import type {
    SpawnPropOptions,
    SpawnedProp,
    PropMountOptions,
+   PropLightType,
+   PropLightOptions,
+   PropAddLightOptions,
 } from '../../api/game-api.types';
 import { FpsController } from './controller/fps-controller';
 import type { MountConfig } from './controller/fps-controller';
@@ -1945,6 +1948,121 @@ export class ThreeService {
       this._clearLaggedMount(sourceEntry.id);
    }
 
+   /**
+    * Attach a new light under a prop. Source resolution matches mountTo:
+    * spawn id, loadModel singleton name, or editor-placed object name.
+    */
+   propAddLight(
+      nameOrId: string,
+      type: PropLightType,
+      options: PropAddLightOptions = {},
+   ): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.addLight] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      let name = options.name;
+      if (name) {
+         if (this.entitiesSvc.findPropLight(entry.group, name)) {
+            console.warn(
+               `[prop.addLight] Light '${name}' already exists on '${nameOrId}'.`,
+            );
+            return;
+         }
+      } else {
+         let i = 1;
+         while (this.entitiesSvc.findPropLight(entry.group, `Light ${i}`)) i++;
+         name = `Light ${i}`;
+      }
+      this.entitiesSvc.attachPropLight(entry.group, {
+         id: crypto.randomUUID(),
+         type: type === 'omni' ? 'point' : type,
+         name,
+         color: options.color ?? '#ffffff',
+         intensity: options.intensity ?? 1,
+         position: options.position ?? [0, 0, 0],
+         range: options.range,
+         targetOffset: options.targetOffset,
+         intensityAnimation: options.intensityAnimation,
+         intensityAnimMin: options.intensityAnimMin,
+         intensityAnimMax: options.intensityAnimMax,
+         intensityAnimSpeed: options.intensityAnimSpeed,
+      });
+   }
+
+   /** Tweak a light on a prop by light name. Omitted fields are unchanged. */
+   propSetLight(
+      nameOrId: string,
+      lightName: string,
+      options: PropLightOptions,
+   ): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.setLight] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      const light = this.entitiesSvc.findPropLight(entry.group, lightName);
+      if (!light) {
+         console.warn(
+            `[prop.setLight] Light '${lightName}' not found on '${nameOrId}'.`,
+         );
+         return;
+      }
+      if (options.color !== undefined) light.color.set(options.color);
+      if (options.intensity !== undefined) light.intensity = options.intensity;
+      if (options.position) {
+         light.position.set(
+            options.position[0],
+            options.position[1],
+            options.position[2],
+         );
+      }
+      if (
+         options.range !== undefined &&
+         (light as THREE.PointLight).isPointLight
+      ) {
+         (light as THREE.PointLight).distance = options.range;
+      }
+      if (
+         (options.targetOffset || options.position) &&
+         (light as THREE.DirectionalLight).isDirectionalLight
+      ) {
+         const target = light.userData['_dlTarget'] as
+            | THREE.Object3D
+            | undefined;
+         if (options.targetOffset) {
+            light.userData['_dlOffset'] = options.targetOffset;
+         }
+         const off = (light.userData['_dlOffset'] as
+            | [number, number, number]
+            | undefined) ?? [0, -1, 0];
+         target?.position.set(
+            light.position.x + off[0],
+            light.position.y + off[1],
+            light.position.z + off[2],
+         );
+      }
+      this.entitiesSvc.setPropLightAnimation(entry.group, light, options);
+   }
+
+   /** Remove a light from a prop by light name. */
+   propRemoveLight(nameOrId: string, lightName: string): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.removeLight] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      const light = this.entitiesSvc.findPropLight(entry.group, lightName);
+      if (!light) {
+         console.warn(
+            `[prop.removeLight] Light '${lightName}' not found on '${nameOrId}'.`,
+         );
+         return;
+      }
+      this.entitiesSvc.removePropLight(entry.group, light);
+   }
+
    applyImpulse(nameOrId: string, impulse: { x?: number; y?: number; z?: number }): void {
       const entry = this._resolveSpawnEntry(nameOrId);
       if (!entry) { console.warn(`[physics.applyImpulse] Prop '${nameOrId}' not found.`); return; }
@@ -2362,6 +2480,18 @@ export class ThreeService {
             if (!g) return { x: 0, y: 0, z: 0 };
             return { x: g.rotation.x, y: g.rotation.y, z: g.rotation.z };
          },
+         add(
+            key: 'light',
+            type: PropLightType,
+            options?: PropAddLightOptions,
+         ): void {
+            if (key !== 'light') return;
+            three.propAddLight(spawnId, type, options);
+         },
+         remove(key: 'light', lightName: string): void {
+            if (key !== 'light') return;
+            three.propRemoveLight(spawnId, lightName);
+         },
          get(
             key: 'texture',
             materialName: string,
@@ -2393,10 +2523,18 @@ export class ThreeService {
             return null;
          },
          set(
-            key: 'position' | 'rotation' | 'scale' | 'texture',
+            key: 'position' | 'rotation' | 'scale' | 'texture' | 'light',
             valueOrMaterial: unknown,
             maybeValue?: unknown,
          ): void {
+            if (key === 'light') {
+               three.propSetLight(
+                  spawnId,
+                  valueOrMaterial as string,
+                  (maybeValue ?? {}) as PropLightOptions,
+               );
+               return;
+            }
             const entry = three.entitiesSvc.spawnEntries.find(
                (e) => e.id === spawnId,
             );
