@@ -1,6 +1,7 @@
 import type {
    GameScript,
    GameScriptAPI,
+   PreloadAPI,
    SpawnedProp,
 } from '../api/game-api.types';
 import { UI, CONVERSATION, GameInput } from '../api/game-api.types';
@@ -32,9 +33,13 @@ export class CubeTalkingScript implements GameScript {
    private currentlyFacingInteractive: INTERACTIBLE | null = null;
    private _lampProp: SpawnedProp | null = null;
 
-   // No preload: game.loadModel() spawns a named instance at the world origin,
-   // which left a stray full-size Lamparina in the scene. prop.spawn() below
-   // loads the model through the shared GLTF cache instead.
+   preload(game: PreloadAPI): void {
+      // Park the preload singleton in the shadow realm alongside the weapons
+      // (loadModel spawns a visible named instance — at origin by default,
+      // which left a stray full-size Lamparina in the scene). The actual
+      // mountable prop is spawned below through the shared GLTF cache.
+      game.loadModel('Lamparina', { position: { x: 0, y: 0, z: -100 } });
+   }
 
    async onLoad(game: GameScriptAPI): Promise<void> {
       this._lampProp = await game.prop.spawn('Lamparina', {
