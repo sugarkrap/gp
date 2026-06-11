@@ -982,25 +982,12 @@ export class ThreeService {
       }
       // Warm GPU resources while the prop is (typically) parked off-screen so
       // its first visible frame — e.g. right after mountTo — doesn't hitch on
-      // pipeline compilation and uploads.
+      // pipeline compilation and texture uploads.
       {
          const entry = this.entitiesSvc.spawnEntries.find(
             (e) => e.id === propId,
          );
-         const renderer = this.sceneSvc.renderer as
-            | {
-                 compileAsync?: (
-                    scene: THREE.Object3D,
-                    camera: THREE.Camera,
-                    targetScene?: THREE.Scene | null,
-                 ) => Promise<unknown>;
-              }
-            | undefined;
-         if (entry && renderer?.compileAsync && this.sceneSvc.camera) {
-            void renderer
-               .compileAsync(entry.group, this.sceneSvc.camera, this.sceneSvc.scene)
-               .catch(() => {});
-         }
+         if (entry) void this._warmupPropGpu(entry.group);
       }
       const reserved = new Set(['scale', 'position', 'rotation', 'collision', 'physics']);
       for (const [nodePath, val] of Object.entries(options ?? {})) {
@@ -1026,6 +1013,72 @@ export class ThreeService {
          }
       }
       return this._makeSpawnedProp(propId);
+   }
+
+   /**
+    * Pre-upload a prop's textures and compile its render pipelines while it is
+    * parked off-screen. Without this, both costs are paid synchronously on the
+    * prop's first visible frame (e.g. right after mountTo) — for texture-heavy
+    * props like the Lamparina (four 2048² PBR maps) that is a visible freeze.
+    */
+   private async _warmupPropGpu(group: THREE.Object3D): Promise<void> {
+      const renderer = this.sceneSvc.renderer as
+         | {
+              initTexture?: (texture: THREE.Texture) => void;
+              compileAsync?: (
+                 scene: THREE.Object3D,
+                 camera: THREE.Camera,
+                 targetScene?: THREE.Scene | null,
+              ) => Promise<unknown>;
+           }
+         | undefined;
+      const camera = this.sceneSvc.camera;
+      if (!renderer || !camera) return;
+
+      // Upload every texture referenced by the prop's materials now; uploads
+      // otherwise happen lazily on first draw.
+      if (renderer.initTexture) {
+         const seen = new Set<THREE.Texture>();
+         group.traverse((node: THREE.Object3D) => {
+            const mesh = node as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            const mats = Array.isArray(mesh.material)
+               ? mesh.material
+               : [mesh.material];
+            for (const m of mats) {
+               if (!m) continue;
+               for (const value of Object.values(
+                  m as unknown as Record<string, unknown>,
+               )) {
+                  const tex = value as THREE.Texture | null;
+                  if (!tex?.isTexture || seen.has(tex)) continue;
+                  seen.add(tex);
+                  try {
+                     renderer.initTexture!(tex);
+                  } catch {
+                     // best-effort warm-up only
+                  }
+               }
+            }
+         });
+      }
+
+      if (!renderer.compileAsync) return;
+      // compileAsync projects the scene through the camera and honours frustum
+      // culling, and parked props sit off-screen — lift culling for the
+      // duration of the warm-up so their pipelines actually get compiled.
+      const restore: Array<[THREE.Object3D, boolean]> = [];
+      group.traverse((node: THREE.Object3D) => {
+         restore.push([node, node.frustumCulled]);
+         node.frustumCulled = false;
+      });
+      try {
+         await renderer.compileAsync(group, camera, this.sceneSvc.scene);
+      } catch {
+         // best-effort warm-up only
+      } finally {
+         for (const [node, culled] of restore) node.frustumCulled = culled;
+      }
    }
 
    /** Remove a previously spawned prop by its instance ID. */
