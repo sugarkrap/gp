@@ -2044,6 +2044,10 @@ export class ThreeService {
          );
       }
       this.entitiesSvc.setPropLightAnimation(entry.group, light, options);
+      console.log(
+         `[prop.setLight] '${lightName}' on '${nameOrId}' updated:`,
+         options,
+      );
    }
 
    /** Remove a light from a prop by light name. */
