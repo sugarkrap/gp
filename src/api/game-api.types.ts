@@ -477,15 +477,21 @@ export interface PropAPI {
     */
    spawn(name: _ModelName, options?: SpawnPropOptions): Promise<SpawnedProp>;
    /**
-    * Mount a spawned prop onto another model or prop.
+    * Mount a prop onto another model or prop.
     *
-    * `propThatWillBeMountedNameOrId` can be a model display name or a prop ID.
-    * `targetModelNameOrPropId` can be a model display name or a prop ID.
+    * Both `propThatWillBeMountedNameOrId` and `targetModelNameOrPropId`
+    * resolve against any spawn entry: a `prop.spawn()` ID, a `loadModel()`
+    * singleton's display name, or the name of an object placed in the scene
+    * via the editor (e.g. `'INTERACTIVE_LAMP'`). Mounting an editor-placed
+    * object reparents it in place — no extra spawn is needed, its GPU
+    * resources are already resident, and its static collision bounds are
+    * suspended while mounted and restored on `unmount()`.
     *
     * If `targetMountPointName` is given, the prop snaps to that mount point.
     * If `targetBoneToMount` is given, the prop parents to that bone.
     * If neither is given, the prop mounts to the target's origin.
-    * `position` and `rotation` apply additional local offsets.
+    * `position` and `rotation` apply additional local offsets; `scale`
+    * defaults to preserving the prop's current scale.
     */
    mountTo(
       propThatWillBeMountedNameOrId: string,

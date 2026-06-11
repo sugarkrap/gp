@@ -1,9 +1,4 @@
-import type {
-   GameScript,
-   GameScriptAPI,
-   PreloadAPI,
-   SpawnedProp,
-} from '../api/game-api.types';
+import type { GameScript, GameScriptAPI } from '../api/game-api.types';
 import { UI, CONVERSATION, GameInput } from '../api/game-api.types';
 import {
    Action,
@@ -31,28 +26,18 @@ export class CubeTalkingScript implements GameScript {
    private _prevFacingName: string | null = null;
    private _interacting = false;
    private currentlyFacingInteractive: INTERACTIBLE | null = null;
-   private _lampProp: SpawnedProp | null = null;
+   private _lampPickedUp = false;
 
-   preload(game: PreloadAPI): void {
-      // Park the preload singleton in the shadow realm alongside the weapons
-      // (loadModel spawns a visible named instance — at origin by default,
-      // which left a stray full-size Lamparina in the scene). The actual
-      // mountable prop is spawned below through the shared GLTF cache.
-      game.loadModel('Lamparina', { position: { x: 0, y: 0, z: -100 } });
-   }
-
-   async onLoad(game: GameScriptAPI): Promise<void> {
-      this._lampProp = await game.prop.spawn('Lamparina', {
-         position: { x: 0, y: 0, z: -100 },
-         collision: false,
-      });
-
+   onLoad(game: GameScriptAPI): void {
       game.onEvent('lamp:mount', ({ model }: { model: string }) => {
-         this._lampProp?.mountTo(model, {
+         // Mount the editor-placed decoration lamp itself — no spawn needed,
+         // and its GPU resources are already resident since it's on screen.
+         // Its scale (and collision bounds, restored on unmount) carry over
+         // from the editor placement.
+         game.prop.mountTo('INTERACTIVE_LAMP', model, {
             targetMountPointName: 'Lantern',
             position: [0, 0, 0],
             rotation: [0, 0, 0],
-            scale: [0.1, 0.1, 0.1],
          });
       });
    }
@@ -70,7 +55,12 @@ export class CubeTalkingScript implements GameScript {
 
       console.log('Facing object changed:', currentName);
 
-      if (currentName?.includes('INTERACTIVE_')) {
+      // The mounted lamp dangles within facing range of the player forever —
+      // stop treating it as interactive once picked up.
+      const inertPickedUpLamp =
+         this._lampPickedUp && currentName === 'INTERACTIVE_LAMP';
+
+      if (currentName?.includes('INTERACTIVE_') && !inertPickedUpLamp) {
          const interactibleKey = currentName.replace('INTERACTIVE_', '');
          const interactible =
             INTERACTIBLE[interactibleKey as keyof typeof INTERACTIBLE];
@@ -95,8 +85,12 @@ export class CubeTalkingScript implements GameScript {
    onKeyPressed(key: string, game: GameScriptAPI): void {
       if (key !== 'KeyE' || this._interacting) return;
 
-      if (this.currentlyFacingInteractive === INTERACTIBLE.LAMP) {
+      if (
+         this.currentlyFacingInteractive === INTERACTIBLE.LAMP &&
+         !this._lampPickedUp
+      ) {
          console.log('Interacted with lamp!');
+         this._lampPickedUp = true;
          game.emitEvent('player:pickupLamp');
       }
       /* if (this._prevFacingName !== 'dummyCube') return;
