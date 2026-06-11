@@ -10,23 +10,33 @@ import {
 } from './definitions/interactibles-registry';
 
 /**
- * Manages the full interaction lifecycle with the object named "dummyCube".
+ * Lantern pickup lifecycle, plus the generic interactible facing/tooltip
+ * handling (and the dormant dummyCube conversation flow it grew out of).
+ *
+ * Owns the carried-lantern state: once `lamp:mount` reparents the lamp onto
+ * the player, `lantern:held` is broadcast so player.ts can keep the left-arm
+ * carry slot on the holding-lantern animation for as long as it is carried.
  *
  * Proximity detection (update):
- *   - Facing cube within 2 m → CROSSHAIR.INTERACTIVE
+ *   - Facing an INTERACTIVE_* object within 2 m → CROSSHAIR.INTERACTIVE
  *   - Not facing → CROSSHAIR.DEFAULT
  *
  * Interaction start (onKeyPressed E):
- *   - Freeze FPS controller, show conversation, hide crosshair.
+ *   - Lamp: play the pickup animation (player.ts) which fires `lamp:mount`.
  *
  * Interaction end (onInputEvent CLOSE, sent by ConversationComponent):
  *   - Unfreeze FPS controller, reset state so update() re-evaluates.
  */
-export class CubeTalkingScript implements GameScript {
+export class LanternScript implements GameScript {
    private _prevFacingName: string | null = null;
    private _interacting = false;
    private currentlyFacingInteractive: INTERACTIBLE | null = null;
    private _lampPickedUp = false;
+
+   /** Whether the lantern currently hangs from the player's hand. */
+   get lanternHeld(): boolean {
+      return this._lampPickedUp;
+   }
 
    onLoad(game: GameScriptAPI): void {
       game.onEvent('lamp:mount', ({ model }: { model: string }) => {
@@ -39,6 +49,9 @@ export class CubeTalkingScript implements GameScript {
             position: [0.06, 0.84, -0.14],
             rotation: [0, 0, 0],
          });
+         // Mounted: broadcast the carried state so player.ts switches the
+         // left-arm carry animation (and keeps it for as long as it's held).
+         game.emitEvent('lantern:held', { held: true });
       });
    }
 
@@ -115,4 +128,4 @@ export class CubeTalkingScript implements GameScript {
    }
 }
 
-export default CubeTalkingScript;
+export default LanternScript;

@@ -336,6 +336,7 @@ class Weapons implements GameScript {
       await Promise.all(
          Object.keys(weapons).map(async (weapon) => {
             const modelName = weapons[weapon as WEAPON]!.model;
+            if (!modelName) return; // animation-only weapon (empty hands)
             const prop = await game.prop.spawn(modelName, {
                position: { x: 0, y: 0, z: -100 },
                collision: false,
