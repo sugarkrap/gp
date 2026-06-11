@@ -36,7 +36,7 @@ export class CubeTalkingScript implements GameScript {
          // from the editor placement.
          game.prop.mountTo('INTERACTIVE_LAMP', model, {
             targetMountPointName: 'Lantern',
-            position: [0, 0, 0],
+            position: [0.06, 0.84, -0.14],
             rotation: [0, 0, 0],
          });
       });
