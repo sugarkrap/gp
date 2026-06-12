@@ -37,6 +37,8 @@ class Weapons implements GameScript {
 
    private current: WEAPON = WEAPON.EMPTY_HAND;
    private mountedProp: SpawnedProp | null = null;
+   /** True while pickup.ts is carrying an object — the wheel belongs to it. */
+   private itemHeld = false;
    private leftHandLantern = false; // this is going to be a hassle for the animation blending, and overall for animating from one state to another
 
    private switchCooldownTimer: ReturnType<typeof setTimeout> | null = null;
@@ -175,6 +177,8 @@ class Weapons implements GameScript {
    }
 
    private cycleWeapon(game: GameScriptAPI, direction: 1 | -1) {
+      // While an object is carried (pickup.ts), the wheel rotates it instead.
+      if (this.itemHeld) return;
       if (this.canSwitch()) {
          const weapons = Object.values(WEAPON);
 
@@ -357,6 +361,10 @@ class Weapons implements GameScript {
 
       game.onEvent('weapon:unmount', () => {
          this.onWeaponUnmountRequest();
+      });
+
+      game.onEvent<{ held: boolean }>('pickup:held', ({ held }) => {
+         this.itemHeld = held;
       });
    }
 

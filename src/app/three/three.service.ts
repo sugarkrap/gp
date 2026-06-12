@@ -2087,6 +2087,37 @@ export class ThreeService {
    }
 
    /**
+    * Rotate a mounted prop by a delta, applied in the mount parent/anchor's
+    * space (premultiplied), so e.g. `[0, 15, 0]` always turns the prop about
+    * the anchor's vertical axis regardless of its current orientation. On a
+    * lagged mount the lag smooths the step.
+    */
+   propRotateMount(
+      nameOrId: string,
+      rotation: NonNullable<PropMountOptions['rotation']>,
+   ): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.rotateMount] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      if (!entry.mountedTo) {
+         console.warn(
+            `[prop.rotateMount] Prop '${nameOrId}' is not mounted.`,
+         );
+         return;
+      }
+      const quat = ThreeService._parseRotation(rotation);
+      const lag = this._laggedMounts.find((m) => m.spawnId === entry.id);
+      if (lag) {
+         lag.localQuaternion.premultiply(quat);
+         return;
+      }
+      entry.group.quaternion.premultiply(quat);
+      entry.group.updateWorldMatrix(true, false);
+   }
+
+   /**
     * Attach a new light under a prop. Source resolution matches mountTo:
     * spawn id, loadModel singleton name, or editor-placed object name.
     */

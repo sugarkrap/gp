@@ -90,6 +90,10 @@ export class GameApiService {
          propId: string,
          rotation: Parameters<PropAPI['setMountRotation']>[1],
       ) => this.threeSvc.propSetMountRotation(propId, rotation),
+      rotateMount: (
+         propId: string,
+         rotation: Parameters<PropAPI['rotateMount']>[1],
+      ) => this.threeSvc.propRotateMount(propId, rotation),
       addLight: (
          propId: string,
          type: PropLightType,
@@ -448,6 +452,10 @@ export class GameApiService {
                propId: string,
                rotation: Parameters<PropAPI['setMountRotation']>[1],
             ) => this.threeSvc.propSetMountRotation(propId, rotation),
+            rotateMount: (
+               propId: string,
+               rotation: Parameters<PropAPI['rotateMount']>[1],
+            ) => this.threeSvc.propRotateMount(propId, rotation),
             addLight: (
                propId: string,
                type: PropLightType,

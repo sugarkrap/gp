@@ -530,6 +530,20 @@ export interface PropAPI {
          | { x: number; y: number; z: number },
    ): void;
    /**
+    * Rotate a mounted prop by a delta in the mount parent/anchor's space —
+    * `[0, 15, 0]` always turns it about the anchor's vertical axis, whatever
+    * its current orientation. Lagged mounts smooth the step. Same rotation
+    * formats as `setMountRotation`.
+    */
+   rotateMount(
+      propNameOrId: string,
+      rotation:
+         | [number, number, number]
+         | [number, number, number, number]
+         | { x: number; y: number; z: number; w: number }
+         | { x: number; y: number; z: number },
+   ): void;
+   /**
     * Attach a new light under a prop (spawned, `loadModel()` singleton, or
     * editor-placed object — same resolution as `mountTo`). See
     * `SpawnedProp.add('light', ...)` for the pipeline-rebuild caveat.
