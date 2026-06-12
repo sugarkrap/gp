@@ -69,6 +69,9 @@ export class PickupScript implements GameScript {
 
       game.prop.mountTo(obj.id, 'Rose FBX', {
          targetBonesMidpoint: ['J_Bip_L_Hand', 'J_Bip_R_Hand'],
+         // Anchor space only yaws with the player, so -Y is world-down:
+         // carry the object just under the hands rather than between them.
+         position: [0, -0.25, 0],
          lag: { weight: 0.5 },
       });
       this._heldId = obj.id;
