@@ -43,6 +43,20 @@ interface _LaggedMount {
    weight: number; // 0 = instant (no lag), 1 = very slow
 }
 
+/**
+ * A scene-root virtual anchor tracking the midpoint of two bones (e.g. both
+ * hands), used by `PropMountOptions.targetBonesMidpoint`. Position follows
+ * the bone midpoint each frame; orientation follows the target model's root
+ * so a carried prop yaws with its holder.
+ */
+interface _MidpointAnchor {
+   spawnId: string;
+   anchor: THREE.Object3D;
+   boneA: THREE.Object3D;
+   boneB: THREE.Object3D;
+   targetGroup: THREE.Object3D;
+}
+
 
 
 export type { SpawnEntry, EntityEntry };
@@ -107,6 +121,9 @@ export class ThreeService {
 
    /** Lagged mounts: props that lerp toward a target bone instead of hard-parenting. */
    private _laggedMounts: _LaggedMount[] = [];
+
+   /** Virtual anchors for midpoint-of-two-bones mounts (carried items). */
+   private _midpointAnchors: _MidpointAnchor[] = [];
 
    /** Scratch quaternions reused each frame to avoid per-frame allocation. */
    private static readonly _tmpQA = new THREE.Quaternion();
@@ -1651,6 +1668,53 @@ export class ThreeService {
       this._laggedMounts = this._laggedMounts.filter((m) => m.spawnId !== spawnId);
    }
 
+   /** Parse the PropMountOptions.rotation formats into a quaternion. */
+   private static _parseRotation(
+      r: NonNullable<PropMountOptions['rotation']>,
+   ): THREE.Quaternion {
+      if (Array.isArray(r)) {
+         if (r.length === 3) {
+            const deg = Math.PI / 180;
+            return new THREE.Quaternion().setFromEuler(
+               new THREE.Euler(r[0] * deg, r[1] * deg, r[2] * deg),
+            );
+         }
+         return new THREE.Quaternion(r[0], r[1], r[2], r[3]);
+      }
+      if ('w' in r) return new THREE.Quaternion(r.x, r.y, r.z, r.w);
+      return new THREE.Quaternion().setFromEuler(new THREE.Euler(r.x, r.y, r.z));
+   }
+
+   private static readonly _midTmpA = new THREE.Vector3();
+   private static readonly _midTmpB = new THREE.Vector3();
+
+   /** Snap a midpoint anchor to its bones (position) and target root (yaw). */
+   private _updateMidpointAnchor(rec: _MidpointAnchor): void {
+      rec.boneA.updateWorldMatrix(true, false);
+      rec.boneB.updateWorldMatrix(true, false);
+      const a = ThreeService._midTmpA.setFromMatrixPosition(
+         rec.boneA.matrixWorld,
+      );
+      const b = ThreeService._midTmpB.setFromMatrixPosition(
+         rec.boneB.matrixWorld,
+      );
+      rec.anchor.position.copy(a).add(b).multiplyScalar(0.5);
+      rec.targetGroup.getWorldQuaternion(rec.anchor.quaternion);
+      rec.anchor.updateWorldMatrix(false, false);
+   }
+
+   private _updateMidpointAnchors(): void {
+      for (const rec of this._midpointAnchors) this._updateMidpointAnchor(rec);
+   }
+
+   private _clearMidpointAnchor(spawnId: string): void {
+      this._midpointAnchors = this._midpointAnchors.filter((m) => {
+         if (m.spawnId !== spawnId) return true;
+         m.anchor.parent?.remove(m.anchor);
+         return false;
+      });
+   }
+
    private static readonly _lagTmpVec = new THREE.Vector3();
    private static readonly _lagTmpQuat = new THREE.Quaternion();
    private static readonly _lagTmpMat = new THREE.Matrix4();
@@ -1703,14 +1767,54 @@ export class ThreeService {
          return;
       }
 
+      // Re-mounting: drop stale lag/anchor records from a previous mount.
+      this._clearLaggedMount(sourceEntry.id);
+      this._clearMidpointAnchor(sourceEntry.id);
+
       const sourceGroup = sourceEntry.group;
+      // Captured before reparenting so midpoint mounts can preserve the
+      // prop's world orientation at grab time.
+      const preMountWorldQuat = sourceGroup.getWorldQuaternion(
+         new THREE.Quaternion(),
+      );
       let parentObj: THREE.Object3D = targetEntry.group;
       const basePos = new THREE.Vector3(0, 0, 0);
       const baseQuat = new THREE.Quaternion(0, 0, 0, 1);
       let mountPointUsed = false;
+      let midpointUsed = false;
+
+      // Midpoint-of-two-bones anchor? Takes precedence over mount points/bones.
+      if (options?.targetBonesMidpoint) {
+         const [nameA, nameB] = options.targetBonesMidpoint;
+         const boneA =
+            this.findBone(targetEntry.name, nameA) ??
+            targetEntry.group.getObjectByName(nameA);
+         const boneB =
+            this.findBone(targetEntry.name, nameB) ??
+            targetEntry.group.getObjectByName(nameB);
+         if (boneA && boneB && this.sceneSvc.scene) {
+            const anchor = new THREE.Object3D();
+            this.sceneSvc.scene.add(anchor);
+            const rec: _MidpointAnchor = {
+               spawnId: sourceEntry.id,
+               anchor,
+               boneA,
+               boneB,
+               targetGroup: targetEntry.group,
+            };
+            this._midpointAnchors.push(rec);
+            this._updateMidpointAnchor(rec);
+            parentObj = anchor;
+            midpointUsed = true;
+         } else {
+            console.warn(
+               `[prop.mountTo] Midpoint bones '${nameA}'/'${nameB}' not found on '${targetNameOrId}', mounting to model root.`,
+            );
+         }
+      }
 
       // Mount point?
-      if (options?.targetMountPointName) {
+      if (!midpointUsed && options?.targetMountPointName) {
          const mount = targetEntry.collisionData?.mounts?.find(
             (m) => m.name === options!.targetMountPointName,
          );
@@ -1749,7 +1853,7 @@ export class ThreeService {
       }
 
       // Bone attachment? (explicit override)
-      if (options?.targetBoneToMount) {
+      if (!midpointUsed && options?.targetBoneToMount) {
          const bone =
             this.findBone(targetEntry.name, options.targetBoneToMount) ??
             targetEntry.group.getObjectByName(options.targetBoneToMount);
@@ -1776,25 +1880,7 @@ export class ThreeService {
 
       // Apply user rotation tweak (in model-local space)
       if (options?.rotation) {
-         const r = options.rotation;
-         let tweakQuat: THREE.Quaternion;
-         if (Array.isArray(r)) {
-            if (r.length === 3) {
-               const deg = Math.PI / 180;
-               tweakQuat = new THREE.Quaternion().setFromEuler(
-                  new THREE.Euler(r[0] * deg, r[1] * deg, r[2] * deg),
-               );
-            } else {
-               tweakQuat = new THREE.Quaternion(r[0], r[1], r[2], r[3]);
-            }
-         } else if ('w' in r) {
-            tweakQuat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
-         } else {
-            tweakQuat = new THREE.Quaternion().setFromEuler(
-               new THREE.Euler(r.x, r.y, r.z),
-            );
-         }
-         baseQuat.multiply(tweakQuat);
+         baseQuat.multiply(ThreeService._parseRotation(options.rotation));
       }
 
       // Preserve local scale across reparenting, unless overridden.
@@ -1808,10 +1894,23 @@ export class ThreeService {
       }
       parentObj.add(sourceGroup);
 
-      // If parenting to a bone, convert basePos/baseQuat from model-local to bone-local.
-      // The mount point data is stored in model-local space, but once reparented to a bone
-      // the source's position/quaternion are interpreted in the bone's local space.
-      if (parentObj !== targetEntry.group) {
+      if (midpointUsed) {
+         // Anchor space (anchor is scene-root, so its local == world): place
+         // the prop at the anchor plus the user offset, and keep its
+         // grab-time world orientation unless a rotation was specified.
+         sourceGroup.position.copy(userPosOffset);
+         if (options?.rotation) {
+            sourceGroup.quaternion.copy(baseQuat);
+         } else {
+            sourceGroup.quaternion
+               .copy(parentObj.quaternion)
+               .invert()
+               .multiply(preMountWorldQuat);
+         }
+      } else if (parentObj !== targetEntry.group) {
+         // If parenting to a bone, convert basePos/baseQuat from model-local to bone-local.
+         // The mount point data is stored in model-local space, but once reparented to a bone
+         // the source's position/quaternion are interpreted in the bone's local space.
          // Find the skeleton that owns this bone to access its bind-pose inverse matrices.
          // Using the bind-pose (boneInverses) rather than the current animated matrixWorld
          // makes the mount position independent of what animation frame is playing at mount time.
@@ -1945,7 +2044,46 @@ export class ThreeService {
       sourceEntry.mountedTo = undefined;
       this.entitiesSvc.updateStaticBounds(sourceEntry.id);
 
+      // Physics props resume simulation from rest at the release point, so an
+      // object released mid-air falls; static props simply stay put.
+      if (sourceEntry.physics?.position || sourceEntry.physics?.rotation) {
+         sourceEntry.physicVelocity?.set(0, 0, 0);
+         sourceEntry.physicAngularVelocity?.set(0, 0, 0);
+         this._wakeProp(sourceEntry);
+      }
+
       this._clearLaggedMount(sourceEntry.id);
+      this._clearMidpointAnchor(sourceEntry.id);
+   }
+
+   /**
+    * Re-orient a mounted prop relative to its mount parent/anchor. On a
+    * lagged mount the lag itself smooths the change — an in-place tween
+    * toward the new orientation. Accepts PropMountOptions.rotation formats.
+    */
+   propSetMountRotation(
+      nameOrId: string,
+      rotation: NonNullable<PropMountOptions['rotation']>,
+   ): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.setMountRotation] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      if (!entry.mountedTo) {
+         console.warn(
+            `[prop.setMountRotation] Prop '${nameOrId}' is not mounted.`,
+         );
+         return;
+      }
+      const quat = ThreeService._parseRotation(rotation);
+      const lag = this._laggedMounts.find((m) => m.spawnId === entry.id);
+      if (lag) {
+         lag.localQuaternion.copy(quat);
+         return;
+      }
+      entry.group.quaternion.copy(quat);
+      entry.group.updateWorldMatrix(true, false);
    }
 
    /**
@@ -2902,6 +3040,7 @@ export class ThreeService {
 
       this._updatePhysicsProps(delta);
       this.entitiesSvc.updateAnimations(delta);
+      this._updateMidpointAnchors();
       this._updateLaggedMounts(delta);
       this._updateSfx(delta);
       this.entitiesSvc.separate(0.7);
@@ -3056,6 +3195,7 @@ export class ThreeService {
       this._scriptApis = new WeakMap<GameScript, GameScriptAPI>();
       this._scriptActions.clear();
       this._laggedMounts = [];
+      this._midpointAnchors = [];
       this.clearSfx();
       if (this._splashTexture) {
          this._splashTexture.dispose();

@@ -12,12 +12,7 @@ import {
 } from '../api/game-api.types';
 import bonesCamera from './definitions/bone-camera-registry.model';
 import { WEAPON, weapons } from './definitions/weapon-registry';
-import {
-   fpsCarryAnimations,
-   fpsCarryClips,
-   playFPS,
-   ROSE_CENTER_BONES,
-} from './animations';
+import { fpsCarryClips, playFPS } from './animations';
 
 enum PlayerSpecialAction {
    WALK_CROUCH = `${PLAYER_ACTION.CROUCHING}${PLAYER_ACTION.WALKING}`,
@@ -39,12 +34,8 @@ export const animationsTPS: Partial<
 export class PlayerScript implements GameScript {
    private currentTPSAnimation: AnimationClipsFor<'Rose FBX'> | null = null;
    private currentWeapon: WEAPON = WEAPON.EMPTY_HAND; // this really shouldn't be here...
-   /** Whether the lantern hangs from the left hand — fed by lantern.ts. */
+   /** Whether the lantern hangs from the left hand — see lantern:held. */
    private lanternHeld = false;
-
-   private get fpsIdleAnim(): AnimationClipsFor<'Rose FBX'> {
-      return fpsCarryAnimations.free.idle;
-   }
 
    animateForOthers(
       game: GameScriptAPI,
@@ -199,47 +190,13 @@ export class PlayerScript implements GameScript {
          this.onPlayerWeaponUseStop(game, weapon);
       });
 
-      game.onEvent('player:pickupLamp', () => {
-         if (!this.currentTPSAnimation) return;
-         const pickupAnim = animationsTPS[PlayerSpecialAction.PICKUP]!;
-         const fpsIdle = this.fpsIdleAnim;
-         game.animate(
-            'Rose FBX',
-            [this.currentTPSAnimation, fpsIdle, pickupAnim],
-            {
-               duration: 300,
-               easing: 'bezier',
-               mustCompleteOnce: true,
-               loop: false,
-               blending: {
-                  [this.currentTPSAnimation]: { lowerBodyAnimation: true },
-                  [fpsIdle]: { upperRightAnimation: true },
-                  [pickupAnim]: {
-                     upperLeftAnimation: true,
-                     include: ROSE_CENTER_BONES,
-                  },
-               },
-            },
-         );
-      });
-
-      // lantern.ts owns the carried state and reports it here so the carry
-      // slot switches between free hands and the holding-lantern clip.
+      // The carry slot still reacts to lantern:held if anything emits it
+      // (the classic pickup flow in pickup.ts no longer does — items are
+      // carried between the hands via a lagged midpoint mount instead).
       game.onEvent<{ held: boolean }>('lantern:held', ({ held }) => {
          this.lanternHeld = held;
          this.playCurrentFPS(game);
       });
-
-      game.animate.onEvent(
-         animationsTPS[PlayerSpecialAction.PICKUP]!,
-         'PickupMarker',
-         () => {
-            // lantern.ts mounts the lamp and emits lantern:held synchronously,
-            // so the refresh below already composes with the lantern clip.
-            game.emitEvent('lamp:mount', { model: 'Rose FBX' });
-            this.onPlayerWeaponUseStop(game, this.currentWeapon);
-         },
-      );
    }
 
    update(_game: GameScriptAPI): void {

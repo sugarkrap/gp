@@ -442,6 +442,15 @@ export interface PropMountOptions {
    targetMountPointName?: string;
    /** Name of a bone on the target model to parent to. */
    targetBoneToMount?: string;
+   /**
+    * Mount to a virtual anchor at the midpoint of two bones on the target
+    * (e.g. `['J_Bip_L_Hand', 'J_Bip_R_Hand']` to carry an item between the
+    * hands). The anchor follows the bones each frame and inherits the target
+    * model's yaw. Unless `rotation` is given, the prop keeps the world
+    * orientation it had when mounted (it turns along with the target).
+    * Takes precedence over `targetMountPointName`/`targetBoneToMount`.
+    */
+   targetBonesMidpoint?: [string, string];
    /** Local position offset applied on top of the mount point / bone origin. */
    position?: [number, number, number] | { x: number; y: number; z: number };
    /** Local rotation offset applied on top of the mount point / bone origin.
@@ -500,9 +509,26 @@ export interface PropAPI {
    ): void;
    /**
     * Unmount a previously mounted prop and restore it as an independent
-    * world-root object with collision bounds re-enabled.
+    * world-root object with collision bounds re-enabled. Physics props are
+    * woken with zeroed velocity, so one released mid-air falls from rest;
+    * static props stay where they were released.
     */
    unmount(propThatWillBeUnmountedNameOrId: string): void;
+   /**
+    * Re-orient a mounted prop relative to its mount parent/anchor.
+    * On a lagged mount the change is smoothed by the lag itself, producing a
+    * tween toward the new orientation (e.g. `[0, 0, 0]` straightens a held
+    * item to face the way its holder faces). Accepts the same rotation
+    * formats as `PropMountOptions.rotation`.
+    */
+   setMountRotation(
+      propNameOrId: string,
+      rotation:
+         | [number, number, number]
+         | [number, number, number, number]
+         | { x: number; y: number; z: number; w: number }
+         | { x: number; y: number; z: number },
+   ): void;
    /**
     * Attach a new light under a prop (spawned, `loadModel()` singleton, or
     * editor-placed object — same resolution as `mountTo`). See
