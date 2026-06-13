@@ -1773,9 +1773,12 @@ export class ThreeService {
 
       const sourceGroup = sourceEntry.group;
       // Captured before reparenting so midpoint mounts can preserve the
-      // prop's world orientation at grab time.
+      // prop's world transform at grab time (used as the lag starting point).
       const preMountWorldQuat = sourceGroup.getWorldQuaternion(
          new THREE.Quaternion(),
+      );
+      const preMountWorldPos = sourceGroup.getWorldPosition(
+         new THREE.Vector3(),
       );
       let parentObj: THREE.Object3D = targetEntry.group;
       const basePos = new THREE.Vector3(0, 0, 0);
@@ -1978,14 +1981,12 @@ export class ThreeService {
          const w = options.lag === true ? 0.7 : (options.lag.weight ?? 0.7);
          const localPos  = sourceGroup.position.clone();
          const localQuat = sourceGroup.quaternion.clone();
-         const worldPos  = new THREE.Vector3();
-         const worldQuat = new THREE.Quaternion();
-         sourceGroup.getWorldPosition(worldPos);
-         sourceGroup.getWorldQuaternion(worldQuat);
          parentObj.remove(sourceGroup);
          this.sceneSvc.scene?.add(sourceGroup);
-         sourceGroup.position.copy(worldPos);
-         sourceGroup.quaternion.copy(worldQuat);
+         // Start at the pre-grab world transform so the prop tweens smoothly
+         // from where it was instead of snapping to the hands on frame 1.
+         sourceGroup.position.copy(preMountWorldPos);
+         sourceGroup.quaternion.copy(preMountWorldQuat);
          this._laggedMounts.push({ spawnId: sourceEntry.id, targetObj: parentObj, localPosition: localPos, localQuaternion: localQuat, weight: w });
       }
    }

@@ -68,7 +68,7 @@ export class PickupScript implements GameScript {
          // Anchor space only yaws with the player, so -Y is world-down:
          // carry the object a bit under the hands rather than between them.
          position: [0, -0.4, 0],
-         lag: { weight: 0.5 },
+         lag: { weight: 0.001 },
       });
       this._heldId = obj.id;
       game.emitEvent('pickup:held', { held: true });
