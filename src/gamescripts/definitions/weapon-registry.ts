@@ -10,7 +10,7 @@ export const weapons: Partial<Record<WEAPON, WeaponDefinition<ModelName>>> = {
    // Empty hands are a weapon like any other: no model to mount, just the
    // right-arm resting clip for the FPS animation composition.
    [WEAPON.EMPTY_HAND]: {
-      label: 'Empty hands',
+      label: 'Hands',
       animations: {
          fpsIdle: 'FPS idle 3',
       },

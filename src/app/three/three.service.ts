@@ -1734,11 +1734,18 @@ export class ThreeService {
          tmpMat.premultiply(m.targetObj.matrixWorld);
          tmpVec.setFromMatrixPosition(tmpMat);
          tmpQuat.setFromRotationMatrix(tmpMat);
-         // Exponential lerp: weight=0→instant, weight=1→very slow
-         const k = Math.max(0.5, (1 - m.weight) * 12);
-         const t = 1 - Math.exp(-k * delta);
-         entry.group.position.lerp(tmpVec, t);
-         entry.group.quaternion.slerp(tmpQuat, t);
+         // Exponential lerp toward target. weight=0 snaps instantly;
+         // weight=1 is very slow. k range: 0→∞ so small weights feel snappy.
+         if (m.weight <= 0) {
+            entry.group.position.copy(tmpVec);
+            entry.group.quaternion.copy(tmpQuat);
+         } else {
+            // Map (0,1] weight to (∞,0] k via reciprocal so low weights are fast.
+            const k = (1 - m.weight) / m.weight * 6;
+            const t = 1 - Math.exp(-k * delta);
+            entry.group.position.lerp(tmpVec, t);
+            entry.group.quaternion.slerp(tmpQuat, t);
+         }
       }
    }
 
