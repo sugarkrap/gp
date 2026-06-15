@@ -1901,5 +1901,115 @@
     "defaultColor": "#ffffff",
     "modelUrl": "/models/old-low-poly-lantern/old-low-poly-lantern.gltf",
     "previewUrl": "/models/old-low-poly-lantern/old-low-poly-lantern_preview.png"
+  },
+  {
+    "id": "obj-model-props-body",
+    "name": "Body",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/body.gltf",
+    "previewUrl": "/models/props/body_preview.png"
+  },
+  {
+    "id": "obj-model-props-handle",
+    "name": "Handle",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/handle.gltf",
+    "previewUrl": "/models/props/handle_preview.png"
+  },
+  {
+    "id": "obj-model-props-nuts",
+    "name": "Nuts",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/nuts.gltf",
+    "previewUrl": "/models/props/nuts_preview.png"
+  },
+  {
+    "id": "obj-model-props-nuts1",
+    "name": "Nuts1",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/nuts1.gltf",
+    "previewUrl": "/models/props/nuts1_preview.png"
+  },
+  {
+    "id": "obj-model-props-support1",
+    "name": "Support1",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/support1.gltf",
+    "previewUrl": "/models/props/support1_preview.png"
+  },
+  {
+    "id": "obj-model-props-support2",
+    "name": "Support2",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/support2.gltf",
+    "previewUrl": "/models/props/support2_preview.png"
+  },
+  {
+    "id": "obj-model-props-support3",
+    "name": "Support3",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/support3.gltf",
+    "previewUrl": "/models/props/support3_preview.png"
+  },
+  {
+    "id": "obj-model-props-support4",
+    "name": "Support4",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/support4.gltf",
+    "previewUrl": "/models/props/support4_preview.png"
+  },
+  {
+    "id": "obj-model-props-support5",
+    "name": "Support5",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/support5.gltf",
+    "previewUrl": "/models/props/support5_preview.png"
+  },
+  {
+    "id": "obj-model-props-bucket",
+    "name": "Bucket",
+    "type": "model",
+    "kind": "mesh",
+    "category": "static",
+    "subcategory": "props",
+    "defaultColor": "#ffffff",
+    "modelUrl": "/models/props/bucket.gltf",
+    "previewUrl": "/models/props/bucket_preview.png"
   }
 ]

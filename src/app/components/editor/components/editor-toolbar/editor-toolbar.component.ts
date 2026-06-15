@@ -20,6 +20,7 @@ import { PropAnimationService } from "../terrain-editor/services/prop-animation.
 import { BoundsService } from "../terrain-editor/services/bounds.service";
 import { PropCamerasService } from "../terrain-editor/services/prop-cameras.service";
 import { PropMountsService } from "../terrain-editor/services/prop-mounts.service";
+import { PropWaterZonesService } from "../terrain-editor/services/prop-water-zones.service";
 import { EditorTool } from "../../editor.types";
 import { BrushMode, BrushShape, PaintBrushType } from "../terrain-editor/terrain.types";
 import {
@@ -56,6 +57,7 @@ export class EditorToolbarComponent {
   boundsSvc = inject(BoundsService);
   camerasSvc = inject(PropCamerasService);
   mountsSvc = inject(PropMountsService);
+  waterZonesSvc = inject(PropWaterZonesService);
   prefabRegistry = inject(PrefabRegistryService);
 
   /** Color-only textures paint as localized per-vertex decals. */

@@ -360,6 +360,60 @@ export class GameEntitiesService {
       return threeLight;
    }
 
+   private static readonly _waterZonePlaneGeo = (() => {
+      const g = new THREE.PlaneGeometry(1, 1);
+      g.rotateX(-Math.PI / 2);
+      return g;
+   })();
+
+   private static readonly _waterZoneCircleGeo = (() => {
+      const g = new THREE.CircleGeometry(0.5, 48);
+      g.rotateX(-Math.PI / 2);
+      return g;
+   })();
+
+   /**
+    * Create a horizontal plane mesh for each authored water zone, parent them
+    * to the model root, and register them in `root.userData['waterZoneMeshes']`
+    * (a `Map<string, THREE.Mesh>`) so `propSetWaterZoneEnabled` can find them.
+    */
+   attachWaterZones(
+      root: THREE.Group,
+      zones: import('../common/models/water-zone.model').PropWaterZone[],
+   ): void {
+      const meshMap = new Map<string, THREE.Mesh>();
+      for (const zone of zones) {
+         const mat = new THREE.MeshBasicMaterial({
+            color: 0x3399ff,
+            transparent: true,
+            opacity: 0.35,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+         });
+         const geo = zone.shape === 'circle'
+            ? GameEntitiesService._waterZoneCircleGeo
+            : GameEntitiesService._waterZonePlaneGeo;
+         const mesh = new THREE.Mesh(geo, mat);
+         mesh.name = zone.name;
+         mesh.position.set(zone.position[0], zone.position[1], zone.position[2]);
+         mesh.rotation.y = zone.rotation;
+         mesh.scale.set(zone.size[0], 1, zone.size[1]);
+         mesh.visible = zone.enabled;
+         root.add(mesh);
+         meshMap.set(zone.name, mesh);
+      }
+      root.userData['waterZoneMeshes'] = meshMap;
+   }
+
+   /** Toggle a water zone plane on a prop by zone name. */
+   setWaterZoneEnabled(root: THREE.Group, zoneName: string, enabled: boolean): boolean {
+      const meshMap = root.userData['waterZoneMeshes'] as Map<string, THREE.Mesh> | undefined;
+      const mesh = meshMap?.get(zoneName);
+      if (!mesh) return false;
+      mesh.visible = enabled;
+      return true;
+   }
+
    /** Find a light under a prop root by its authored/assigned name. */
    findPropLight(root: THREE.Group, name: string): THREE.Light | undefined {
       let found: THREE.Light | undefined;
@@ -695,6 +749,10 @@ export class GameEntitiesService {
                                  for (const l of data.lights) {
                                     this.attachPropLight(root, l);
                                  }
+                              }
+                              // Attach prop-tool water zones as flat plane meshes.
+                              if (data?.waterZones?.length) {
+                                 this.attachWaterZones(root, data.waterZones);
                               }
                         }
                   }

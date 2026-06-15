@@ -38,16 +38,19 @@ import { PropCamerasComponent } from "../prop-cameras/prop-cameras.component";
 import { PropMountsComponent } from "../prop-mounts/prop-mounts.component";
 import { PropCollisionsComponent } from "../prop-collisions/prop-collisions.component";
 import { PropLightsComponent } from "../prop-lights/prop-lights.component";
+import { PropWaterZonesComponent } from "../prop-water-zones/prop-water-zones.component";
 import { PropAnimationService } from "./services/prop-animation.service";
 import { BoundsService } from "./services/bounds.service";
 import { PropCamerasService } from "./services/prop-cameras.service";
 import { PropMountsService } from "./services/prop-mounts.service";
 import { PropLightsService } from "./services/prop-lights.service";
+import { PropWaterZonesService } from "./services/prop-water-zones.service";
 import { SkeletonOverlay } from "./skeleton-overlay";
 import { BoundsOverlay } from "./bounds-overlay";
 import { CameraOverlay } from "./camera-overlay";
 import { MountOverlay } from "./mount-overlay";
 import { LightOverlay } from "./light-overlay";
+import { WaterZoneOverlay } from "./water-zone-overlay";
 import { BoneMatchDialogComponent } from "../bone-match-dialog/bone-match-dialog.component";
 import {
   loadFbxClip,
@@ -76,6 +79,7 @@ import type { Prefab } from "../../../../common/models/prefab.model";
     PropMountsComponent,
     PropCollisionsComponent,
     PropLightsComponent,
+    PropWaterZonesComponent,
     ToastComponent,
   ],
   templateUrl: "./terrain-editor.component.html",
@@ -114,6 +118,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly camerasSvc = inject(PropCamerasService);
   readonly mountsSvc = inject(PropMountsService);
   readonly lightsSvc = inject(PropLightsService);
+  readonly waterZonesSvc = inject(PropWaterZonesService);
   readonly ghostSvc = inject(TerrainGhostService);
   readonly roadSvc = inject(TerrainRoadService);
 
@@ -330,6 +335,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       else if (tool === "cameras") this.activateCamerasOverlay();
       else if (tool === "mounting") this.activateMountsOverlay();
       else if (tool === "lighting") this.activateLightsOverlay();
+      else if (tool === "water") this.activateWaterZonesOverlay();
       else this.activateSkeletonOverlay();
     });
 
@@ -415,6 +421,28 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.syncLightHolderToSelection();
     });
 
+    // Water zones overlay: keep plane meshes in sync with service zones list.
+    effect(() => {
+      const zones = this.waterZonesSvc.zones();
+      this.waterZonesOverlay?.setMarkers(zones);
+      this.syncWaterZoneHolderToSelection();
+    });
+
+    // Water zones overlay: drive gizmo + highlight from selection.
+    effect(() => {
+      const id = this.waterZonesSvc.selectedId();
+      this.waterZonesOverlay?.setSelected(id);
+      this.syncWaterZoneHolderToSelection();
+    });
+
+    // Water zones overlay: re-route gizmo mode when tool is active.
+    effect(() => {
+      const mode = this.waterZonesSvc.gizmoMode();
+      if (this.sceneSvc.propActive() && this.propActiveTool() === "water") {
+        this.sceneSvc.propTransform?.setMode(mode);
+      }
+    });
+
     // Mount preview: load/unload a secondary model when the toolbar preview
     // dropdowns change or when the mount data is edited. Guards on prop scene
     // + mounting tool.
@@ -479,6 +507,9 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private lightsOverlay: LightOverlay | null = null;
   /** Empty Object3D the gizmo attaches to while editing a light position. */
   private lightHolder: THREE.Object3D | null = null;
+  private waterZonesOverlay: WaterZoneOverlay | null = null;
+  /** Empty Object3D the gizmo attaches to while editing a water zone. */
+  private waterZoneHolder: THREE.Object3D | null = null;
   private propModelRef: THREE.Group | null = null;
   private readonly onPropGizmoDrag = (e: { value: boolean }): void => {
     if (e.value) {
@@ -517,6 +548,14 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
       return;
     }
+    if (this.propActiveTool() === "water") {
+      const sel = this.waterZonesSvc.selected();
+      if (sel) {
+        this.waterZonesOverlay?.setVisible(sel.id, true);
+        this.commitWaterZoneHolder();
+      }
+      return;
+    }
     const bone = this.propSvc.selectedBone();
     if (bone && this.propSvc.editing?.hasClip()) {
       this.propSvc.editing.commitBoneKeyframe(bone.name);
@@ -532,6 +571,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.updateMountMarkerFromHolder();
     } else if (this.propActiveTool() === "lighting") {
       this.updateLightMarkerFromHolder();
+    } else if (this.propActiveTool() === "water") {
+      this.updateWaterZoneMarkerFromHolder();
     }
   };
 
@@ -582,6 +623,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.propSvc.hoveredBoneName.set(null);
     this.boundsSvc.clear();
     this.mountsSvc.clear();
+    this.waterZonesSvc.clear();
     this.sceneSvc.exitPropScene();
     // Restore terrain orbit state (prop entry forced it off).
     this.sceneSvc.controls.enabled = this.navMode();
@@ -878,6 +920,80 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     if (mesh) mesh.position.copy(holder.position);
   }
 
+  private activateWaterZonesOverlay(): void {
+    if (!this.propModelRef || !this.sceneSvc.propScene) return;
+    this.tearDownSkeletonOverlay();
+    this.tearDownBoundsOverlay();
+    this.tearDownCamerasOverlay();
+    this.tearDownMountsOverlay();
+    this.tearDownLightsOverlay();
+    this.tearDownWaterZonesOverlay();
+    this.waterZonesOverlay = new WaterZoneOverlay();
+    this.propModelRef.add(this.waterZonesOverlay.group);
+    this.waterZoneHolder = new THREE.Object3D();
+    this.waterZoneHolder.name = "water-zone-holder";
+    this.waterZoneHolder.visible = false;
+    this.propModelRef.add(this.waterZoneHolder);
+    const defId = this._directPropEntry()?.defId ?? this.selectedPlacedObject()?.defId;
+    if (defId && this.waterZonesSvc.defId() !== defId) {
+      void this.waterZonesSvc.load(defId);
+    } else {
+      this.waterZonesOverlay.setMarkers(this.waterZonesSvc.zones());
+    }
+    this.sceneSvc.propTransform?.setMode("translate");
+    this.syncWaterZoneHolderToSelection();
+  }
+
+  private tearDownWaterZonesOverlay(): void {
+    const tc = this.sceneSvc.propTransform;
+    if (tc) {
+      tc.detach();
+      tc.getHelper().visible = false;
+    }
+    if (this.waterZoneHolder?.parent)
+      this.waterZoneHolder.parent.remove(this.waterZoneHolder);
+    this.waterZoneHolder = null;
+    if (this.waterZonesOverlay) {
+      this.waterZonesOverlay.dispose();
+      this.waterZonesOverlay = null;
+    }
+  }
+
+  private syncWaterZoneHolderToSelection(): void {
+    if (!this.waterZonesOverlay || !this.waterZoneHolder) return;
+    const sel = this.waterZonesSvc.selected();
+    const tc = this.sceneSvc.propTransform;
+    if (!sel || !tc) {
+      tc?.detach();
+      if (tc) tc.getHelper().visible = false;
+      return;
+    }
+    this.waterZoneHolder.position.set(sel.position[0], sel.position[1], sel.position[2]);
+    this.waterZoneHolder.rotation.set(0, sel.rotation, 0);
+    this.waterZoneHolder.scale.set(sel.size[0], 1, sel.size[1]);
+    tc.attach(this.waterZoneHolder);
+    tc.getHelper().visible = true;
+  }
+
+  private commitWaterZoneHolder(): void {
+    const sel = this.waterZonesSvc.selected();
+    const holder = this.waterZoneHolder;
+    if (!sel || !holder) return;
+    this.waterZonesSvc.setFromObject(sel.id, holder);
+  }
+
+  private updateWaterZoneMarkerFromHolder(): void {
+    const sel = this.waterZonesSvc.selected();
+    const holder = this.waterZoneHolder;
+    if (!sel || !holder || !this.waterZonesOverlay) return;
+    const entry = this.waterZonesOverlay["entries"].get(sel.id) as { group: THREE.Group } | undefined;
+    if (entry) {
+      entry.group.position.copy(holder.position);
+      entry.group.rotation.y = holder.rotation.y;
+      entry.group.scale.set(holder.scale.x, 1, holder.scale.z);
+    }
+  }
+
   private syncCameraHolderToSelection(): void {
     if (!this.camerasOverlay || !this.cameraHolder) return;
     const sel = this.camerasSvc.selected();
@@ -931,6 +1047,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.tearDownCamerasOverlay();
     this.tearDownMountsOverlay();
     this.tearDownLightsOverlay();
+    this.tearDownWaterZonesOverlay();
   }
 
   // ── Mount preview model ─────────────────────────────────────────────────────
@@ -1301,6 +1418,12 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       this.canvasRef.nativeElement.style.cursor = id ? "pointer" : "";
       return;
     }
+    if (this.propActiveTool() === "water") {
+      const id = this.waterZonesOverlay?.pick(this.sceneSvc.raycaster) ?? null;
+      this.waterZonesOverlay?.setHover(id);
+      this.canvasRef.nativeElement.style.cursor = id ? "pointer" : "";
+      return;
+    }
     if (!this.propOverlay) return;
     const bone = this.propOverlay.pick(this.sceneSvc.raycaster);
     this.propSvc.hoveredBoneName.set(bone?.name ?? null);
@@ -1356,6 +1479,16 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
       const id = this.lightsOverlay?.pick(this.sceneSvc.raycaster) ?? null;
       this.lightsSvc.selectedId.set(id);
+      return;
+    }
+    if (this.propActiveTool() === "water") {
+      const gizmoHelper = this.sceneSvc.propTransform?.getHelper();
+      if (gizmoHelper?.visible) {
+        const gizmoHits = this.sceneSvc.raycaster.intersectObject(gizmoHelper, true);
+        if (gizmoHits.length > 0) return;
+      }
+      const id = this.waterZonesOverlay?.pick(this.sceneSvc.raycaster) ?? null;
+      this.waterZonesSvc.selectedId.set(id);
       return;
     }
     if (!this.propOverlay) return;

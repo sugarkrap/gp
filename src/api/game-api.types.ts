@@ -561,6 +561,13 @@ export interface PropAPI {
    ): void;
    /** Remove a light from a prop by light name. */
    removeLight(propNameOrId: string, lightName: string): void;
+   /**
+    * Enable or disable a named water zone on a prop at runtime.
+    * `propNameOrId` resolves the same way as other prop API calls (spawn ID,
+    * `loadModel()` name, or editor-placed object name).
+    * `zoneName` must match a zone authored in the prop-water-zones editor tool.
+    */
+   setWaterZoneEnabled(propNameOrId: string, zoneName: string, enabled: boolean): void;
 }
 
 /** Runtime light types for prop lights. `'omni'` is an alias of `'point'`. */
@@ -655,6 +662,11 @@ export interface SpawnedProp {
    set(key: 'light', lightName: string, options: PropLightOptions): void;
    /** Remove a light from this prop by name. See the pipeline-rebuild note on `add`. */
    remove(key: 'light', lightName: string): void;
+   /**
+    * Enable or disable a named water zone on this prop at runtime.
+    * `zoneName` must match a zone authored in the prop-water-zones editor tool.
+    */
+   setWaterZoneEnabled(zoneName: string, enabled: boolean): void;
    /** Shorthand for `game.prop.mountTo(this.id, target, options)`. */
    mountTo(target: string, options?: PropMountOptions): void;
    /** Shorthand for `game.prop.unmount(this.id)`. */

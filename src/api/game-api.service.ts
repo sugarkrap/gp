@@ -103,6 +103,8 @@ export class GameApiService {
          this.threeSvc.propSetLight(propId, lightName, options),
       removeLight: (propId: string, lightName: string) =>
          this.threeSvc.propRemoveLight(propId, lightName),
+      setWaterZoneEnabled: (propId: string, zoneName: string, enabled: boolean) =>
+         this.threeSvc.propSetWaterZoneEnabled(propId, zoneName, enabled),
    };
 
    readonly prefab: PrefabAPI = {

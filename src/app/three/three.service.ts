@@ -2244,6 +2244,20 @@ export class ThreeService {
       this.entitiesSvc.removePropLight(entry.group, light);
    }
 
+   propSetWaterZoneEnabled(nameOrId: string, zoneName: string, enabled: boolean): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.setWaterZoneEnabled] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      const found = this.entitiesSvc.setWaterZoneEnabled(entry.group, zoneName, enabled);
+      if (!found) {
+         console.warn(
+            `[prop.setWaterZoneEnabled] Zone '${zoneName}' not found on '${nameOrId}'.`,
+         );
+      }
+   }
+
    applyImpulse(nameOrId: string, impulse: { x?: number; y?: number; z?: number }): void {
       const entry = this._resolveSpawnEntry(nameOrId);
       if (!entry) { console.warn(`[physics.applyImpulse] Prop '${nameOrId}' not found.`); return; }
@@ -2785,6 +2799,9 @@ export class ThreeService {
             }
             g.updateWorldMatrix(true, false);
             three.entitiesSvc.updateStaticBounds(spawnId);
+         },
+         setWaterZoneEnabled(zoneName: string, enabled: boolean): void {
+            three.propSetWaterZoneEnabled(spawnId, zoneName, enabled);
          },
          mountTo(target: string, options?: PropMountOptions): void {
             three.propMountTo(spawnId, target, options);
