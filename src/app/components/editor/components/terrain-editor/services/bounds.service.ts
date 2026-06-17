@@ -3,11 +3,12 @@ import * as THREE from "three";
 import type {
   BoundingBoxData,
   BoundingCapsuleData,
+  BoundingCylinderData,
   BoundingTriangleData,
   BoundingShape,
   CollisionFile,
 } from "../../../../../common/models/bounding-box.model";
-import { isBox, isCapsule } from "../../../../../common/models/bounding-box.model";
+import { isBox, isCapsule, isCylinder } from "../../../../../common/models/bounding-box.model";
 import type { GizmoMode } from "../terrain.types";
 
 /** Bridge to the terrain-editor's Del key (mirrors {@link PropEditingHandle}). */
@@ -68,12 +69,13 @@ export class BoundsService {
       const data = (await r.json()) as CollisionFile;
       const raw = Array.isArray(data.boxes) ? data.boxes : [];
       // Migration: assign names to any shape that doesn't have one yet.
-      let boxN = 0, capsuleN = 0, rampN = 0;
+      let boxN = 0, capsuleN = 0, cylinderN = 0, rampN = 0;
       let migrated = false;
       const named = raw.map((s) => {
         if (s.name) return s;
         migrated = true;
         if (s.type === "capsule") return { ...s, name: `Capsule ${++capsuleN}` };
+        if (s.type === "cylinder") return { ...s, name: `Cylinder ${++cylinderN}` };
         if (s.type === "triangle") return { ...s, name: `Ramp ${++rampN}` };
         return { ...s, name: `Box ${++boxN}` };
       });
@@ -165,6 +167,31 @@ export class BoundsService {
     return capsule;
   }
 
+  /** Add a new flat cylinder (disc/puck) shape. */
+  addCylinder(): BoundingCylinderData {
+    const seed = this.autoAabb();
+    const radius = seed
+      ? Math.max(0.01, Math.min(seed.halfExtents[0], seed.halfExtents[2]))
+      : 0.25;
+    const height = seed
+      ? Math.max(0.01, seed.halfExtents[1] * 2)
+      : 0.25;
+    const n = this.shapes().filter((s) => s.type === "cylinder").length + 1;
+    const cylinder: BoundingCylinderData = {
+      type: "cylinder",
+      id: crypto.randomUUID(),
+      name: `Cylinder ${n}`,
+      center: seed ? [...seed.center] : [0, 0.5, 0],
+      radius,
+      height,
+      quaternion: [0, 0, 0, 1],
+    };
+    this.shapes.update((list) => [...list, cylinder]);
+    this.selectedId.set(cylinder.id);
+    this.scheduleSave();
+    return cylinder;
+  }
+
   /** Add a new triangle/ramp (wedge) shape for stairs/slopes. */
   addTriangle(): BoundingTriangleData {
     const seed = this.autoAabb();
@@ -231,8 +258,8 @@ export class BoundsService {
       holder.quaternion.w,
     ];
 
-    if (isCapsule(shape)) {
-      // Capsule scale semantics: holder.scale.x = radius, holder.scale.y = half-height.
+    if (isCapsule(shape) || isCylinder(shape)) {
+      // Capsule/cylinder scale semantics: holder.scale.x = radius, holder.scale.y = half-height.
       const radius = Math.max(0.01, Math.abs(holder.scale.x));
       const halfH = Math.max(0.01, Math.abs(holder.scale.y));
       this.updateShape(id, { center, quaternion, radius, height: halfH * 2 } as Partial<Omit<BoundingShape, "id">>);

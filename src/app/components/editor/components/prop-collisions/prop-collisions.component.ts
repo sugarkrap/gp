@@ -47,6 +47,7 @@ export class PropCollisionsComponent implements OnDestroy {
 
   iconFor(shape: BoundingShape): string {
     if (shape.type === "capsule") return "⬭";
+    if (shape.type === "cylinder") return "⊙";
     if (shape.type === "triangle") return "△";
     return "□";
   }

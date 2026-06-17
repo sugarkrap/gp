@@ -64,10 +64,23 @@ export interface BoundingTriangleData extends BoundingShapeBase {
   halfExtents: [number, number, number];
 }
 
+/**
+ * Flat cylinder (disc/puck): a cylinder without hemispherical caps.
+ * The cylinder's axis is the shape's local +Y; total height tip-to-tip is `height`.
+ * At runtime this is approximated as an axis-aligned OBB with half-extents
+ * [radius, height/2, radius] (no curved-surface push resolution).
+ */
+export interface BoundingCylinderData extends BoundingShapeBase {
+  type: "cylinder";
+  radius: number;
+  height: number;
+}
+
 export type BoundingShape =
   | BoundingBoxData
   | BoundingCapsuleData
-  | BoundingTriangleData;
+  | BoundingTriangleData
+  | BoundingCylinderData;
 
 /** Narrow a record to a capsule (handles legacy entries that lack `type`). */
 export function isCapsule(s: BoundingShape): s is BoundingCapsuleData {
@@ -82,6 +95,11 @@ export function isBox(s: BoundingShape): s is BoundingBoxData {
 /** Narrow a record to a triangle/ramp wedge. */
 export function isTriangle(s: BoundingShape): s is BoundingTriangleData {
   return s.type === "triangle";
+}
+
+/** Narrow a record to a flat cylinder. */
+export function isCylinder(s: BoundingShape): s is BoundingCylinderData {
+  return s.type === "cylinder";
 }
 
 /**

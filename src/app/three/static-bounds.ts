@@ -2,11 +2,13 @@ import * as THREE from "three";
 import {
   isBox,
   isCapsule,
+  isCylinder,
   isTriangle,
 } from "../common/models/bounding-box.model";
 import type {
   BoundingBoxData,
   BoundingCapsuleData,
+  BoundingCylinderData,
   BoundingTriangleData,
   BoundingShape,
   CollisionFile,
@@ -248,6 +250,39 @@ export function worldCapsuleFromLocal(
   return new WorldCapsule(p0, p1, radius);
 }
 
+/**
+ * Build a WorldOBB approximation from a model-local flat cylinder + world matrix.
+ * Half-extents = [radius, height/2, radius] — no curved-surface push resolution.
+ */
+export function worldObbFromCylinder(
+  c: BoundingCylinderData,
+  modelMatrix: THREE.Matrix4,
+): WorldOBB {
+  const t = new THREE.Vector3();
+  const r = new THREE.Quaternion();
+  const s = new THREE.Vector3();
+  modelMatrix.decompose(t, r, s);
+
+  const center = new THREE.Vector3(c.center[0], c.center[1], c.center[2])
+    .applyMatrix4(modelMatrix);
+
+  const localQuat = new THREE.Quaternion(
+    c.quaternion[0], c.quaternion[1], c.quaternion[2], c.quaternion[3],
+  );
+  const worldQuat = r.clone().multiply(localQuat);
+  const rotM4 = new THREE.Matrix4().makeRotationFromQuaternion(worldQuat);
+  const basis = new THREE.Matrix3().setFromMatrix4(rotM4);
+
+  const xzScale = Math.max(Math.abs(s.x), Math.abs(s.z));
+  const halfExtents = new THREE.Vector3(
+    Math.max(0, c.radius) * xzScale,
+    Math.max(0, c.height * 0.5) * Math.abs(s.y),
+    Math.max(0, c.radius) * xzScale,
+  );
+
+  return new WorldOBB(center, halfExtents, basis);
+}
+
 /** Build a WorldRamp from a model-local triangle/wedge + the placed object's world matrix. */
 export function worldRampFromLocal(
   tri: BoundingTriangleData,
@@ -298,6 +333,7 @@ export function worldShapesFromCollision(
     for (const s of shapes as BoundingShape[]) {
       if (s.enabled === false) continue;
       if (isCapsule(s)) out.push(worldCapsuleFromLocal(s, modelMatrix));
+      else if (isCylinder(s)) out.push(worldObbFromCylinder(s, modelMatrix));
       else if (isBox(s)) out.push(worldObbFromLocal(s, modelMatrix));
       else if (isTriangle(s)) out.push(worldRampFromLocal(s, modelMatrix));
     }

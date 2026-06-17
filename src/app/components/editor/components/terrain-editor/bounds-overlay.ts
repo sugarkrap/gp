@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { BoundingShape } from "../../../../common/models/bounding-box.model";
-import { isBox, isCapsule, isTriangle } from "../../../../common/models/bounding-box.model";
+import { isBox, isCapsule, isCylinder, isTriangle } from "../../../../common/models/bounding-box.model";
 
 /**
  * Pickable wireframe overlay for the prop scene's Bounding tool.
@@ -18,6 +18,8 @@ export class BoundsOverlay {
   private static readonly UNIT_CUBE = new THREE.BoxGeometry(1, 1, 1);
   /** Shared capsule geometry (radius=1, length=1); scale adapts per shape. */
   private static readonly UNIT_CAPSULE = new THREE.CapsuleGeometry(1, 1, 4, 8);
+  /** Shared flat-cylinder geometry (radius=1, height=1); scale.x/z = radius, scale.y = height. */
+  private static readonly UNIT_CYLINDER = new THREE.CylinderGeometry(1, 1, 1, 24);
   /**
    * Shared wedge (triangular prism) geometry for ramp/stair shapes.
    * Vertices span ±0.5 so the same scale = halfExtents × 2 rule applies.
@@ -74,7 +76,7 @@ export class BoundsOverlay {
     for (const s of shapes) {
       seen.add(s.id);
       let mesh = this.meshes.get(s.id);
-      const kind = isCapsule(s) ? "capsule" : isTriangle(s) ? "triangle" : "box";
+      const kind = isCylinder(s) ? "cylinder" : isCapsule(s) ? "capsule" : isTriangle(s) ? "triangle" : "box";
       const currentKind = mesh?.userData["kind"] as string | undefined;
       // If the shape changed type, rebuild the mesh.
       if (mesh && currentKind !== kind) {
@@ -142,9 +144,10 @@ export class BoundsOverlay {
 
   // ── Internals ──────────────────────────────────────────────────────────────
 
-  private createMesh(id: string, kind: "box" | "capsule" | "triangle"): THREE.Mesh {
+  private createMesh(id: string, kind: "box" | "capsule" | "cylinder" | "triangle"): THREE.Mesh {
     const geo =
       kind === "capsule" ? BoundsOverlay.UNIT_CAPSULE :
+      kind === "cylinder" ? BoundsOverlay.UNIT_CYLINDER :
       kind === "triangle" ? BoundsOverlay.UNIT_WEDGE :
       BoundsOverlay.UNIT_CUBE;
     // Translucent fill so the shape is visible from inside the model too.
@@ -235,6 +238,9 @@ export class BoundsOverlay {
       const r = Math.max(0.001, s.radius);
       const h = Math.max(0, s.height);
       mesh.scale.set(r, (h + 2 * r) / 3, r);
+    } else if (isCylinder(s)) {
+      // CylinderGeometry(1, 1, 1): radius=1, height=1. Scale directly.
+      mesh.scale.set(Math.max(0.001, s.radius), Math.max(0.001, s.height), Math.max(0.001, s.radius));
     } else {
       // Box and triangle both use halfExtents; unit geometry spans ±0.5.
       mesh.scale.set(
