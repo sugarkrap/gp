@@ -130,6 +130,31 @@
 
 .refresh-btn:disabled { opacity: 0.5; cursor: default; }
 
+.action-btn {
+  width: 100%;
+  padding: 3px 6px;
+  background: #d4d0c8;
+  border-top: 1px solid #e8e4dc;
+  border-left: 1px solid #e8e4dc;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  font-family: inherit;
+  font-size: 11px;
+  color: #000;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+.action-btn:active {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #e8e4dc;
+  border-bottom: 1px solid #e8e4dc;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff;
+}
+.action-btn:disabled { opacity: 0.5; cursor: default; }
+
 /* ── Tool buttons ──────────────────────────────────────────────────────────── */
 
 /* ── Tool buttons (icon-only grid) ───────────────────────────────────────── */

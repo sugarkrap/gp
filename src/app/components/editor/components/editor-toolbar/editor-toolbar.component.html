@@ -389,6 +389,16 @@
             (modeChange)="boundsSvc.gizmoMode.set($event)"
           />
         </div>
+        <div class="section">
+          <button
+            class="action-btn"
+            [disabled]="boundsSvc.reprocessStatus() === 'running'"
+            [title]="'Re-run collision bounds analysis on the model file and update the auto-fit seed'"
+            (click)="boundsSvc.reprocessBounds()"
+          >
+            {{ boundsSvc.reprocessStatus() === 'running' ? '⏳ Reprocessing…' : boundsSvc.reprocessStatus() === 'error' ? '✗ Failed' : '↺ Reprocess default BB' }}
+          </button>
+        </div>
       }
       @if (propActiveTool() === 'cameras') {
         <p class="section-label">Camera Gizmo</p>
