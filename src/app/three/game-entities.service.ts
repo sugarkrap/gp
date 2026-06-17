@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { retargetClip } from './animation-retarget';
 import { propAnimationToClip, fetchPropAnimation, ease } from './prop-clip';
 import {
@@ -269,9 +271,225 @@ export class GameEntitiesService {
       return this._sceneCameras;
    }
 
+   /**
+    * Parsed-GLTF cache keyed by encoded URL. Each model file is fetched and
+    * parsed once; every spawn gets its own instance via _instantiateGltfScene.
+    */
+   private readonly _gltfCache = new Map<string, Promise<GLTF>>();
+   private readonly _gltfLoader = new GLTFLoader();
+
+   private _loadGltfCached(encodedUrl: string): Promise<GLTF> {
+      const cached = this._gltfCache.get(encodedUrl);
+      if (cached) return cached;
+      const p: Promise<GLTF> = this._gltfLoader.loadAsync(encodedUrl);
+      this._gltfCache.set(encodedUrl, p);
+      // Don't poison the cache with a failed load.
+      p.catch(() => this._gltfCache.delete(encodedUrl));
+      return p;
+   }
+
+   /**
+    * Clone the cached scene for one spawn. The node graph and skeletons are
+    * cloned, and materials are cloned per instance (scripts mutate them via
+    * `prop.set('texture', ...)` and the roughness/normal toggle). Geometries
+    * and textures stay shared so the GPU uploads each asset only once across
+    * all instances of a model.
+    */
+   private _instantiateGltfScene(source: THREE.Group): THREE.Group {
+      const inst = cloneSkeleton(source) as THREE.Group;
+      const cloned = new Map<THREE.Material, THREE.Material>();
+      const cloneMat = (m: THREE.Material): THREE.Material => {
+         let c = cloned.get(m);
+         if (!c) {
+            c = m.clone();
+            cloned.set(m, c);
+         }
+         return c;
+      };
+      inst.traverse((node: THREE.Object3D) => {
+         const mesh = node as THREE.Mesh;
+         if (!mesh.isMesh) return;
+         mesh.material = Array.isArray(mesh.material)
+            ? mesh.material.map(cloneMat)
+            : cloneMat(mesh.material);
+      });
+      return inst;
+   }
+
+   /**
+    * Instantiate a PropLight definition and attach it under a prop root.
+    * Shared by the spawn pipeline (collision-file lights) and the runtime
+    * prop light API (`game.prop.addLight` / `prop.add('light', ...)`).
+    */
+   attachPropLight(
+      root: THREE.Group,
+      l: import('../common/models/prop-light.model').PropLight,
+   ): THREE.Light {
+      let threeLight: THREE.Light;
+      if (l.type === 'point') {
+         threeLight = new THREE.PointLight(
+            new THREE.Color(l.color),
+            l.intensity,
+            l.range ?? 10,
+            1.4,
+         );
+      } else {
+         const dl = new THREE.DirectionalLight(
+            new THREE.Color(l.color),
+            l.intensity,
+         );
+         const target = new THREE.Object3D();
+         const off = l.targetOffset ?? [0, -1, 0];
+         target.position.set(
+            l.position[0] + off[0],
+            l.position[1] + off[1],
+            l.position[2] + off[2],
+         );
+         root.add(target);
+         dl.target = target;
+         // Kept for removal and position/targetOffset updates via the prop
+         // light API.
+         dl.userData['_dlTarget'] = target;
+         dl.userData['_dlOffset'] = off;
+         threeLight = dl;
+      }
+      threeLight.name = l.name;
+      threeLight.position.set(l.position[0], l.position[1], l.position[2]);
+      this.setPropLightAnimation(root, threeLight, l);
+      root.add(threeLight);
+      return threeLight;
+   }
+
+   private static readonly _waterZonePlaneGeo = (() => {
+      const g = new THREE.PlaneGeometry(1, 1);
+      g.rotateX(-Math.PI / 2);
+      return g;
+   })();
+
+   private static readonly _waterZoneCircleGeo = (() => {
+      const g = new THREE.CircleGeometry(0.5, 48);
+      g.rotateX(-Math.PI / 2);
+      return g;
+   })();
+
+   /**
+    * Create a horizontal plane mesh for each authored water zone, parent them
+    * to the model root, and register them in `root.userData['waterZoneMeshes']`
+    * (a `Map<string, THREE.Mesh>`) so `propSetWaterZoneEnabled` can find them.
+    */
+   attachWaterZones(
+      root: THREE.Group,
+      zones: import('../common/models/water-zone.model').PropWaterZone[],
+   ): void {
+      const meshMap = new Map<string, THREE.Mesh>();
+      for (const zone of zones) {
+         const mat = new THREE.MeshBasicMaterial({
+            color: 0x3399ff,
+            transparent: true,
+            opacity: 0.35,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+         });
+         const geo = zone.shape === 'circle'
+            ? GameEntitiesService._waterZoneCircleGeo
+            : GameEntitiesService._waterZonePlaneGeo;
+         const mesh = new THREE.Mesh(geo, mat);
+         mesh.name = zone.name;
+         mesh.position.set(zone.position[0], zone.position[1], zone.position[2]);
+         mesh.rotation.y = zone.rotation;
+         mesh.scale.set(zone.size[0], 1, zone.size[1]);
+         mesh.visible = zone.enabled;
+         root.add(mesh);
+         meshMap.set(zone.name, mesh);
+      }
+      root.userData['waterZoneMeshes'] = meshMap;
+   }
+
+   /** Toggle a water zone plane on a prop by zone name. */
+   setWaterZoneEnabled(root: THREE.Group, zoneName: string, enabled: boolean): boolean {
+      const meshMap = root.userData['waterZoneMeshes'] as Map<string, THREE.Mesh> | undefined;
+      const mesh = meshMap?.get(zoneName);
+      if (!mesh) return false;
+      mesh.visible = enabled;
+      return true;
+   }
+
+   /** Find a light under a prop root by its authored/assigned name. */
+   findPropLight(root: THREE.Group, name: string): THREE.Light | undefined {
+      let found: THREE.Light | undefined;
+      root.traverse((node: THREE.Object3D) => {
+         if (found) return;
+         const light = node as THREE.Light;
+         if (light.isLight && light.name === name) found = light;
+      });
+      return found;
+   }
+
+   /**
+    * Apply (or clear) intensity-animation settings on a prop light and keep
+    * the root's `animLights` registry — read by the per-frame flame driver in
+    * `updateAnimations` — in sync. Omitted fields keep their current values.
+    */
+   setPropLightAnimation(
+      root: THREE.Group,
+      light: THREE.Light,
+      settings: {
+         intensityAnimation?: import('../common/models/prop-light.model').IntensityAnimation;
+         intensityAnimMin?: number;
+         intensityAnimMax?: number;
+         intensityAnimSpeed?: number;
+      },
+   ): void {
+      if (settings.intensityAnimMin !== undefined)
+         light.userData['animMin'] = settings.intensityAnimMin;
+      if (settings.intensityAnimMax !== undefined)
+         light.userData['animMax'] = settings.intensityAnimMax;
+      if (settings.intensityAnimSpeed !== undefined)
+         light.userData['animSpeed'] = settings.intensityAnimSpeed;
+
+      const mode =
+         settings.intensityAnimation ??
+         (light.userData['intensityAnim'] as
+            | import('../common/models/prop-light.model').IntensityAnimation
+            | undefined) ??
+         'none';
+      const animLights =
+         (root.userData['animLights'] as THREE.Light[] | undefined) ?? [];
+
+      if (mode === 'none') {
+         delete light.userData['intensityAnim'];
+         root.userData['animLights'] = animLights.filter((x) => x !== light);
+         return;
+      }
+
+      light.userData['intensityAnim'] = mode;
+      if (light.userData['animMin'] === undefined)
+         light.userData['animMin'] = 0;
+      if (light.userData['animMax'] === undefined)
+         light.userData['animMax'] = light.intensity * 2.5;
+      if (light.userData['animSpeed'] === undefined)
+         light.userData['animSpeed'] = 1.0;
+      if (!animLights.includes(light)) {
+         animLights.push(light);
+         root.userData['animLights'] = animLights;
+      }
+   }
+
+   /** Detach and dispose a prop light (and a directional light's target). */
+   removePropLight(root: THREE.Group, light: THREE.Light): void {
+      const animLights =
+         (root.userData['animLights'] as THREE.Light[] | undefined) ?? [];
+      root.userData['animLights'] = animLights.filter((x) => x !== light);
+      const target = light.userData['_dlTarget'] as
+         | THREE.Object3D
+         | undefined;
+      if (target) target.parent?.remove(target);
+      light.parent?.remove(light);
+      light.dispose();
+   }
+
    async spawnObjects(objects: ParsedMapObject[]): Promise<void> {
       const texLoader = new THREE.TextureLoader();
-      const gltfLoader = new GLTFLoader();
       const modelPromises: Promise<void>[] = [];
 
       for (const obj of objects) {
@@ -306,16 +524,27 @@ export class GameEntitiesService {
                } : {}),
             });
             modelPromises.push(
-               new Promise<void>((resolve) => {
+               (async () => {
                   const encodedUrl = modelUrl
                      .split('/')
                      .map((s) => encodeURIComponent(s))
                      .join('/');
-                  gltfLoader.load(
-                     encodedUrl,
-                     (gltf) => {
+                  let gltf: GLTF;
+                  try {
+                     gltf = await this._loadGltfCached(encodedUrl);
+                  } catch (err) {
+                     console.warn(
+                        '[Game] Failed to load model',
+                        modelUrl,
+                        err,
+                     );
+                     return;
+                  }
+                  // Per-spawn instance of the cached, shared asset.
+                  const instScene = this._instantiateGltfScene(gltf.scene);
+                  {
                         const roughNormalOn = this.gfxSvc.roughnessNormal();
-                        gltf.scene.traverse((node: THREE.Object3D) => {
+                        instScene.traverse((node: THREE.Object3D) => {
                            const mesh = node as THREE.Mesh;
                            if (mesh.isMesh) {
                               mesh.castShadow = true;
@@ -339,10 +568,10 @@ export class GameEntitiesService {
                            }
                            node.userData['spawnId'] = obj.id;
                         });
-                        this.fixMaterialTransparency(gltf.scene);
-                        root.add(gltf.scene);
+                        this.fixMaterialTransparency(instScene);
+                        root.add(instScene);
                         // Keep a reference to the GLTF scene for animation mixer creation.
-                        root.userData['gltfScene'] = gltf.scene;
+                        root.userData['gltfScene'] = instScene;
                         // Cache an AABB for cheap ray-box intersection in getFacingObject.
                         root.userData['bbox'] = new THREE.Box3().setFromObject(
                            root,
@@ -356,8 +585,10 @@ export class GameEntitiesService {
                         }
                         // Cache clips so scripts can play them by name via game.animate().
                         if (gltf.animations?.length) {
-                           root.userData['clips'] =
-                              gltf.animations as THREE.AnimationClip[];
+                           // Copy: the cached gltf is shared across instances.
+                           root.userData['clips'] = [
+                              ...gltf.animations,
+                           ] as THREE.AnimationClip[];
                         }
 
                         // Also copy externally-loaded clips from sibling instances
@@ -404,7 +635,7 @@ export class GameEntitiesService {
                         // Fused clips (layered) take precedence, then a single prop clip,
                         // then an embedded clip.
                         if (!useBaked && obj.fusedAnimationIds?.length) {
-                           const mixer = new THREE.AnimationMixer(gltf.scene);
+                           const mixer = new THREE.AnimationMixer(instScene);
                            root.userData['mixer'] = mixer;
                            void Promise.all(
                               obj.fusedAnimationIds.map((id) =>
@@ -424,7 +655,7 @@ export class GameEntitiesService {
                               (anim) => {
                                  if (!anim) return;
                                  const mixer = new THREE.AnimationMixer(
-                                    gltf.scene,
+                                    instScene,
                                  );
                                  mixer
                                     .clipAction(propAnimationToClip(anim))
@@ -444,11 +675,11 @@ export class GameEntitiesService {
                            );
                            if (clip) {
                               const mixer = new THREE.AnimationMixer(
-                                 gltf.scene,
+                                 instScene,
                               );
                               // Retarget remaps bone names and drops Z-up position/scale tracks.
                               mixer
-                                 .clipAction(retargetClip(gltf.scene, clip))
+                                 .clipAction(retargetClip(instScene, clip))
                                  .play();
                               // Store mixer on the root so it can be updated
                               root.userData['mixer'] = mixer;
@@ -462,13 +693,16 @@ export class GameEntitiesService {
                            /\.gltf$/,
                            '.collision.json',
                         );
-                        fetch(collisionUrl)
-                           .then((r) =>
-                              r.ok
-                                 ? (r.json() as Promise<CollisionFile>)
-                                 : null,
-                           )
-                           .then((data) => {
+                        let data: CollisionFile | null = null;
+                        try {
+                           const r = await fetch(collisionUrl);
+                           data = r.ok
+                              ? ((await r.json()) as CollisionFile)
+                              : null;
+                        } catch {
+                           // no collision file — proceed without bounds
+                        }
+                        {
                               root.updateWorldMatrix(true, false);
                               // If the collision file has user-authored shapes, derive a
                               // tight local AABB from them. This avoids the stale/oversized
@@ -513,64 +747,16 @@ export class GameEntitiesService {
                               // Attach prop-tool lights as children of the model root.
                               if (data?.lights?.length) {
                                  for (const l of data.lights) {
-                                    let threeLight: THREE.Light;
-                                    if (l.type === 'point') {
-                                       threeLight = new THREE.PointLight(
-                                          new THREE.Color(l.color),
-                                          l.intensity,
-                                          l.range ?? 10,
-                                          1.4,
-                                       );
-                                    } else {
-                                       const dl = new THREE.DirectionalLight(
-                                          new THREE.Color(l.color),
-                                          l.intensity,
-                                       );
-                                       const target = new THREE.Object3D();
-                                       const off = l.targetOffset ?? [0, -1, 0];
-                                       target.position.set(
-                                          l.position[0] + off[0],
-                                          l.position[1] + off[1],
-                                          l.position[2] + off[2],
-                                       );
-                                       root.add(target);
-                                       dl.target = target;
-                                       threeLight = dl;
-                                    }
-                                    threeLight.position.set(
-                                       l.position[0],
-                                       l.position[1],
-                                       l.position[2],
-                                    );
-                                    if (l.intensityAnimation && l.intensityAnimation !== 'none') {
-                                       threeLight.userData['intensityAnim'] = l.intensityAnimation;
-                                       threeLight.userData['animMin']   = l.intensityAnimMin   ?? 0;
-                                       threeLight.userData['animMax']   = l.intensityAnimMax   != null ? l.intensityAnimMax : l.intensity * 2.5;
-                                       threeLight.userData['animSpeed'] = l.intensityAnimSpeed ?? 1.0;
-                                       const animLights = (root.userData['animLights'] as THREE.Light[] | undefined) ?? [];
-                                       animLights.push(threeLight);
-                                       root.userData['animLights'] = animLights;
-                                    }
-                                    root.add(threeLight);
+                                    this.attachPropLight(root, l);
                                  }
                               }
-                              resolve();
-                           })
-                           .catch(() => {
-                              resolve(); // no collision file — still resolve
-                           });
-                     },
-                     undefined,
-                     (err) => {
-                        console.warn(
-                           '[Game] Failed to load model',
-                           modelUrl,
-                           err,
-                        );
-                        resolve();
-                     },
-                  );
-               }),
+                              // Attach prop-tool water zones as flat plane meshes.
+                              if (data?.waterZones?.length) {
+                                 this.attachWaterZones(root, data.waterZones);
+                              }
+                        }
+                  }
+               })(),
             );
             continue;
          } else if (obj.kind === 'mesh') {
@@ -1561,6 +1747,9 @@ export class GameEntitiesService {
    }
 
    disposeObjects(): void {
+      // Drop cached assets: disposed entries dispose shared geometries, and a
+      // stale cache would also mask asset edits across scene reloads.
+      this._gltfCache.clear();
       this._staticBoundEntries = [];
       this._staticBoundsCache = null;
       this._mountPoints = [];

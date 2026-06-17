@@ -147,6 +147,8 @@
         <app-prop-collisions />
       } @else if (propActiveTool() === 'lighting') {
         <app-prop-lights />
+      } @else if (propActiveTool() === 'water') {
+        <app-prop-water-zones />
       } @else {
         <div class="prop-panel-hint">
           @if (!selectedHasRig()) {

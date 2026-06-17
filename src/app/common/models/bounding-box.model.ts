@@ -120,6 +120,8 @@ export interface CollisionFile {
   mounts?: PropMount[];
   /** Named lights authored in the prop-lighting tool. */
   lights?: import("./prop-light.model").PropLight[];
+  /** Named water-surface zones authored in the prop-water-zones tool. */
+  waterZones?: import("./water-zone.model").PropWaterZone[];
 }
 
 /** A named camera mount authored in the prop-camera tool. Position and orientation are model-local. */

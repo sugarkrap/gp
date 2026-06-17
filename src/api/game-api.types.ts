@@ -442,6 +442,15 @@ export interface PropMountOptions {
    targetMountPointName?: string;
    /** Name of a bone on the target model to parent to. */
    targetBoneToMount?: string;
+   /**
+    * Mount to a virtual anchor at the midpoint of two bones on the target
+    * (e.g. `['J_Bip_L_Hand', 'J_Bip_R_Hand']` to carry an item between the
+    * hands). The anchor follows the bones each frame and inherits the target
+    * model's yaw. Unless `rotation` is given, the prop keeps the world
+    * orientation it had when mounted (it turns along with the target).
+    * Takes precedence over `targetMountPointName`/`targetBoneToMount`.
+    */
+   targetBonesMidpoint?: [string, string];
    /** Local position offset applied on top of the mount point / bone origin. */
    position?: [number, number, number] | { x: number; y: number; z: number };
    /** Local rotation offset applied on top of the mount point / bone origin.
@@ -477,15 +486,21 @@ export interface PropAPI {
     */
    spawn(name: _ModelName, options?: SpawnPropOptions): Promise<SpawnedProp>;
    /**
-    * Mount a spawned prop onto another model or prop.
+    * Mount a prop onto another model or prop.
     *
-    * `propThatWillBeMountedNameOrId` can be a model display name or a prop ID.
-    * `targetModelNameOrPropId` can be a model display name or a prop ID.
+    * Both `propThatWillBeMountedNameOrId` and `targetModelNameOrPropId`
+    * resolve against any spawn entry: a `prop.spawn()` ID, a `loadModel()`
+    * singleton's display name, or the name of an object placed in the scene
+    * via the editor (e.g. `'INTERACTIVE_LAMP'`). Mounting an editor-placed
+    * object reparents it in place — no extra spawn is needed, its GPU
+    * resources are already resident, and its static collision bounds are
+    * suspended while mounted and restored on `unmount()`.
     *
     * If `targetMountPointName` is given, the prop snaps to that mount point.
     * If `targetBoneToMount` is given, the prop parents to that bone.
     * If neither is given, the prop mounts to the target's origin.
-    * `position` and `rotation` apply additional local offsets.
+    * `position` and `rotation` apply additional local offsets; `scale`
+    * defaults to preserving the prop's current scale.
     */
    mountTo(
       propThatWillBeMountedNameOrId: string,
@@ -494,9 +509,103 @@ export interface PropAPI {
    ): void;
    /**
     * Unmount a previously mounted prop and restore it as an independent
-    * world-root object with collision bounds re-enabled.
+    * world-root object with collision bounds re-enabled. Physics props are
+    * woken with zeroed velocity, so one released mid-air falls from rest;
+    * static props stay where they were released.
     */
    unmount(propThatWillBeUnmountedNameOrId: string): void;
+   /**
+    * Re-orient a mounted prop relative to its mount parent/anchor.
+    * On a lagged mount the change is smoothed by the lag itself, producing a
+    * tween toward the new orientation (e.g. `[0, 0, 0]` straightens a held
+    * item to face the way its holder faces). Accepts the same rotation
+    * formats as `PropMountOptions.rotation`.
+    */
+   setMountRotation(
+      propNameOrId: string,
+      rotation:
+         | [number, number, number]
+         | [number, number, number, number]
+         | { x: number; y: number; z: number; w: number }
+         | { x: number; y: number; z: number },
+   ): void;
+   /**
+    * Rotate a mounted prop by a delta in the mount parent/anchor's space —
+    * `[0, 15, 0]` always turns it about the anchor's vertical axis, whatever
+    * its current orientation. Lagged mounts smooth the step. Same rotation
+    * formats as `setMountRotation`.
+    */
+   rotateMount(
+      propNameOrId: string,
+      rotation:
+         | [number, number, number]
+         | [number, number, number, number]
+         | { x: number; y: number; z: number; w: number }
+         | { x: number; y: number; z: number },
+   ): void;
+   /**
+    * Attach a new light under a prop (spawned, `loadModel()` singleton, or
+    * editor-placed object — same resolution as `mountTo`). See
+    * `SpawnedProp.add('light', ...)` for the pipeline-rebuild caveat.
+    */
+   addLight(
+      propNameOrId: string,
+      type: PropLightType,
+      options?: PropAddLightOptions,
+   ): void;
+   /** Tweak a light on a prop by light name (editor-authored or runtime-added). */
+   setLight(
+      propNameOrId: string,
+      lightName: string,
+      options: PropLightOptions,
+   ): void;
+   /** Remove a light from a prop by light name. */
+   removeLight(propNameOrId: string, lightName: string): void;
+   /**
+    * Enable or disable a named water zone on a prop at runtime.
+    * `propNameOrId` resolves the same way as other prop API calls (spawn ID,
+    * `loadModel()` name, or editor-placed object name).
+    * `zoneName` must match a zone authored in the prop-water-zones editor tool.
+    */
+   setWaterZoneEnabled(propNameOrId: string, zoneName: string, enabled: boolean): void;
+}
+
+/** Runtime light types for prop lights. `'omni'` is an alias of `'point'`. */
+export type PropLightType = 'point' | 'omni' | 'directional';
+
+/** Intensity-animation settings for a prop light (the editor's flame flicker). */
+export interface PropLightAnimationSettings {
+   /** `'flame'` flickers intensity each frame via layered sines; `'none'` stops it. */
+   intensityAnimation?: 'none' | 'flame';
+   /** Minimum intensity while animated. Default 0. */
+   intensityAnimMin?: number;
+   /** Maximum intensity while animated. Default: `intensity * 2.5`. */
+   intensityAnimMax?: number;
+   /** Flicker speed multiplier. Default 1. */
+   intensityAnimSpeed?: number;
+}
+
+/** Mutable properties of a prop light, used by add/set. */
+export interface PropLightOptions extends PropLightAnimationSettings {
+   /** Hex color, e.g. `'#ffa348'`. */
+   color?: string;
+   /**
+    * Base intensity. While an intensity animation is active the per-frame
+    * value is driven between `intensityAnimMin`/`Max` instead.
+    */
+   intensity?: number;
+   /** Model-local position of the light. */
+   position?: [number, number, number];
+   /** Point lights only: range in metres (`THREE.PointLight.distance`, 0 = infinite). */
+   range?: number;
+   /** Directional lights only: aim offset from the light's position. Default `[0, -1, 0]`. */
+   targetOffset?: [number, number, number];
+}
+
+/** Options for `prop.add('light', ...)` / `game.prop.addLight(...)`. */
+export interface PropAddLightOptions extends PropLightOptions {
+   /** Unique name used to address the light in set/remove. Default `'Light N'`. */
+   name?: string;
 }
 
 /**
@@ -511,6 +620,17 @@ export interface SpawnedProp {
    readonly position: { x: number; y: number; z: number };
    /** Current Euler rotation in radians. */
    readonly rotation: { x: number; y: number; z: number };
+   /**
+    * Attach a new light under this prop, addressable by `options.name`
+    * (defaults to `'Light N'`). Behaves exactly like a light authored in the
+    * editor's prop tool, including the flame intensity animation.
+    *
+    * NOTE: adding or removing a light changes the scene's lighting state and
+    * can rebuild render pipelines across many materials — prefer doing this
+    * at load time and tweaking via `set('light', ...)` during gameplay
+    * (e.g. drive `intensity` to 0 instead of removing).
+    */
+   add(key: 'light', type: PropLightType, options?: PropAddLightOptions): void;
    /**
     * Get a mutable canvas context copy of a material's base-color texture (`map`).
     * `materialName` matches the material name authored in the model (e.g. `'sponge'`).
@@ -535,6 +655,18 @@ export interface SpawnedProp {
          | ImageData
          | { isTexture: true; needsUpdate?: boolean },
    ): void;
+   /**
+    * Tweak a light on this prop by name — works for lights authored in the
+    * editor's prop tool and lights added at runtime via `add('light', ...)`.
+    */
+   set(key: 'light', lightName: string, options: PropLightOptions): void;
+   /** Remove a light from this prop by name. See the pipeline-rebuild note on `add`. */
+   remove(key: 'light', lightName: string): void;
+   /**
+    * Enable or disable a named water zone on this prop at runtime.
+    * `zoneName` must match a zone authored in the prop-water-zones editor tool.
+    */
+   setWaterZoneEnabled(zoneName: string, enabled: boolean): void;
    /** Shorthand for `game.prop.mountTo(this.id, target, options)`. */
    mountTo(target: string, options?: PropMountOptions): void;
    /** Shorthand for `game.prop.unmount(this.id)`. */
@@ -674,7 +806,15 @@ export interface CameraAPI {
  * executed immediately.
  */
 export interface PreloadAPI {
-   /** Declare a model (or list of models) that must be loaded before `onLoad()` fires. */
+   /**
+    * Declare a model (or list of models) that must be loaded before `onLoad()`
+    * fires. NOTE: this spawns a visible, named singleton instance at
+    * `options.position` (default: the world origin) — that named instance is
+    * what `game.animate('Name', ...)`, `game.set(...)` and mount targets
+    * resolve by name. For props you intend to `game.prop.spawn()` yourself,
+    * do NOT declare them here: spawning loads the model through the shared
+    * GLTF cache, and declaring it too would leave a stray instance at origin.
+    */
    loadModel(name: _ModelName | _ModelName[], options?: LoadModelOptions): void;
    /**
     * Declare an animation clip (or list of clips) that must be loaded and

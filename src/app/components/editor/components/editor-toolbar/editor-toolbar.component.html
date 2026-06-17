@@ -317,6 +317,12 @@
           title="Prop lights"
           (click)="propToolChange.emit(propActiveTool() === 'lighting' ? null : 'lighting')"
         >💡</button>
+        <button
+          class="tool-btn"
+          [class.active]="propActiveTool() === 'water'"
+          title="Water zones"
+          (click)="propToolChange.emit(propActiveTool() === 'water' ? null : 'water')"
+        >💧</button>
       </div>
       @if (propActiveTool() === 'animate' && selectedHasRig()) {
         <p class="section-label">Bone Gizmo</p>
@@ -383,6 +389,16 @@
             (modeChange)="boundsSvc.gizmoMode.set($event)"
           />
         </div>
+        <div class="section">
+          <button
+            class="action-btn"
+            [disabled]="boundsSvc.reprocessStatus() === 'running'"
+            [title]="'Re-run collision bounds analysis on the model file and update the auto-fit seed'"
+            (click)="boundsSvc.reprocessBounds()"
+          >
+            {{ boundsSvc.reprocessStatus() === 'running' ? '⏳ Reprocessing…' : boundsSvc.reprocessStatus() === 'error' ? '✗ Failed' : '↺ Reprocess default BB' }}
+          </button>
+        </div>
       }
       @if (propActiveTool() === 'cameras') {
         <p class="section-label">Camera Gizmo</p>
@@ -403,6 +419,17 @@
             (modeChange)="mountsSvc.gizmoMode.set($event)"
           />
         </div>
+      }
+      @if (propActiveTool() === 'water') {
+        <p class="section-label">Zone Gizmo</p>
+        <div class="section">
+          <app-gizmo-selector
+            [mode]="waterZonesSvc.gizmoMode()"
+            (modeChange)="waterZonesSvc.gizmoMode.set($event)"
+          />
+        </div>
+      }
+      @if (propActiveTool() === 'mounting') {
         <p class="section-label">Preview</p>
         <div class="section preview-section">
           <app-select

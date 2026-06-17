@@ -1,0 +1,114 @@
+<div class="wz-root">
+
+  <div class="wz-toolbar">
+    <span class="title">Water Zones</span>
+    <div class="spacer"></div>
+    <button class="ctrl-btn" title="Add water zone" (click)="svc.addZone()">+ Add</button>
+    <button
+      class="ctrl-btn"
+      title="Duplicate selected zone"
+      [disabled]="!svc.selectedId()"
+      (click)="svc.selectedId() && svc.duplicateZone(svc.selectedId()!)"
+    >⧉</button>
+    <button
+      class="ctrl-btn danger"
+      title="Delete selected zone"
+      [disabled]="!svc.selectedId()"
+      (click)="svc.deleteSelected()"
+    >🗑</button>
+    @if (svc.saveStatus(); as status) {
+      <span class="save-status">{{ status }}</span>
+    }
+  </div>
+
+  @if (svc.zones().length === 0) {
+    <div class="wz-empty">
+      No water zones yet — click <strong>+ Add</strong> to create one.
+    </div>
+  } @else {
+    <div class="wz-list">
+      @for (zone of svc.zones(); track zone.id) {
+        <div
+          class="wz-row"
+          [class.selected]="svc.selectedId() === zone.id"
+          [class.disabled]="!zone.enabled"
+          (click)="selectZone(zone.id)"
+          (dblclick)="startRename(zone.id, zone.name, $event)"
+        >
+          <span class="wz-icon">💧</span>
+          @if (editingId() === zone.id) {
+            <input
+              #nameInput
+              class="wz-name-input"
+              [(ngModel)]="editingText"
+              (blur)="commitRename()"
+              (keydown)="onRenameKeyDown($event)"
+              (click)="$event.stopPropagation()"
+            />
+          } @else {
+            <span class="wz-name">{{ zone.name }}</span>
+          }
+          <button
+            class="wz-toggle-btn"
+            [class.enabled]="zone.enabled"
+            [title]="zone.enabled ? 'Disable' : 'Enable'"
+            (click)="toggleEnabled(zone.id, zone.enabled, $event)"
+          >{{ zone.enabled ? '●' : '○' }}</button>
+          <button
+            class="ctrl-btn"
+            title="Duplicate"
+            (click)="svc.duplicateZone(zone.id); $event.stopPropagation()"
+          >⧉</button>
+        </div>
+      }
+    </div>
+  }
+
+  @if (svc.selected(); as sel) {
+    <div class="wz-inspector">
+      <div class="insp-row">
+        <label class="insp-label">Shape</label>
+        <div class="shape-btns">
+          <button
+            class="shape-btn"
+            [class.active]="sel.shape === 'rectangle'"
+            (click)="onShapeChange(sel.id, 'rectangle')"
+          >▭ Rect</button>
+          <button
+            class="shape-btn"
+            [class.active]="sel.shape === 'circle'"
+            (click)="onShapeChange(sel.id, 'circle')"
+          >◯ Circle</button>
+        </div>
+      </div>
+      <div class="insp-row">
+        <label class="insp-label">Width</label>
+        <input
+          type="number"
+          class="insp-input"
+          [value]="sel.size[0]"
+          min="0.01" step="0.1"
+          (change)="onWidthChange(sel.id, $any($event.target).value)"
+        />
+        <label class="insp-label">Depth</label>
+        <input
+          type="number"
+          class="insp-input"
+          [value]="sel.size[1]"
+          min="0.01" step="0.1"
+          (change)="onDepthChange(sel.id, $any($event.target).value)"
+        />
+      </div>
+      <div class="insp-row">
+        <label class="insp-label">Position</label>
+        <span class="insp-coords">
+          {{ sel.position[0] | number:'1.2-2' }},
+          {{ sel.position[1] | number:'1.2-2' }},
+          {{ sel.position[2] | number:'1.2-2' }}
+        </span>
+      </div>
+      <div class="insp-hint">Drag gizmo to reposition · Scale gizmo to resize</div>
+    </div>
+  }
+
+</div>

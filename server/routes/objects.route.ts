@@ -5,6 +5,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { triggerRefresh } from "../dev-broadcast.js";
 import { ASSETS_DIR } from "../assets-dir.js";
+import { analyzeCollisionBounds, saveCollisionMetadata } from "../../tools/collision-bounds.js";
 
 const OBJECTS_FILE = path.resolve(ASSETS_DIR, "objects.json");
 const MODELS_DIR = path.resolve(ASSETS_DIR, "models");
@@ -244,6 +245,36 @@ objectsRouter.post("/:id/lights", async (req: Request, res: Response) => {
 });
 
 /**
+ * POST /api/objects/:id/water-zones — write the user-edited `waterZones`
+ * array into the model's `.collision.json`, leaving all other fields intact.
+ */
+objectsRouter.post("/:id/water-zones", async (req: Request, res: Response) => {
+  const id = req.params["id"];
+  if (!id) { res.status(400).json({ error: "Missing id" }); return; }
+  const body = req.body as { waterZones?: unknown };
+  if (!Array.isArray(body.waterZones)) {
+    res.status(400).json({ error: "Body must be { waterZones: [...] }" });
+    return;
+  }
+  const gltfPath = await resolveModelGltfPath(id);
+  if (!gltfPath) { res.status(404).json({ error: "Object or model not found" }); return; }
+
+  const collisionPath = gltfPath.replace(/\.gltf$/, ".collision.json");
+  let existing: Record<string, unknown> = {};
+  try {
+    existing = JSON.parse(await fs.readFile(collisionPath, "utf-8"));
+  } catch { /* first write */ }
+  const next = { ...existing, waterZones: body.waterZones };
+  try {
+    await fs.writeFile(collisionPath, JSON.stringify(next, null, 2) + "\n");
+    triggerRefresh();
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+/**
  * POST /api/objects/:id/mounts — write the user-edited `mounts` array into
  * the model's `.collision.json`, leaving all other fields intact.
  */
@@ -271,4 +302,24 @@ objectsRouter.post("/:id/mounts", async (req: Request, res: Response) => {
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }
+});
+
+/**
+ * POST /api/objects/:id/bounds/reprocess — re-run analyzeCollisionBounds on
+ * the model file, merge the fresh geometry fields into the collision file
+ * (preserving hand-authored shapes/mounts/cameras/etc.), and return the new
+ * bounds so the client can update its autoAabb seed immediately.
+ */
+objectsRouter.post("/:id/bounds/reprocess", async (req: Request, res: Response) => {
+  const id = req.params["id"];
+  if (!id) { res.status(400).json({ error: "Missing id" }); return; }
+  const gltfPath = await resolveModelGltfPath(id);
+  if (!gltfPath) { res.status(404).json({ error: "Object or model not found" }); return; }
+
+  const bounds = await analyzeCollisionBounds(gltfPath);
+  if (!bounds) { res.status(422).json({ error: "Could not compute bounds (no mesh data?)" }); return; }
+
+  saveCollisionMetadata(gltfPath, bounds);
+  triggerRefresh();
+  res.json(bounds);
 });

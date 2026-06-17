@@ -18,6 +18,9 @@ import type {
    SpawnPropOptions,
    SpawnedProp,
    PropMountOptions,
+   PropLightType,
+   PropLightOptions,
+   PropAddLightOptions,
    PropAPI,
    PrefabAPI,
    SpawnedPrefab,
@@ -83,6 +86,25 @@ export class GameApiService {
       mountTo: (propId: string, target: string, options?: PropMountOptions) =>
          this.propMountTo(propId, target, options),
       unmount: (propId: string) => this.propUnmount(propId),
+      setMountRotation: (
+         propId: string,
+         rotation: Parameters<PropAPI['setMountRotation']>[1],
+      ) => this.threeSvc.propSetMountRotation(propId, rotation),
+      rotateMount: (
+         propId: string,
+         rotation: Parameters<PropAPI['rotateMount']>[1],
+      ) => this.threeSvc.propRotateMount(propId, rotation),
+      addLight: (
+         propId: string,
+         type: PropLightType,
+         options?: PropAddLightOptions,
+      ) => this.threeSvc.propAddLight(propId, type, options),
+      setLight: (propId: string, lightName: string, options: PropLightOptions) =>
+         this.threeSvc.propSetLight(propId, lightName, options),
+      removeLight: (propId: string, lightName: string) =>
+         this.threeSvc.propRemoveLight(propId, lightName),
+      setWaterZoneEnabled: (propId: string, zoneName: string, enabled: boolean) =>
+         this.threeSvc.propSetWaterZoneEnabled(propId, zoneName, enabled),
    };
 
    readonly prefab: PrefabAPI = {
@@ -428,6 +450,26 @@ export class GameApiService {
                options?: PropMountOptions,
             ) => this.propMountTo(propId, target, options),
             unmount: (propId: string) => this.propUnmount(propId),
+            setMountRotation: (
+               propId: string,
+               rotation: Parameters<PropAPI['setMountRotation']>[1],
+            ) => this.threeSvc.propSetMountRotation(propId, rotation),
+            rotateMount: (
+               propId: string,
+               rotation: Parameters<PropAPI['rotateMount']>[1],
+            ) => this.threeSvc.propRotateMount(propId, rotation),
+            addLight: (
+               propId: string,
+               type: PropLightType,
+               options?: PropAddLightOptions,
+            ) => this.threeSvc.propAddLight(propId, type, options),
+            setLight: (
+               propId: string,
+               lightName: string,
+               options: PropLightOptions,
+            ) => this.threeSvc.propSetLight(propId, lightName, options),
+            removeLight: (propId: string, lightName: string) =>
+               this.threeSvc.propRemoveLight(propId, lightName),
          },
          prefab: {
             create: (nameOrId: string, options?: SpawnPrefabOptions) =>

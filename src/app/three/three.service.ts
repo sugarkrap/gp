@@ -17,6 +17,9 @@ import type {
    SpawnPropOptions,
    SpawnedProp,
    PropMountOptions,
+   PropLightType,
+   PropLightOptions,
+   PropAddLightOptions,
 } from '../../api/game-api.types';
 import { FpsController } from './controller/fps-controller';
 import type { MountConfig } from './controller/fps-controller';
@@ -38,6 +41,20 @@ interface _LaggedMount {
    /** The prop's local quaternion in the target's space (computed at mount time). */
    localQuaternion: THREE.Quaternion;
    weight: number; // 0 = instant (no lag), 1 = very slow
+}
+
+/**
+ * A scene-root virtual anchor tracking the midpoint of two bones (e.g. both
+ * hands), used by `PropMountOptions.targetBonesMidpoint`. Position follows
+ * the bone midpoint each frame; orientation follows the target model's root
+ * so a carried prop yaws with its holder.
+ */
+interface _MidpointAnchor {
+   spawnId: string;
+   anchor: THREE.Object3D;
+   boneA: THREE.Object3D;
+   boneB: THREE.Object3D;
+   targetGroup: THREE.Object3D;
 }
 
 
@@ -104,6 +121,9 @@ export class ThreeService {
 
    /** Lagged mounts: props that lerp toward a target bone instead of hard-parenting. */
    private _laggedMounts: _LaggedMount[] = [];
+
+   /** Virtual anchors for midpoint-of-two-bones mounts (carried items). */
+   private _midpointAnchors: _MidpointAnchor[] = [];
 
    /** Scratch quaternions reused each frame to avoid per-frame allocation. */
    private static readonly _tmpQA = new THREE.Quaternion();
@@ -980,6 +1000,15 @@ export class ThreeService {
          const [x, y, z] = options.scale;
          this.setModelScale(propId, x, y, z);
       }
+      // Warm GPU resources while the prop is (typically) parked off-screen so
+      // its first visible frame — e.g. right after mountTo — doesn't hitch on
+      // pipeline compilation and texture uploads.
+      {
+         const entry = this.entitiesSvc.spawnEntries.find(
+            (e) => e.id === propId,
+         );
+         if (entry) void this._warmupPropGpu(entry.group);
+      }
       const reserved = new Set(['scale', 'position', 'rotation', 'collision', 'physics']);
       for (const [nodePath, val] of Object.entries(options ?? {})) {
          if (reserved.has(nodePath) || val == null) continue;
@@ -1004,6 +1033,72 @@ export class ThreeService {
          }
       }
       return this._makeSpawnedProp(propId);
+   }
+
+   /**
+    * Pre-upload a prop's textures and compile its render pipelines while it is
+    * parked off-screen. Without this, both costs are paid synchronously on the
+    * prop's first visible frame (e.g. right after mountTo) — for texture-heavy
+    * props like the Lamparina (four 2048² PBR maps) that is a visible freeze.
+    */
+   private async _warmupPropGpu(group: THREE.Object3D): Promise<void> {
+      const renderer = this.sceneSvc.renderer as
+         | {
+              initTexture?: (texture: THREE.Texture) => void;
+              compileAsync?: (
+                 scene: THREE.Object3D,
+                 camera: THREE.Camera,
+                 targetScene?: THREE.Scene | null,
+              ) => Promise<unknown>;
+           }
+         | undefined;
+      const camera = this.sceneSvc.camera;
+      if (!renderer || !camera) return;
+
+      // Upload every texture referenced by the prop's materials now; uploads
+      // otherwise happen lazily on first draw.
+      if (renderer.initTexture) {
+         const seen = new Set<THREE.Texture>();
+         group.traverse((node: THREE.Object3D) => {
+            const mesh = node as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            const mats = Array.isArray(mesh.material)
+               ? mesh.material
+               : [mesh.material];
+            for (const m of mats) {
+               if (!m) continue;
+               for (const value of Object.values(
+                  m as unknown as Record<string, unknown>,
+               )) {
+                  const tex = value as THREE.Texture | null;
+                  if (!tex?.isTexture || seen.has(tex)) continue;
+                  seen.add(tex);
+                  try {
+                     renderer.initTexture!(tex);
+                  } catch {
+                     // best-effort warm-up only
+                  }
+               }
+            }
+         });
+      }
+
+      if (!renderer.compileAsync) return;
+      // compileAsync projects the scene through the camera and honours frustum
+      // culling, and parked props sit off-screen — lift culling for the
+      // duration of the warm-up so their pipelines actually get compiled.
+      const restore: Array<[THREE.Object3D, boolean]> = [];
+      group.traverse((node: THREE.Object3D) => {
+         restore.push([node, node.frustumCulled]);
+         node.frustumCulled = false;
+      });
+      try {
+         await renderer.compileAsync(group, camera, this.sceneSvc.scene);
+      } catch {
+         // best-effort warm-up only
+      } finally {
+         for (const [node, culled] of restore) node.frustumCulled = culled;
+      }
    }
 
    /** Remove a previously spawned prop by its instance ID. */
@@ -1573,6 +1668,53 @@ export class ThreeService {
       this._laggedMounts = this._laggedMounts.filter((m) => m.spawnId !== spawnId);
    }
 
+   /** Parse the PropMountOptions.rotation formats into a quaternion. */
+   private static _parseRotation(
+      r: NonNullable<PropMountOptions['rotation']>,
+   ): THREE.Quaternion {
+      if (Array.isArray(r)) {
+         if (r.length === 3) {
+            const deg = Math.PI / 180;
+            return new THREE.Quaternion().setFromEuler(
+               new THREE.Euler(r[0] * deg, r[1] * deg, r[2] * deg),
+            );
+         }
+         return new THREE.Quaternion(r[0], r[1], r[2], r[3]);
+      }
+      if ('w' in r) return new THREE.Quaternion(r.x, r.y, r.z, r.w);
+      return new THREE.Quaternion().setFromEuler(new THREE.Euler(r.x, r.y, r.z));
+   }
+
+   private static readonly _midTmpA = new THREE.Vector3();
+   private static readonly _midTmpB = new THREE.Vector3();
+
+   /** Snap a midpoint anchor to its bones (position) and target root (yaw). */
+   private _updateMidpointAnchor(rec: _MidpointAnchor): void {
+      rec.boneA.updateWorldMatrix(true, false);
+      rec.boneB.updateWorldMatrix(true, false);
+      const a = ThreeService._midTmpA.setFromMatrixPosition(
+         rec.boneA.matrixWorld,
+      );
+      const b = ThreeService._midTmpB.setFromMatrixPosition(
+         rec.boneB.matrixWorld,
+      );
+      rec.anchor.position.copy(a).add(b).multiplyScalar(0.5);
+      rec.targetGroup.getWorldQuaternion(rec.anchor.quaternion);
+      rec.anchor.updateWorldMatrix(false, false);
+   }
+
+   private _updateMidpointAnchors(): void {
+      for (const rec of this._midpointAnchors) this._updateMidpointAnchor(rec);
+   }
+
+   private _clearMidpointAnchor(spawnId: string): void {
+      this._midpointAnchors = this._midpointAnchors.filter((m) => {
+         if (m.spawnId !== spawnId) return true;
+         m.anchor.parent?.remove(m.anchor);
+         return false;
+      });
+   }
+
    private static readonly _lagTmpVec = new THREE.Vector3();
    private static readonly _lagTmpQuat = new THREE.Quaternion();
    private static readonly _lagTmpMat = new THREE.Matrix4();
@@ -1592,11 +1734,18 @@ export class ThreeService {
          tmpMat.premultiply(m.targetObj.matrixWorld);
          tmpVec.setFromMatrixPosition(tmpMat);
          tmpQuat.setFromRotationMatrix(tmpMat);
-         // Exponential lerp: weight=0→instant, weight=1→very slow
-         const k = Math.max(0.5, (1 - m.weight) * 12);
-         const t = 1 - Math.exp(-k * delta);
-         entry.group.position.lerp(tmpVec, t);
-         entry.group.quaternion.slerp(tmpQuat, t);
+         // Exponential lerp toward target. weight=0 snaps instantly;
+         // weight=1 is very slow. k range: 0→∞ so small weights feel snappy.
+         if (m.weight <= 0) {
+            entry.group.position.copy(tmpVec);
+            entry.group.quaternion.copy(tmpQuat);
+         } else {
+            // Map (0,1] weight to (∞,0] k via reciprocal so low weights are fast.
+            const k = (1 - m.weight) / m.weight * 6;
+            const t = 1 - Math.exp(-k * delta);
+            entry.group.position.lerp(tmpVec, t);
+            entry.group.quaternion.slerp(tmpQuat, t);
+         }
       }
    }
 
@@ -1625,14 +1774,57 @@ export class ThreeService {
          return;
       }
 
+      // Re-mounting: drop stale lag/anchor records from a previous mount.
+      this._clearLaggedMount(sourceEntry.id);
+      this._clearMidpointAnchor(sourceEntry.id);
+
       const sourceGroup = sourceEntry.group;
+      // Captured before reparenting so midpoint mounts can preserve the
+      // prop's world transform at grab time (used as the lag starting point).
+      const preMountWorldQuat = sourceGroup.getWorldQuaternion(
+         new THREE.Quaternion(),
+      );
+      const preMountWorldPos = sourceGroup.getWorldPosition(
+         new THREE.Vector3(),
+      );
       let parentObj: THREE.Object3D = targetEntry.group;
       const basePos = new THREE.Vector3(0, 0, 0);
       const baseQuat = new THREE.Quaternion(0, 0, 0, 1);
       let mountPointUsed = false;
+      let midpointUsed = false;
+
+      // Midpoint-of-two-bones anchor? Takes precedence over mount points/bones.
+      if (options?.targetBonesMidpoint) {
+         const [nameA, nameB] = options.targetBonesMidpoint;
+         const boneA =
+            this.findBone(targetEntry.name, nameA) ??
+            targetEntry.group.getObjectByName(nameA);
+         const boneB =
+            this.findBone(targetEntry.name, nameB) ??
+            targetEntry.group.getObjectByName(nameB);
+         if (boneA && boneB && this.sceneSvc.scene) {
+            const anchor = new THREE.Object3D();
+            this.sceneSvc.scene.add(anchor);
+            const rec: _MidpointAnchor = {
+               spawnId: sourceEntry.id,
+               anchor,
+               boneA,
+               boneB,
+               targetGroup: targetEntry.group,
+            };
+            this._midpointAnchors.push(rec);
+            this._updateMidpointAnchor(rec);
+            parentObj = anchor;
+            midpointUsed = true;
+         } else {
+            console.warn(
+               `[prop.mountTo] Midpoint bones '${nameA}'/'${nameB}' not found on '${targetNameOrId}', mounting to model root.`,
+            );
+         }
+      }
 
       // Mount point?
-      if (options?.targetMountPointName) {
+      if (!midpointUsed && options?.targetMountPointName) {
          const mount = targetEntry.collisionData?.mounts?.find(
             (m) => m.name === options!.targetMountPointName,
          );
@@ -1671,7 +1863,7 @@ export class ThreeService {
       }
 
       // Bone attachment? (explicit override)
-      if (options?.targetBoneToMount) {
+      if (!midpointUsed && options?.targetBoneToMount) {
          const bone =
             this.findBone(targetEntry.name, options.targetBoneToMount) ??
             targetEntry.group.getObjectByName(options.targetBoneToMount);
@@ -1698,25 +1890,7 @@ export class ThreeService {
 
       // Apply user rotation tweak (in model-local space)
       if (options?.rotation) {
-         const r = options.rotation;
-         let tweakQuat: THREE.Quaternion;
-         if (Array.isArray(r)) {
-            if (r.length === 3) {
-               const deg = Math.PI / 180;
-               tweakQuat = new THREE.Quaternion().setFromEuler(
-                  new THREE.Euler(r[0] * deg, r[1] * deg, r[2] * deg),
-               );
-            } else {
-               tweakQuat = new THREE.Quaternion(r[0], r[1], r[2], r[3]);
-            }
-         } else if ('w' in r) {
-            tweakQuat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
-         } else {
-            tweakQuat = new THREE.Quaternion().setFromEuler(
-               new THREE.Euler(r.x, r.y, r.z),
-            );
-         }
-         baseQuat.multiply(tweakQuat);
+         baseQuat.multiply(ThreeService._parseRotation(options.rotation));
       }
 
       // Preserve local scale across reparenting, unless overridden.
@@ -1730,10 +1904,23 @@ export class ThreeService {
       }
       parentObj.add(sourceGroup);
 
-      // If parenting to a bone, convert basePos/baseQuat from model-local to bone-local.
-      // The mount point data is stored in model-local space, but once reparented to a bone
-      // the source's position/quaternion are interpreted in the bone's local space.
-      if (parentObj !== targetEntry.group) {
+      if (midpointUsed) {
+         // Anchor space (anchor is scene-root, so its local == world): place
+         // the prop at the anchor plus the user offset, and keep its
+         // grab-time world orientation unless a rotation was specified.
+         sourceGroup.position.copy(userPosOffset);
+         if (options?.rotation) {
+            sourceGroup.quaternion.copy(baseQuat);
+         } else {
+            sourceGroup.quaternion
+               .copy(parentObj.quaternion)
+               .invert()
+               .multiply(preMountWorldQuat);
+         }
+      } else if (parentObj !== targetEntry.group) {
+         // If parenting to a bone, convert basePos/baseQuat from model-local to bone-local.
+         // The mount point data is stored in model-local space, but once reparented to a bone
+         // the source's position/quaternion are interpreted in the bone's local space.
          // Find the skeleton that owns this bone to access its bind-pose inverse matrices.
          // Using the bind-pose (boneInverses) rather than the current animated matrixWorld
          // makes the mount position independent of what animation frame is playing at mount time.
@@ -1801,14 +1988,12 @@ export class ThreeService {
          const w = options.lag === true ? 0.7 : (options.lag.weight ?? 0.7);
          const localPos  = sourceGroup.position.clone();
          const localQuat = sourceGroup.quaternion.clone();
-         const worldPos  = new THREE.Vector3();
-         const worldQuat = new THREE.Quaternion();
-         sourceGroup.getWorldPosition(worldPos);
-         sourceGroup.getWorldQuaternion(worldQuat);
          parentObj.remove(sourceGroup);
          this.sceneSvc.scene?.add(sourceGroup);
-         sourceGroup.position.copy(worldPos);
-         sourceGroup.quaternion.copy(worldQuat);
+         // Start at the pre-grab world transform so the prop tweens smoothly
+         // from where it was instead of snapping to the hands on frame 1.
+         sourceGroup.position.copy(preMountWorldPos);
+         sourceGroup.quaternion.copy(preMountWorldQuat);
          this._laggedMounts.push({ spawnId: sourceEntry.id, targetObj: parentObj, localPosition: localPos, localQuaternion: localQuat, weight: w });
       }
    }
@@ -1867,7 +2052,210 @@ export class ThreeService {
       sourceEntry.mountedTo = undefined;
       this.entitiesSvc.updateStaticBounds(sourceEntry.id);
 
+      // Physics props resume simulation from rest at the release point, so an
+      // object released mid-air falls; static props simply stay put.
+      if (sourceEntry.physics?.position || sourceEntry.physics?.rotation) {
+         sourceEntry.physicVelocity?.set(0, 0, 0);
+         sourceEntry.physicAngularVelocity?.set(0, 0, 0);
+         this._wakeProp(sourceEntry);
+      }
+
       this._clearLaggedMount(sourceEntry.id);
+      this._clearMidpointAnchor(sourceEntry.id);
+   }
+
+   /**
+    * Re-orient a mounted prop relative to its mount parent/anchor. On a
+    * lagged mount the lag itself smooths the change — an in-place tween
+    * toward the new orientation. Accepts PropMountOptions.rotation formats.
+    */
+   propSetMountRotation(
+      nameOrId: string,
+      rotation: NonNullable<PropMountOptions['rotation']>,
+   ): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.setMountRotation] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      if (!entry.mountedTo) {
+         console.warn(
+            `[prop.setMountRotation] Prop '${nameOrId}' is not mounted.`,
+         );
+         return;
+      }
+      const quat = ThreeService._parseRotation(rotation);
+      const lag = this._laggedMounts.find((m) => m.spawnId === entry.id);
+      if (lag) {
+         lag.localQuaternion.copy(quat);
+         return;
+      }
+      entry.group.quaternion.copy(quat);
+      entry.group.updateWorldMatrix(true, false);
+   }
+
+   /**
+    * Rotate a mounted prop by a delta, applied in the mount parent/anchor's
+    * space (premultiplied), so e.g. `[0, 15, 0]` always turns the prop about
+    * the anchor's vertical axis regardless of its current orientation. On a
+    * lagged mount the lag smooths the step.
+    */
+   propRotateMount(
+      nameOrId: string,
+      rotation: NonNullable<PropMountOptions['rotation']>,
+   ): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.rotateMount] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      if (!entry.mountedTo) {
+         console.warn(
+            `[prop.rotateMount] Prop '${nameOrId}' is not mounted.`,
+         );
+         return;
+      }
+      const quat = ThreeService._parseRotation(rotation);
+      const lag = this._laggedMounts.find((m) => m.spawnId === entry.id);
+      if (lag) {
+         lag.localQuaternion.premultiply(quat);
+         return;
+      }
+      entry.group.quaternion.premultiply(quat);
+      entry.group.updateWorldMatrix(true, false);
+   }
+
+   /**
+    * Attach a new light under a prop. Source resolution matches mountTo:
+    * spawn id, loadModel singleton name, or editor-placed object name.
+    */
+   propAddLight(
+      nameOrId: string,
+      type: PropLightType,
+      options: PropAddLightOptions = {},
+   ): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.addLight] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      let name = options.name;
+      if (name) {
+         if (this.entitiesSvc.findPropLight(entry.group, name)) {
+            console.warn(
+               `[prop.addLight] Light '${name}' already exists on '${nameOrId}'.`,
+            );
+            return;
+         }
+      } else {
+         let i = 1;
+         while (this.entitiesSvc.findPropLight(entry.group, `Light ${i}`)) i++;
+         name = `Light ${i}`;
+      }
+      this.entitiesSvc.attachPropLight(entry.group, {
+         id: crypto.randomUUID(),
+         type: type === 'omni' ? 'point' : type,
+         name,
+         color: options.color ?? '#ffffff',
+         intensity: options.intensity ?? 1,
+         position: options.position ?? [0, 0, 0],
+         range: options.range,
+         targetOffset: options.targetOffset,
+         intensityAnimation: options.intensityAnimation,
+         intensityAnimMin: options.intensityAnimMin,
+         intensityAnimMax: options.intensityAnimMax,
+         intensityAnimSpeed: options.intensityAnimSpeed,
+      });
+   }
+
+   /** Tweak a light on a prop by light name. Omitted fields are unchanged. */
+   propSetLight(
+      nameOrId: string,
+      lightName: string,
+      options: PropLightOptions,
+   ): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.setLight] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      const light = this.entitiesSvc.findPropLight(entry.group, lightName);
+      if (!light) {
+         console.warn(
+            `[prop.setLight] Light '${lightName}' not found on '${nameOrId}'.`,
+         );
+         return;
+      }
+      if (options.color !== undefined) light.color.set(options.color);
+      if (options.intensity !== undefined) light.intensity = options.intensity;
+      if (options.position) {
+         light.position.set(
+            options.position[0],
+            options.position[1],
+            options.position[2],
+         );
+      }
+      if (
+         options.range !== undefined &&
+         (light as THREE.PointLight).isPointLight
+      ) {
+         (light as THREE.PointLight).distance = options.range;
+      }
+      if (
+         (options.targetOffset || options.position) &&
+         (light as THREE.DirectionalLight).isDirectionalLight
+      ) {
+         const target = light.userData['_dlTarget'] as
+            | THREE.Object3D
+            | undefined;
+         if (options.targetOffset) {
+            light.userData['_dlOffset'] = options.targetOffset;
+         }
+         const off = (light.userData['_dlOffset'] as
+            | [number, number, number]
+            | undefined) ?? [0, -1, 0];
+         target?.position.set(
+            light.position.x + off[0],
+            light.position.y + off[1],
+            light.position.z + off[2],
+         );
+      }
+      this.entitiesSvc.setPropLightAnimation(entry.group, light, options);
+      console.log(
+         `[prop.setLight] '${lightName}' on '${nameOrId}' updated:`,
+         options,
+      );
+   }
+
+   /** Remove a light from a prop by light name. */
+   propRemoveLight(nameOrId: string, lightName: string): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.removeLight] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      const light = this.entitiesSvc.findPropLight(entry.group, lightName);
+      if (!light) {
+         console.warn(
+            `[prop.removeLight] Light '${lightName}' not found on '${nameOrId}'.`,
+         );
+         return;
+      }
+      this.entitiesSvc.removePropLight(entry.group, light);
+   }
+
+   propSetWaterZoneEnabled(nameOrId: string, zoneName: string, enabled: boolean): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.setWaterZoneEnabled] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      const found = this.entitiesSvc.setWaterZoneEnabled(entry.group, zoneName, enabled);
+      if (!found) {
+         console.warn(
+            `[prop.setWaterZoneEnabled] Zone '${zoneName}' not found on '${nameOrId}'.`,
+         );
+      }
    }
 
    applyImpulse(nameOrId: string, impulse: { x?: number; y?: number; z?: number }): void {
@@ -2287,6 +2675,18 @@ export class ThreeService {
             if (!g) return { x: 0, y: 0, z: 0 };
             return { x: g.rotation.x, y: g.rotation.y, z: g.rotation.z };
          },
+         add(
+            key: 'light',
+            type: PropLightType,
+            options?: PropAddLightOptions,
+         ): void {
+            if (key !== 'light') return;
+            three.propAddLight(spawnId, type, options);
+         },
+         remove(key: 'light', lightName: string): void {
+            if (key !== 'light') return;
+            three.propRemoveLight(spawnId, lightName);
+         },
          get(
             key: 'texture',
             materialName: string,
@@ -2318,10 +2718,18 @@ export class ThreeService {
             return null;
          },
          set(
-            key: 'position' | 'rotation' | 'scale' | 'texture',
+            key: 'position' | 'rotation' | 'scale' | 'texture' | 'light',
             valueOrMaterial: unknown,
             maybeValue?: unknown,
          ): void {
+            if (key === 'light') {
+               three.propSetLight(
+                  spawnId,
+                  valueOrMaterial as string,
+                  (maybeValue ?? {}) as PropLightOptions,
+               );
+               return;
+            }
             const entry = three.entitiesSvc.spawnEntries.find(
                (e) => e.id === spawnId,
             );
@@ -2391,6 +2799,9 @@ export class ThreeService {
             }
             g.updateWorldMatrix(true, false);
             three.entitiesSvc.updateStaticBounds(spawnId);
+         },
+         setWaterZoneEnabled(zoneName: string, enabled: boolean): void {
+            three.propSetWaterZoneEnabled(spawnId, zoneName, enabled);
          },
          mountTo(target: string, options?: PropMountOptions): void {
             three.propMountTo(spawnId, target, options);
@@ -2685,6 +3096,7 @@ export class ThreeService {
 
       this._updatePhysicsProps(delta);
       this.entitiesSvc.updateAnimations(delta);
+      this._updateMidpointAnchors();
       this._updateLaggedMounts(delta);
       this._updateSfx(delta);
       this.entitiesSvc.separate(0.7);
@@ -2839,6 +3251,7 @@ export class ThreeService {
       this._scriptApis = new WeakMap<GameScript, GameScriptAPI>();
       this._scriptActions.clear();
       this._laggedMounts = [];
+      this._midpointAnchors = [];
       this.clearSfx();
       if (this._splashTexture) {
          this._splashTexture.dispose();

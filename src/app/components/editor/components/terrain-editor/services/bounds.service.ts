@@ -252,6 +252,30 @@ export class BoundsService {
   }
 
   /** Force-flush any pending save. */
+  /** Re-run server-side analyzeCollisionBounds and update the autoAabb seed. */
+  readonly reprocessStatus = signal<"idle" | "running" | "error">("idle");
+
+  async reprocessBounds(): Promise<void> {
+    const id = this.defId();
+    if (!id) return;
+    this.reprocessStatus.set("running");
+    try {
+      const r = await fetch(`/api/objects/${encodeURIComponent(id)}/bounds/reprocess`, { method: "POST" });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const data = await r.json() as { boundingBox?: { center: { x: number; y: number; z: number }; halfExtents: { x: number; y: number; z: number } }; bounds?: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } } };
+      if (data.boundingBox) {
+        this.autoAabb.set({
+          center: [data.boundingBox.center.x, data.boundingBox.center.y, data.boundingBox.center.z],
+          halfExtents: [data.boundingBox.halfExtents.x, data.boundingBox.halfExtents.y, data.boundingBox.halfExtents.z],
+        });
+      }
+      this.reprocessStatus.set("idle");
+    } catch {
+      this.reprocessStatus.set("error");
+      setTimeout(() => this.reprocessStatus.set("idle"), 2000);
+    }
+  }
+
   async flush(): Promise<void> {
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);

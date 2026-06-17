@@ -12,6 +12,8 @@ export type ModelName =
   | "Abandoned  4"
   | "Abandoned Building2"
   | "Barrel"
+  | "Body"
+  | "Bucket"
   | "Cap"
   | "Car"
   | "Car2"
@@ -92,6 +94,7 @@ export type ModelName =
   | "Connecter"
   | "Connecter2"
   | "Factory House"
+  | "Handle"
   | "Handrail"
   | "ID748"
   | "ID864"
@@ -103,6 +106,8 @@ export type ModelName =
   | "Leanto B"
   | "Metal Gantry Floor"
   | "Mop"
+  | "Nuts"
+  | "Nuts1"
   | "PCube1"
   | "PCube12"
   | "PCube16"
@@ -136,6 +141,11 @@ export type ModelName =
   | "Shack A"
   | "Sponge3"
   | "Stairs"
+  | "Support1"
+  | "Support2"
+  | "Support3"
+  | "Support4"
+  | "Support5"
   | "bush01"
   | "bush02"
   | "bush03"
@@ -245,7 +255,7 @@ export type RegistryClip =
  * Only models that have at least one prop animation appear here.
  */
 export interface PropAnimationClipMap {
-  "Rose FBX": "Android Crouch Rest" | "Android Crouch Walk" | "Android Jump" | "Android Rest" | "Android Walk" | "Clip 28" | "Clip 39" | "Cover to stand" | "Cover to stand 2" | "FPS idle" | "FPS idle 2" | "FPS idle 3" | "FPS picking up" | "FPS right arm mop action" | "FPS right arm mop idle" | "Failling to roll" | "Falling idle" | "Idle" | "Idle 2" | "Idle 2 (2)" | "Idle 3" | "Idle 4" | "Jumping up" | "Rose Idle" | "Rose Walking" | "Running" | "Shut down" | "Sit down for idle" | "Sitting clapping" | "Sitting down" | "Snatch ledge" | "Sneaky crouch" | "Sneaky idle external" | "Sneaky walk" | "Stop Walking With Rifle" | "Talking on the Phone" | "Thankful" | "Walking (Adventure)" | "Walking backward" | "mixamo.com";
+  "Rose FBX": "Android Crouch Rest" | "Android Crouch Walk" | "Android Jump" | "Android Rest" | "Android Walk" | "Clip 28" | "Clip 39" | "Cover to stand" | "Cover to stand 2" | "FPS holding lantern" | "FPS idle" | "FPS idle 2" | "FPS idle 3" | "FPS picking up" | "FPS right arm mop action" | "FPS right arm mop idle" | "Failling to roll" | "Falling idle" | "Idle" | "Idle 2" | "Idle 2 (2)" | "Idle 3" | "Idle 4" | "Jumping up" | "Rose Idle" | "Rose Walking" | "Running" | "Shut down" | "Sit down for idle" | "Sitting clapping" | "Sitting down" | "Snatch ledge" | "Sneaky crouch" | "Sneaky idle external" | "Sneaky walk" | "Stop Walking With Rifle" | "Talking on the Phone" | "Thankful" | "Walking (Adventure)" | "Walking backward" | "mixamo.com";
 }
 
 // ── Combined per-model clip type ─────────────────────────────────────────────
@@ -316,6 +326,8 @@ export enum ModelIcon {
   "Abandoned  4" = "/models/props/abandoned__4_preview.png",
   "Abandoned Building2" = "/models/props/abandoned_Building2_preview.png",
   "Barrel" = "/models/Shacks Shanties Sheds and Gantries 0001/Barrel_preview.png",
+  "Body" = "/models/props/body_preview.png",
+  "Bucket" = "/models/props/bucket_preview.png",
   "bush01" = "/models/bushes/bush01_preview.png",
   "bush02" = "/models/bushes/bush02_preview.png",
   "bush03" = "/models/bushes/bush03_preview.png",
@@ -404,6 +416,7 @@ export enum ModelIcon {
   "Connecter" = "/models/props/connecter_preview.png",
   "Connecter2" = "/models/props/connecter2_preview.png",
   "Factory House" = "/models/props/factory_house_preview.png",
+  "Handle" = "/models/props/handle_preview.png",
   "Handrail" = "/models/Shacks Shanties Sheds and Gantries 0001/Handrail_preview.png",
   "ID748" = "/models/props/ID748_preview.png",
   "ID864" = "/models/props/ID864_preview.png",
@@ -415,6 +428,8 @@ export enum ModelIcon {
   "Leanto B" = "/models/Shacks Shanties Sheds and Gantries 0001/Leanto B_preview.png",
   "Metal Gantry Floor" = "/models/Shacks Shanties Sheds and Gantries 0001/Metal Gantry Floor_preview.png",
   "Mop" = "/models/props/mop_preview.png",
+  "Nuts" = "/models/props/nuts_preview.png",
+  "Nuts1" = "/models/props/nuts1_preview.png",
   "old_low_poly_lantern" = "/models/old-low-poly-lantern/old-low-poly-lantern_preview.png",
   "Pallet" = "/models/Shacks Shanties Sheds and Gantries 0001/Pallet_preview.png",
   "Pasted  PCube22.001" = "/models/props/pasted__pCube22.001_preview.png",
@@ -449,6 +464,11 @@ export enum ModelIcon {
   "Shack A" = "/models/Shacks Shanties Sheds and Gantries 0001/Shack A_preview.png",
   "Sponge3" = "/models/props/sponge3_preview.png",
   "Stairs" = "/models/Shacks Shanties Sheds and Gantries 0001/Stairs_preview.png",
+  "Support1" = "/models/props/support1_preview.png",
+  "Support2" = "/models/props/support2_preview.png",
+  "Support3" = "/models/props/support3_preview.png",
+  "Support4" = "/models/props/support4_preview.png",
+  "Support5" = "/models/props/support5_preview.png",
   "tree01" = "/models/trees/tree01_preview.png",
   "tree02" = "/models/trees/tree02_preview.png",
   "tree03" = "/models/trees/tree03_preview.png",

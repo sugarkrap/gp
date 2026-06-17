@@ -12,6 +12,7 @@ import {
 } from '../api/game-api.types';
 import bonesCamera from './definitions/bone-camera-registry.model';
 import { WEAPON, weapons } from './definitions/weapon-registry';
+import { fpsCarryClips, playFPS } from './animations';
 
 enum PlayerSpecialAction {
    WALK_CROUCH = `${PLAYER_ACTION.CROUCHING}${PLAYER_ACTION.WALKING}`,
@@ -30,24 +31,11 @@ export const animationsTPS: Partial<
    [PlayerSpecialAction.PICKUP]: 'FPS picking up',
 };
 
-// Glob pattern that matches Rose FBX's centre-chain bones (J_Bip_C_*):
-// Spine, Chest, UpperChest, Neck, Head.  Combined with upperLeftAnimation
-// this gives us "full upper body minus the right arm" from a single clip.
-const ROSE_CENTER_BONES = ['J_Bip_C_*'];
-
 export class PlayerScript implements GameScript {
    private currentTPSAnimation: AnimationClipsFor<'Rose FBX'> | null = null;
    private currentWeapon: WEAPON = WEAPON.EMPTY_HAND; // this really shouldn't be here...
-
-   private animationsFPS: Partial<
-      Record<PLAYER_ACTION, AnimationClipsFor<'Rose FBX'>>
-   > = {
-      [PLAYER_ACTION.IDLE]: 'FPS idle 3',
-   };
-
-   private get fpsIdleAnim(): AnimationClipsFor<'Rose FBX'> {
-      return this.animationsFPS[PLAYER_ACTION.IDLE]!;
-   }
+   /** Whether the lantern hangs from the left hand — see lantern:held. */
+   private lanternHeld = false;
 
    animateForOthers(
       game: GameScriptAPI,
@@ -64,73 +52,33 @@ export class PlayerScript implements GameScript {
       }
    }
 
-   // Empty-hand idle: FPS idle 3 drives the full upper body (both arms + spine).
-   // No right-arm isolation needed here since nothing else is competing for it.
-   playFPSIdle(game: GameScriptAPI) {
+   // Re-apply the layered FPS composition (see gamescripts/animations.ts)
+   // for the current movement clip, weapon, and carry state. Empty hands are
+   // composed like any other weapon.
+   private playCurrentFPS(game: GameScriptAPI) {
       if (!this.currentTPSAnimation) return;
-      const fpsIdle = this.fpsIdleAnim;
-      game.animate('Rose FBX', [this.currentTPSAnimation, fpsIdle], {
-         duration: 400,
-         easing: 'bezier',
-         lazyApply: true,
-         blending: {
-            [this.currentTPSAnimation]: { lowerBodyAnimation: true },
-            [fpsIdle]: { upperBodyAnimation: true },
-         },
+      playFPS(game, {
+         tps: this.currentTPSAnimation,
+         weapon: this.currentWeapon,
+         lanternHeld: this.lanternHeld,
       });
    }
 
-   // Armed idle: 3-layer split.
-   //   • Lower body  → TPS movement animation (walk, crouch, etc.)
-   //   • Left arm + centre (spine/head) → FPS idle 3  (reserved for light-grabbing)
-   //   • Right arm   → weapon-specific FPS idle animation
-   private playFPSEquipped(game: GameScriptAPI, weapon: WEAPON) {
-      const weaponIdleAnim = weapons[weapon]?.animations.fpsIdle;
-      if (!weaponIdleAnim || !this.currentTPSAnimation) return;
-      const fpsIdle = this.fpsIdleAnim;
-
-      game.animate(
-         'Rose FBX',
-         [this.currentTPSAnimation, fpsIdle, weaponIdleAnim],
-         {
-            duration: 400,
-            easing: 'bezier',
-            lazyApply: true,
-            blending: {
-               [this.currentTPSAnimation]: { lowerBodyAnimation: true },
-               [fpsIdle]: {
-                  upperLeftAnimation: true, // left arm — reserved for lights
-                  include: ROSE_CENTER_BONES, // merged with the above: also drives spine/head
-               },
-               [weaponIdleAnim]: { upperRightAnimation: true }, // right arm only
-            },
-         },
-      );
-   }
-
-   // Armed use (e.g. swinging the mop): same 3-layer split as idle but with
-   // the weapon's action animation on the right arm instead of its idle pose.
+   // Weapon use (e.g. swinging the mop): same layered split but with the
+   // weapon's action animation in the weapon slot instead of its idle pose.
+   // Weapons without a use animation (empty hands) compose to nothing.
    private onPlayerWeaponUseStart(game: GameScriptAPI, weapon: WEAPON) {
-      if (weapon === WEAPON.EMPTY_HAND) return;
-      const weaponUseAnim = weapons[weapon]?.animations.fpsUse;
-      if (!weaponUseAnim || !this.currentTPSAnimation) return;
-      const fpsIdle = this.fpsIdleAnim;
-
-      game.animate(
-         'Rose FBX',
-         [this.currentTPSAnimation, fpsIdle, weaponUseAnim],
+      if (!this.currentTPSAnimation) return;
+      playFPS(
+         game,
+         {
+            tps: this.currentTPSAnimation,
+            weapon,
+            action: 'use',
+            lanternHeld: this.lanternHeld,
+         },
          {
             duration: 200,
-            easing: 'bezier',
-            lazyApply: true,
-            blending: {
-               [this.currentTPSAnimation]: { lowerBodyAnimation: true },
-               [fpsIdle]: {
-                  upperLeftAnimation: true,
-                  include: ROSE_CENTER_BONES,
-               },
-               [weaponUseAnim]: { upperRightAnimation: true },
-            },
             loop: true,
             mustCompleteOnce: true,
          },
@@ -145,11 +93,8 @@ export class PlayerScript implements GameScript {
    }
 
    private onPlayerWeaponUseStop(game: GameScriptAPI, weapon: WEAPON) {
-      if (weapon === WEAPON.EMPTY_HAND) {
-         this.playFPSIdle(game);
-      } else {
-         this.playFPSEquipped(game, weapon);
-      }
+      void weapon; // composition reads this.currentWeapon
+      this.playCurrentFPS(game);
    }
 
    onWeaponChange(game: GameScriptAPI, weapon: WEAPON) {
@@ -157,19 +102,18 @@ export class PlayerScript implements GameScript {
       // I'VE GOT IT! i want player.ts to be the consumer of a mount event, so it can animate, NOT the emitter!
 
       // this is where we would trigger weapon change animations, sounds, etc.
-      if (weapon === WEAPON.EMPTY_HAND) {
-         this.playFPSIdle(game);
-         game.emitEvent('weapon:unmount', {
-            model: 'Rose FBX',
-         });
-      } else {
-         this.playFPSEquipped(game, weapon);
+      this.currentWeapon = weapon;
+      this.playCurrentFPS(game);
+      if (weapons[weapon]?.model) {
          game.emitEvent('weapon:mount', {
             model: 'Rose FBX',
             weapon, // we may need the weapon to know which mount point to use
          });
+      } else {
+         game.emitEvent('weapon:unmount', {
+            model: 'Rose FBX',
+         });
       }
-      this.currentWeapon = weapon;
    }
 
    preload(game: PreloadAPI): void {
@@ -177,7 +121,7 @@ export class PlayerScript implements GameScript {
 
       game.loadAnimation('Rose FBX', [
          ...Object.values(animationsTPS),
-         ...Object.values(this.animationsFPS),
+         ...fpsCarryClips(), // free + lantern carry-slot clips
       ]);
 
       // now load the animations for weapons
@@ -224,7 +168,7 @@ export class PlayerScript implements GameScript {
       });
       this.currentTPSAnimation = animationsTPS[PLAYER_ACTION.IDLE]!;
       this.animateForOthers(game, this.currentTPSAnimation);
-      this.playFPSIdle(game);
+      this.playCurrentFPS(game);
 
       // let's register our events
       game.onEvent<{ weapon: WEAPON }>('player:weaponChange', ({ weapon }) => {
@@ -246,38 +190,13 @@ export class PlayerScript implements GameScript {
          this.onPlayerWeaponUseStop(game, weapon);
       });
 
-      game.onEvent('player:pickupLamp', () => {
-         if (!this.currentTPSAnimation) return;
-         const pickupAnim = animationsTPS[PlayerSpecialAction.PICKUP]!;
-         const fpsIdle = this.fpsIdleAnim;
-         game.animate(
-            'Rose FBX',
-            [this.currentTPSAnimation, fpsIdle, pickupAnim],
-            {
-               duration: 300,
-               easing: 'bezier',
-               mustCompleteOnce: true,
-               loop: false,
-               blending: {
-                  [this.currentTPSAnimation]: { lowerBodyAnimation: true },
-                  [fpsIdle]: { upperRightAnimation: true },
-                  [pickupAnim]: {
-                     upperLeftAnimation: true,
-                     include: ROSE_CENTER_BONES,
-                  },
-               },
-            },
-         );
+      // The carry slot still reacts to lantern:held if anything emits it
+      // (the classic pickup flow in pickup.ts no longer does — items are
+      // carried between the hands via a lagged midpoint mount instead).
+      game.onEvent<{ held: boolean }>('lantern:held', ({ held }) => {
+         this.lanternHeld = held;
+         this.playCurrentFPS(game);
       });
-
-      game.animate.onEvent(
-         animationsTPS[PlayerSpecialAction.PICKUP]!,
-         'PickupMarker',
-         () => {
-            game.emitEvent('lamp:mount', { model: 'Rose FBX' });
-            this.onPlayerWeaponUseStop(game, this.currentWeapon);
-         },
-      );
    }
 
    update(_game: GameScriptAPI): void {
@@ -304,11 +223,7 @@ export class PlayerScript implements GameScript {
             });
 
             this.currentTPSAnimation = targetAnimation; // this... works but it isn't pretty
-            if (this.currentWeapon !== WEAPON.EMPTY_HAND) {
-               this.playFPSEquipped(game, this.currentWeapon);
-            } else {
-               this.playFPSIdle(game);
-            }
+            this.playCurrentFPS(game);
          }
       }
 
