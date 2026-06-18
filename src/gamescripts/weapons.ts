@@ -56,10 +56,13 @@ class Weapons implements GameScript {
    >();
    /** Whether the mop bucket still has clean water in it (resets the mop when used). */
    private bucketIsFull = true;
-   /** How many times the mop has been cleaned in the current bucket fill. */
-   private bucketCleanCount = 0;
-   /** Random threshold (3 or 4) at which the bucket fatally tips over. */
-   private bucketFatalCount = 3 + Math.floor(Math.random() * 2);
+   /**
+    * Accumulated instability of the bucket (0–100+).
+    * Each mop use adds ~20 ± 7%; decays at 8%/s when left alone.
+    * A random roll against this value each use decides whether it tips over.
+    */
+   private bucketInstability = 0;
+   private _lastUpdateTime = performance.now();
 
    private canSwitch() {
       return this.switchCooldownTimer === null;
@@ -285,29 +288,38 @@ class Weapons implements GameScript {
                               .get('fps.controller')
                               .getFacingObject(BUCKET_RANGE);
                            if (facing?.name?.toLowerCase().includes('bucket')) {
-                              this.bucketCleanCount++;
-                              const isFatal =
-                                 this.bucketCleanCount >= this.bucketFatalCount;
+                              // Add ~20 ± 7% instability per mop use.
+                              this.bucketInstability = Math.min(
+                                 100,
+                                 this.bucketInstability + 13 + Math.random() * 14,
+                              );
 
-                              if (isFatal) {
-                                 // Tip the bucket over with a solid impulse.
+                              // Probability of tipping = instability%.
+                              const tips =
+                                 Math.random() * 100 < this.bucketInstability;
+
+                              if (tips) {
+                                 // Scale the fatal impulse with how worked-up the bucket is.
+                                 const force = 0.4 + (this.bucketInstability / 100) * 0.8;
                                  game.physics.applyImpulse(facing.id, {
-                                    x: 0.5 + Math.random() * 0.3,
-                                    y: 0.4,
-                                    z: 0.5 + Math.random() * 0.35,
+                                    x: force * (0.6 + Math.random() * 0.4),
+                                    y: force * 0.5,
+                                    z: force * (0.5 + Math.random() * 0.4),
                                  });
                                  this.bucketIsFull = false;
+                                 this.bucketInstability = 0;
                                  console.log('Bucket spilled!');
                               } else {
-                                 // Gentle tap — bucket wobbles but stays upright.
+                                 // Gentle tap — wobble scales with accumulated instability.
+                                 const wobble = 0.05 + (this.bucketInstability / 100) * 0.15;
                                  game.physics.applyImpulse(facing.id, {
-                                    x: (Math.random() - 0.4) * 0.2,
+                                    x: (Math.random() - 0.5) * wobble,
                                     y: 0.01,
-                                    z: 0.08 + Math.random() * 0.07,
+                                    z: wobble * (0.6 + Math.random() * 0.4),
                                  });
                                  this.resetMop(game);
                                  console.log(
-                                    `Mop cleaned (${this.bucketCleanCount}/${this.bucketFatalCount}).`,
+                                    `Mop cleaned (instability: ${this.bucketInstability.toFixed(1)}%).`,
                                  );
                               }
                            }
@@ -415,7 +427,15 @@ class Weapons implements GameScript {
       });
    }
 
-   update(): void {}
+   update(): void {
+      const now = performance.now();
+      const dt = (now - this._lastUpdateTime) / 1000; // seconds
+      this._lastUpdateTime = now;
+      // Decay bucket instability at 8%/s so slow mop uses don't accumulate.
+      if (this.bucketInstability > 0) {
+         this.bucketInstability = Math.max(0, this.bucketInstability - 8 * dt);
+      }
+   }
 
    onControllerEvent(event: ControllerEvent, game: GameScriptAPI): void {
       if (
