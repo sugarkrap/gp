@@ -56,6 +56,10 @@ class Weapons implements GameScript {
    >();
    /** Whether the mop bucket still has clean water in it (resets the mop when used). */
    private bucketIsFull = true;
+   /** How many times the mop has been cleaned in the current bucket fill. */
+   private bucketCleanCount = 0;
+   /** Random threshold (3 or 4) at which the bucket fatally tips over. */
+   private bucketFatalCount = 3 + Math.floor(Math.random() * 2);
 
    private canSwitch() {
       return this.switchCooldownTimer === null;
@@ -281,9 +285,31 @@ class Weapons implements GameScript {
                               .get('fps.controller')
                               .getFacingObject(BUCKET_RANGE);
                            if (facing?.name?.toLowerCase().includes('bucket')) {
-                              this.resetMop(game);
-                              this.bucketIsFull = false;
-                              console.log('Mop cleaned in bucket.');
+                              this.bucketCleanCount++;
+                              const isFatal =
+                                 this.bucketCleanCount >= this.bucketFatalCount;
+
+                              if (isFatal) {
+                                 // Tip the bucket over with a solid impulse.
+                                 game.physics.applyImpulse(facing.id, {
+                                    x: 0.5 + Math.random() * 0.3,
+                                    y: 0.4,
+                                    z: 0.5 + Math.random() * 0.35,
+                                 });
+                                 this.bucketIsFull = false;
+                                 console.log('Bucket spilled!');
+                              } else {
+                                 // Gentle tap — bucket wobbles but stays upright.
+                                 game.physics.applyImpulse(facing.id, {
+                                    x: (Math.random() - 0.4) * 0.2,
+                                    y: 0.01,
+                                    z: 0.08 + Math.random() * 0.07,
+                                 });
+                                 this.resetMop(game);
+                                 console.log(
+                                    `Mop cleaned (${this.bucketCleanCount}/${this.bucketFatalCount}).`,
+                                 );
+                              }
                            }
                         }
                         return;
