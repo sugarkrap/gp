@@ -19,6 +19,8 @@ import { WEAPON, weapons } from './definitions/weapon-registry';
 const WEAPON_SWITCH_COOLDOWN = 150; // ms
 const MOP_STEP = 5;
 const ACTION_POINT_RATIO = 0.6;
+/** Reach for mop-on-bucket interactions (metres). */
+const BUCKET_RANGE = 2;
 
 enum MopTextures {
    CLEAN = 'mop_clean',
@@ -52,6 +54,8 @@ class Weapons implements GameScript {
       MopTextures,
       CanvasRenderingContext2D
    >();
+   /** Whether the mop bucket still has clean water in it (resets the mop when used). */
+   private bucketIsFull = true;
 
    private canSwitch() {
       return this.switchCooldownTimer === null;
@@ -69,6 +73,8 @@ class Weapons implements GameScript {
          const context = prop.get('texture', 'sponge');
          if (context) {
             const canvas = context.canvas;
+            // Store the original so changeMopTexture(CLEAN) can restore it.
+            this.mopTextureRegistry.set(MopTextures.CLEAN, context);
 
             const profiles: Record<
                Exclude<MopTextures, MopTextures.CLEAN>,
@@ -154,6 +160,11 @@ class Weapons implements GameScript {
             this.mopCurrentTexture = texture;
          }
       }
+   }
+
+   private resetMop(game: GameScriptAPI) {
+      this.mopDirtiness = 0;
+      this.changeMopTexture(game, MopTextures.CLEAN);
    }
 
    private changeToWeapon(game: GameScriptAPI, weapon: WEAPON) {
@@ -264,7 +275,17 @@ class Weapons implements GameScript {
                   .call<boolean>('dirt', 'clean')
                   .then((hadDirt) => {
                      if (!hadDirt) {
-                        console.log('No dirt cleaned');
+                        // Not a stain — check if the player is facing a full bucket.
+                        if (this.bucketIsFull) {
+                           const facing = game
+                              .get('fps.controller')
+                              .getFacingObject(BUCKET_RANGE);
+                           if (facing?.name?.toLowerCase().includes('bucket')) {
+                              this.resetMop(game);
+                              this.bucketIsFull = false;
+                              console.log('Mop cleaned in bucket.');
+                           }
+                        }
                         return;
                      }
                      console.log('dirty!');
