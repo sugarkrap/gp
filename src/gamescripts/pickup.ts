@@ -83,8 +83,14 @@ export class PickupScript implements GameScript {
 
    onControllerEvent(event: ControllerEvent, game: GameScriptAPI): void {
       if (event.type === CONTROLLER_EVENT_TYPE.MOUSE_DOWN) {
-         const leftPressed = event.mouse?.press.includes(0) ?? false;
-         if (!leftPressed || this._currentWeapon !== WEAPON.EMPTY_HAND) return;
+         const buttons = event.mouse?.press ?? [];
+
+         // Middle mouse while carrying: tween the held object's rotation back to zero.
+         if (buttons.includes(1) && this._heldId) {
+            game.prop.setMountRotation(this._heldId, [0, 0, 0]);
+         }
+
+         if (!buttons.includes(0) || this._currentWeapon !== WEAPON.EMPTY_HAND) return;
          if (!this._heldId) this.grab(game);
       }
 
