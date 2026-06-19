@@ -66,6 +66,8 @@ class Weapons implements GameScript {
    private bucketDirtiness = 0;
    /** Spawn ID of the mop bucket in the scene (cached on first contact). */
    private bucketSpawnId: string | null = null;
+   /** True while we've kicked the bucket and are waiting for it to flip upside down. */
+   private _bucketTipping = false;
    private _lastUpdateTime = performance.now();
 
    private canSwitch() {
@@ -333,11 +335,11 @@ class Weapons implements GameScript {
                                  y: force * 0.5,
                                  z: force * (0.5 + Math.random() * 0.4),
                               });
-                              this.bucketIsFull = false;
                               this.bucketInstability = 0;
-                              // Disable the water zone — bucket is empty.
-                              game.prop.setWaterZoneEnabled(facing.id, '', false);
-                              console.log('Bucket spilled!');
+                              // Don't mark as spilled yet — wait for update() to confirm
+                              // the bucket has physically flipped upside down.
+                              this._bucketTipping = true;
+                              console.log('Bucket kicked — waiting for flip...');
                            } else {
                               // Gentle tap — wobble scales with accumulated instability.
                               const wobble = 0.05 + (this.bucketInstability / 100) * 0.15;
@@ -470,13 +472,28 @@ class Weapons implements GameScript {
       });
    }
 
-   update(): void {
+   update(game: GameScriptAPI): void {
       const now = performance.now();
       const dt = (now - this._lastUpdateTime) / 1000; // seconds
       this._lastUpdateTime = now;
       // Decay bucket instability at 8%/s so slow mop uses don't accumulate.
       if (this.bucketInstability > 0) {
          this.bucketInstability = Math.max(0, this.bucketInstability - 8 * dt);
+      }
+      // Once we've kicked the bucket, wait until physics actually flips it upside down.
+      if (this._bucketTipping && this.bucketSpawnId) {
+         const obj = game.getObjectByID(this.bucketSpawnId);
+         if (obj) {
+            const rx = obj.rotation.x;
+            const rz = obj.rotation.z;
+            // Past 90° of tilt on either lateral axis → the bucket is inverted enough to spill.
+            if (Math.abs(rx) > Math.PI / 2 || Math.abs(rz) > Math.PI / 2) {
+               this._bucketTipping = false;
+               this.bucketIsFull = false;
+               game.prop.setWaterZoneEnabled(this.bucketSpawnId, '', false);
+               console.log('Bucket confirmed upside down — water spilled.');
+            }
+         }
       }
    }
 
