@@ -283,11 +283,16 @@ class Weapons implements GameScript {
                   .then((hadDirt) => {
                      if (!hadDirt) {
                         // Not a stain — check if the player is facing a full bucket.
-                        if (this.bucketIsFull) {
-                           const facing = game
-                              .get('fps.controller')
-                              .getFacingObject(BUCKET_RANGE);
-                           if (facing?.name?.toLowerCase().includes('bucket')) {
+                        const facing = game
+                           .get('fps.controller')
+                           .getFacingObject(BUCKET_RANGE);
+                        console.log(
+                           '[mop] no dirt — facing:',
+                           facing?.name ?? '(nothing)',
+                           '| bucketIsFull:', this.bucketIsFull,
+                        );
+                        if (this.bucketIsFull && facing?.name?.toLowerCase().includes('bucket')) {
+                           {
                               // Add ~20 ± 7% instability per mop use.
                               this.bucketInstability = Math.min(
                                  100,
