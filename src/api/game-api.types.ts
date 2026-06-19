@@ -568,6 +568,19 @@ export interface PropAPI {
     * `zoneName` must match a zone authored in the prop-water-zones editor tool.
     */
    setWaterZoneEnabled(propNameOrId: string, zoneName: string, enabled: boolean): void;
+   /**
+    * Update visual properties of a named water zone on a prop.
+    * Pass `zoneName: ''` to target all zones on the prop.
+    */
+   setWaterZoneColor(propNameOrId: string, zoneName: string, options: PropWaterZoneOptions): void;
+}
+
+/** Runtime options for `prop.setWaterZoneColor` / `spawnedProp.set('water', ...)`. */
+export interface PropWaterZoneOptions {
+   /** Hex colour (e.g. `0xff2200`) or CSS colour string. */
+   color?: number | string;
+   /** Alpha/opacity override (0–1). */
+   opacity?: number;
 }
 
 /** Runtime light types for prop lights. `'omni'` is an alias of `'point'`. */
@@ -667,6 +680,8 @@ export interface SpawnedProp {
     * `zoneName` must match a zone authored in the prop-water-zones editor tool.
     */
    setWaterZoneEnabled(zoneName: string, enabled: boolean): void;
+   /** Update visual properties of a named water zone on this prop. Pass `''` to target all zones. */
+   set(key: 'water', zoneName: string, options: PropWaterZoneOptions): void;
    /** Shorthand for `game.prop.mountTo(this.id, target, options)`. */
    mountTo(target: string, options?: PropMountOptions): void;
    /** Shorthand for `game.prop.unmount(this.id)`. */

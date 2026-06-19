@@ -62,6 +62,10 @@ class Weapons implements GameScript {
     * A random roll against this value each use decides whether it tips over.
     */
    private bucketInstability = 0;
+   /** Dirtiness of the bucket water (0–100%). Shifts water color blue→red. */
+   private bucketDirtiness = 0;
+   /** Spawn ID of the mop bucket in the scene (cached on first contact). */
+   private bucketSpawnId: string | null = null;
    private _lastUpdateTime = performance.now();
 
    private canSwitch() {
@@ -172,6 +176,21 @@ class Weapons implements GameScript {
    private resetMop(game: GameScriptAPI) {
       this.mopDirtiness = 0;
       this.changeMopTexture(game, MopTextures.CLEAN);
+   }
+
+   /** Lerp from blue (0x3399ff) → red (0xff2200) based on dirtiness 0–100. */
+   private _bucketWaterColor(dirtiness: number): number {
+      const t = Math.max(0, Math.min(100, dirtiness)) / 100;
+      const r = Math.round(0x33 + (0xff - 0x33) * t);
+      const g = Math.round(0x99 + (0x22 - 0x99) * t);
+      const b = Math.round(0xff + (0x00 - 0xff) * t);
+      return (r << 16) | (g << 8) | b;
+   }
+
+   private _updateBucketWaterColor(game: GameScriptAPI): void {
+      if (!this.bucketSpawnId) return;
+      const color = this._bucketWaterColor(this.bucketDirtiness);
+      game.prop.setWaterZoneColor(this.bucketSpawnId, '', { color });
    }
 
    private changeToWeapon(game: GameScriptAPI, weapon: WEAPON) {
@@ -292,39 +311,58 @@ class Weapons implements GameScript {
                            '| bucketIsFull:', this.bucketIsFull,
                         );
                         if (this.bucketIsFull && facing?.name?.toLowerCase().includes('bucket')) {
-                           {
-                              // Add ~20 ± 7% instability per mop use.
-                              this.bucketInstability = Math.min(
+                           // Cache the bucket's spawn id for color updates.
+                           if (!this.bucketSpawnId) {
+                              this.bucketSpawnId = facing.id;
+                           }
+
+                           // Add ~20 ± 7% instability per mop use.
+                           this.bucketInstability = Math.min(
+                              100,
+                              this.bucketInstability + 13 + Math.random() * 14,
+                           );
+
+                           // Probability of tipping = instability%.
+                           const tips = Math.random() * 100 < this.bucketInstability;
+
+                           if (tips) {
+                              // Scale the fatal impulse with how worked-up the bucket is.
+                              const force = 0.4 + (this.bucketInstability / 100) * 0.8;
+                              game.physics.applyImpulse(facing.id, {
+                                 x: force * (0.6 + Math.random() * 0.4),
+                                 y: force * 0.5,
+                                 z: force * (0.5 + Math.random() * 0.4),
+                              });
+                              this.bucketIsFull = false;
+                              this.bucketInstability = 0;
+                              // Disable the water zone — bucket is empty.
+                              game.prop.setWaterZoneEnabled(facing.id, '', false);
+                              console.log('Bucket spilled!');
+                           } else {
+                              // Gentle tap — wobble scales with accumulated instability.
+                              const wobble = 0.05 + (this.bucketInstability / 100) * 0.15;
+                              game.physics.applyImpulse(facing.id, {
+                                 x: (Math.random() - 0.5) * wobble,
+                                 y: 0.01,
+                                 z: wobble * (0.6 + Math.random() * 0.4),
+                              });
+
+                              // Each clean use dirties the water a bit (~15 ± 5%).
+                              this.bucketDirtiness = Math.min(
                                  100,
-                                 this.bucketInstability + 13 + Math.random() * 14,
+                                 this.bucketDirtiness + 10 + Math.random() * 10,
                               );
+                              this._updateBucketWaterColor(game);
 
-                              // Probability of tipping = instability%.
-                              const tips =
-                                 Math.random() * 100 < this.bucketInstability;
-
-                              if (tips) {
-                                 // Scale the fatal impulse with how worked-up the bucket is.
-                                 const force = 0.4 + (this.bucketInstability / 100) * 0.8;
-                                 game.physics.applyImpulse(facing.id, {
-                                    x: force * (0.6 + Math.random() * 0.4),
-                                    y: force * 0.5,
-                                    z: force * (0.5 + Math.random() * 0.4),
-                                 });
-                                 this.bucketIsFull = false;
-                                 this.bucketInstability = 0;
-                                 console.log('Bucket spilled!');
+                              if (this.bucketDirtiness >= 100) {
+                                 // Fully dirty water instantly maxes the mop.
+                                 this.mopDirtiness = 100;
+                                 this.changeMopTexture(game, MopTextures.VERY_DIRTY);
+                                 console.log('Bucket water fully dirty — mop contaminated!');
                               } else {
-                                 // Gentle tap — wobble scales with accumulated instability.
-                                 const wobble = 0.05 + (this.bucketInstability / 100) * 0.15;
-                                 game.physics.applyImpulse(facing.id, {
-                                    x: (Math.random() - 0.5) * wobble,
-                                    y: 0.01,
-                                    z: wobble * (0.6 + Math.random() * 0.4),
-                                 });
                                  this.resetMop(game);
                                  console.log(
-                                    `Mop cleaned (instability: ${this.bucketInstability.toFixed(1)}%).`,
+                                    `Mop cleaned (instability: ${this.bucketInstability.toFixed(1)}%, dirtiness: ${this.bucketDirtiness.toFixed(1)}%).`,
                                  );
                               }
                            }

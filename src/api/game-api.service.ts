@@ -37,6 +37,7 @@ import type {
    SfxAddOptions,
    LoadedScene,
    ConnectResult,
+   PropWaterZoneOptions,
 } from './game-api.types';
 
 /**
@@ -105,6 +106,8 @@ export class GameApiService {
          this.threeSvc.propRemoveLight(propId, lightName),
       setWaterZoneEnabled: (propId: string, zoneName: string, enabled: boolean) =>
          this.threeSvc.propSetWaterZoneEnabled(propId, zoneName, enabled),
+      setWaterZoneColor: (propId: string, zoneName: string, options: PropWaterZoneOptions) =>
+         this.threeSvc.propSetWaterZoneColor(propId, zoneName, options),
    };
 
    readonly prefab: PrefabAPI = {
@@ -470,6 +473,10 @@ export class GameApiService {
             ) => this.threeSvc.propSetLight(propId, lightName, options),
             removeLight: (propId: string, lightName: string) =>
                this.threeSvc.propRemoveLight(propId, lightName),
+            setWaterZoneEnabled: (propId: string, zoneName: string, enabled: boolean) =>
+               this.threeSvc.propSetWaterZoneEnabled(propId, zoneName, enabled),
+            setWaterZoneColor: (propId: string, zoneName: string, options: PropWaterZoneOptions) =>
+               this.threeSvc.propSetWaterZoneColor(propId, zoneName, options),
          },
          prefab: {
             create: (nameOrId: string, options?: SpawnPrefabOptions) =>

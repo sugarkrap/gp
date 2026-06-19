@@ -405,12 +405,42 @@ export class GameEntitiesService {
       root.userData['waterZoneMeshes'] = meshMap;
    }
 
-   /** Toggle a water zone plane on a prop by zone name. */
+   /** Toggle a water zone plane on a prop by zone name. Pass `''` for all zones. */
    setWaterZoneEnabled(root: THREE.Group, zoneName: string, enabled: boolean): boolean {
       const meshMap = root.userData['waterZoneMeshes'] as Map<string, THREE.Mesh> | undefined;
-      const mesh = meshMap?.get(zoneName);
+      if (!meshMap) return false;
+      if (!zoneName) {
+         let found = false;
+         for (const mesh of meshMap.values()) { mesh.visible = enabled; found = true; }
+         return found;
+      }
+      const mesh = meshMap.get(zoneName);
       if (!mesh) return false;
       mesh.visible = enabled;
+      return true;
+   }
+
+   /** Update colour/opacity of a water zone mesh. Pass `''` for all zones. */
+   setWaterZoneColor(
+      root: THREE.Group,
+      zoneName: string,
+      options: { color?: number | string; opacity?: number },
+   ): boolean {
+      const meshMap = root.userData['waterZoneMeshes'] as Map<string, THREE.Mesh> | undefined;
+      if (!meshMap) return false;
+      const apply = (mesh: THREE.Mesh) => {
+         const mat = mesh.material as THREE.MeshBasicMaterial;
+         if (options.color !== undefined) mat.color.set(options.color as THREE.ColorRepresentation);
+         if (options.opacity !== undefined) mat.opacity = options.opacity;
+      };
+      if (!zoneName) {
+         let found = false;
+         for (const mesh of meshMap.values()) { apply(mesh); found = true; }
+         return found;
+      }
+      const mesh = meshMap.get(zoneName);
+      if (!mesh) return false;
+      apply(mesh);
       return true;
    }
 

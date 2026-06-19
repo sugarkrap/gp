@@ -2258,6 +2258,22 @@ export class ThreeService {
       }
    }
 
+   propSetWaterZoneColor(
+      nameOrId: string,
+      zoneName: string,
+      options: { color?: number | string; opacity?: number },
+   ): void {
+      const entry = this._resolveSpawnEntry(nameOrId);
+      if (!entry) {
+         console.warn(`[prop.setWaterZoneColor] Prop '${nameOrId}' not found.`);
+         return;
+      }
+      const found = this.entitiesSvc.setWaterZoneColor(entry.group, zoneName, options);
+      if (!found) {
+         console.warn(`[prop.setWaterZoneColor] Zone '${zoneName}' not found on '${nameOrId}'.`);
+      }
+   }
+
    applyImpulse(nameOrId: string, impulse: { x?: number; y?: number; z?: number }): void {
       const entry = this._resolveSpawnEntry(nameOrId);
       if (!entry) { console.warn(`[physics.applyImpulse] Prop '${nameOrId}' not found.`); return; }
@@ -2796,6 +2812,11 @@ export class ThreeService {
             } else if (key === 'scale') {
                const v = valueOrMaterial as [number, number, number];
                g.scale.set(v[0], v[1], v[2]);
+            } else if (key === 'water') {
+               const zoneName = valueOrMaterial as string;
+               const opts = maybeValue as { color?: number | string; opacity?: number } ?? {};
+               three.entitiesSvc.setWaterZoneColor(g, zoneName, opts);
+               return;
             }
             g.updateWorldMatrix(true, false);
             three.entitiesSvc.updateStaticBounds(spawnId);
