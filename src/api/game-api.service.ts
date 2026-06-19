@@ -130,6 +130,10 @@ export class GameApiService {
       return this.objectQuerySvc.getObjectByName(name);
    }
 
+   getAllPhysicsProps(): import('./game-api.types').PhysicsPropState[] {
+      return this.threeSvc.getAllPhysicsProps();
+   }
+
    getFacingObject(minDistOrMax = 2, maxDist?: number): SceneObject | null {
       return this.objectQuerySvc.getFacingObject(minDistOrMax, maxDist);
    }

@@ -26,8 +26,25 @@ export interface PlayerAction {
    transform: Transform;
 }
 
+interface RemotePropSnapshot {
+   name: string;
+   position: { x: number; y: number; z: number };
+   rotation: { x: number; y: number; z: number };
+}
+
+interface BucketState {
+   name: string;
+   dirtiness: number;
+   isFull: boolean;
+}
+
 export class MainServerScript implements ServerScript {
    players = new Map<string, Partial<PlayerData>>();
+   /** Latest known physics-prop snapshots, keyed by sender player ID. */
+   private propSnapshots = new Map<string, RemotePropSnapshot[]>();
+   /** Latest known bucket states, keyed by prop name. */
+   private bucketStates = new Map<string, BucketState>();
+
    private preparePlayersSpawnList() {
       const list: Record<string, PlayerData> = {};
       console.log(this.players);
@@ -69,6 +86,44 @@ export class MainServerScript implements ServerScript {
             });
          }
       });
+
+      // Relay physics-prop position/rotation snapshots from one client to all others.
+      server.onEvent<{ props: RemotePropSnapshot[] }>(
+         'client:propSync',
+         (data, playerId) => {
+            this.propSnapshots.set(playerId, data.props);
+            server.emitEvent('server:propSync', { playerId, props: data.props });
+         },
+      );
+
+      // Relay bucket state changes so all clients stay in sync.
+      server.onEvent<BucketState>(
+         'client:bucketState',
+         (data, playerId) => {
+            this.bucketStates.set(data.name, data);
+            server.emitEvent('server:bucketState', { ...data, playerId });
+         },
+      );
+   }
+
+   /**
+    * Broadcast accumulated prop snapshots on each server tick.
+    * If the runtime does not call onTick, clients still sync via direct relay above.
+    */
+   onTick(tick: number, server: ServerAPI): void {
+      // Every 3rd tick: re-broadcast latest known prop state so late-joining clients
+      // can catch up even if the owning client is silent.
+      if (tick % 3 === 0) {
+         for (const [playerId, props] of this.propSnapshots) {
+            server.emitEvent('server:propSync', { playerId, props });
+         }
+      }
+      // Re-broadcast bucket states so late joiners always receive the current state.
+      if (tick % 10 === 0 && this.bucketStates.size > 0) {
+         for (const state of this.bucketStates.values()) {
+            server.emitEvent('server:bucketState', { ...state, playerId: 'server' });
+         }
+      }
    }
 
    async onPlayerConnect(

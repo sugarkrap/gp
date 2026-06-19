@@ -362,6 +362,12 @@ class Weapons implements GameScript {
                                     `Mop cleaned (instability: ${this.bucketInstability.toFixed(1)}%, dirtiness: ${this.bucketDirtiness.toFixed(1)}%).`,
                                  );
                               }
+                              // Notify multiplayer-sync so remote clients can mirror the new state.
+                              game.emitEvent('bucket:stateChange', {
+                                 name: facing.name,
+                                 dirtiness: this.bucketDirtiness,
+                                 isFull: this.bucketIsFull,
+                              });
                            }
                         }
                         return;
@@ -465,6 +471,22 @@ class Weapons implements GameScript {
       game.onEvent<{ held: boolean }>('pickup:held', ({ held }) => {
          this.itemHeld = held;
       });
+
+      // Apply bucket state received from a remote player via multiplayer-sync.
+      game.onEvent<{ name: string; dirtiness: number; isFull: boolean }>(
+         'bucket:remoteState',
+         (data) => {
+            const obj = game.getObjectByName(data.name);
+            if (!obj) return;
+            if (!this.bucketSpawnId) this.bucketSpawnId = obj.id;
+            this.bucketDirtiness = data.dirtiness;
+            this._updateBucketWaterColor(game);
+            if (!data.isFull && this.bucketIsFull) {
+               this.bucketIsFull = false;
+               game.prop.setWaterZoneEnabled(obj.id, '', false);
+            }
+         },
+      );
    }
 
    update(game: GameScriptAPI): void {
@@ -486,6 +508,11 @@ class Weapons implements GameScript {
             if (Math.abs(rx) > Math.PI / 2 || Math.abs(rz) > Math.PI / 2) {
                this.bucketIsFull = false;
                game.prop.setWaterZoneEnabled(this.bucketSpawnId, '', false);
+               game.emitEvent('bucket:stateChange', {
+                  name: obj.name,
+                  dirtiness: this.bucketDirtiness,
+                  isFull: false,
+               });
                console.log('Bucket upside down — water spilled.');
             }
          }

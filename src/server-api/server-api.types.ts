@@ -88,4 +88,10 @@ export interface ServerScript {
       transform: Transform,
       api: ServerAPI,
    ): void | Promise<void>;
+   /**
+    * Called at a regular server interval (if supported by the runtime).
+    * `tick` is a monotonically increasing integer starting at 0.
+    * Use it to throttle server-side broadcasts — e.g. `tick % 3 === 0`.
+    */
+   onTick?(tick: number, api: ServerAPI): void | Promise<void>;
 }

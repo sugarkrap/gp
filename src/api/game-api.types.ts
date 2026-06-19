@@ -742,6 +742,19 @@ export interface PrefabAPI {
   create(nameOrId: string, options?: SpawnPrefabOptions): Promise<SpawnedPrefab>;
 }
 
+/**
+ * Snapshot of a physics-simulated prop returned by `game.getAllPhysicsProps()`.
+ * Includes a live `prop` reference so callers can read or write state immediately.
+ */
+export interface PhysicsPropState {
+   id: string;
+   name: string;
+   position: { x: number; y: number; z: number };
+   rotation: { x: number; y: number; z: number };
+   /** Direct handle for reading/writing this prop's state. */
+   prop: SpawnedProp;
+}
+
 /** Resolved value of `game.connectTo()`. */
 export interface ConnectResult {
    /** The player ID assigned to this client by the server. */
@@ -874,6 +887,8 @@ export interface PhysicsAPI {
 export interface GameScriptAPI {
    getObjectByID(id: string): SceneObject | null;
    getObjectByName(name: string): SceneObject | null;
+   /** Return every prop in the loaded scene that has physics simulation enabled. */
+   getAllPhysicsProps(): PhysicsPropState[];
    getFacingObject(maxDist?: number): SceneObject | null;
    getFacingObject(minDist: number, maxDist: number): SceneObject | null;
    output(event: UI, payload: unknown): void;

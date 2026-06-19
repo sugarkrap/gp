@@ -2286,6 +2286,18 @@ export class ThreeService {
       entry.physicVelocity.z += impulse.z ?? 0;
    }
 
+   getAllPhysicsProps(): import('../../api/game-api.types').PhysicsPropState[] {
+      return this.entitiesSvc.spawnEntries
+         .filter(e => e.physics?.position || e.physics?.rotation)
+         .map(e => ({
+            id: e.id,
+            name: e.name,
+            position: { x: e.group.position.x, y: e.group.position.y, z: e.group.position.z },
+            rotation: { x: e.group.rotation.x, y: e.group.rotation.y, z: e.group.rotation.z },
+            prop: this._makeSpawnedProp(e.id),
+         }));
+   }
+
    private _resolveSpawnEntry(
       nameOrId: string,
    ): import('./game-entities.service').SpawnEntry | undefined {
