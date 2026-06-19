@@ -349,12 +349,12 @@ class Weapons implements GameScript {
                                  z: wobble * (0.6 + Math.random() * 0.4),
                               });
 
-                              // Each clean use dirties the water a bit (~15 ± 5%).
-                              this.bucketDirtiness = Math.min(
-                                 100,
-                                 this.bucketDirtiness + 10 + Math.random() * 10,
-                              );
-                              this._updateBucketWaterColor(game);
+                              // The mop dirties the water proportional to how dirty it already is.
+                              if (this.mopDirtiness > 0) {
+                                 const transfer = (this.mopDirtiness / 100) * (10 + Math.random() * 10);
+                                 this.bucketDirtiness = Math.min(100, this.bucketDirtiness + transfer);
+                                 this._updateBucketWaterColor(game);
+                              }
 
                               if (this.bucketDirtiness >= 100) {
                                  // Fully dirty water instantly maxes the mop.
