@@ -11,6 +11,7 @@ import {
    InventoryAction,
    ModelName,
    PropAPI,
+   SceneObject,
    SpawnedProp,
    UI,
 } from '../api/game-api.types';
@@ -193,6 +194,44 @@ class Weapons implements GameScript {
       game.prop.setWaterZoneColor(this.bucketSpawnId, '', { color });
    }
 
+   private _useMopOnBucket(game: GameScriptAPI, facing: SceneObject): void {
+      if (!this.bucketSpawnId) this.bucketSpawnId = facing.id;
+
+      this.bucketInstability = Math.min(
+         100,
+         this.bucketInstability + 13 + Math.random() * 14,
+      );
+      const wobble = 0.05 + (this.bucketInstability / 100) * 0.15;
+      game.physics.applyImpulse(facing.id, {
+         x: (Math.random() - 0.5) * wobble,
+         y: 0.01,
+         z: wobble * (0.6 + Math.random() * 0.4),
+      });
+
+      if (this.mopDirtiness > 0) {
+         const transfer = (this.mopDirtiness / 100) * (10 + Math.random() * 10);
+         this.bucketDirtiness = Math.min(100, this.bucketDirtiness + transfer);
+         this._updateBucketWaterColor(game);
+      }
+
+      if (this.bucketDirtiness >= 100) {
+         this.mopDirtiness = 100;
+         this.changeMopTexture(game, MopTextures.VERY_DIRTY);
+         console.log('Bucket water fully dirty — mop contaminated!');
+      } else {
+         this.resetMop(game);
+         console.log(
+            `Mop cleaned (instability: ${this.bucketInstability.toFixed(1)}%, dirtiness: ${this.bucketDirtiness.toFixed(1)}%).`,
+         );
+      }
+
+      game.emitEvent('bucket:stateChange', {
+         name: facing.name,
+         dirtiness: this.bucketDirtiness,
+         isFull: this.bucketIsFull,
+      });
+   }
+
    private changeToWeapon(game: GameScriptAPI, weapon: WEAPON) {
       if (this.canSwitch()) {
          this.stopWeaponActionLoop(game, {
@@ -291,85 +330,37 @@ class Weapons implements GameScript {
          case WEAPON.EMPTY_HAND:
             console.log('Performing empty hand action');
             break;
-         case WEAPON.MOP:
+         case WEAPON.MOP: {
+            const facing = game.get('fps.controller').getFacingObject(BUCKET_RANGE);
+            const bucket =
+               this.bucketIsFull && facing?.name?.toLowerCase().includes('bucket')
+                  ? facing
+                  : null;
             if (this.mopDirtiness >= 100) {
-               void game.call('dirt', 'smear').catch((err) => {
-                  console.warn('[weapons] dirt.smear failed:', err);
-               });
+               void game
+                  .call(
+                     'dirt',
+                     'smear',
+                     bucket
+                        ? { x: bucket.position.x, z: bucket.position.z }
+                        : undefined,
+                  )
+                  .catch((err) => {
+                     console.warn('[weapons] dirt.smear failed:', err);
+                  });
+               if (bucket) this._useMopOnBucket(game, bucket);
             } else {
                game
                   .call<boolean>('dirt', 'clean')
                   .then((hadDirt) => {
                      if (!hadDirt) {
-                        // Not a stain — check if the player is facing a full bucket.
-                        const facing = game
-                           .get('fps.controller')
-                           .getFacingObject(BUCKET_RANGE);
                         console.log(
                            '[mop] no dirt — facing:',
                            facing?.name ?? '(nothing)',
-                           '| bucketIsFull:', this.bucketIsFull,
+                           '| bucketIsFull:',
+                           this.bucketIsFull,
                         );
-                        if (this.bucketIsFull && facing?.name?.toLowerCase().includes('bucket')) {
-                           // Cache the bucket's spawn id for color updates.
-                           if (!this.bucketSpawnId) {
-                              this.bucketSpawnId = facing.id;
-                           }
-
-                           // Add ~20 ± 7% instability per mop use.
-                           this.bucketInstability = Math.min(
-                              100,
-                              this.bucketInstability + 13 + Math.random() * 14,
-                           );
-
-                           // Probability of tipping = instability%.
-                           const tips = Math.random() * 100 < this.bucketInstability;
-
-                           if (tips) {
-                              // Scale the fatal impulse with how worked-up the bucket is.
-                              const force = 0.4 + (this.bucketInstability / 100) * 0.8;
-                              game.physics.applyImpulse(facing.id, {
-                                 x: force * (0.6 + Math.random() * 0.4),
-                                 y: force * 0.5,
-                                 z: force * (0.5 + Math.random() * 0.4),
-                              });
-                              this.bucketInstability = 0;
-                              console.log('Bucket kicked — waiting for physics to flip it...');
-                           } else {
-                              // Gentle tap — wobble scales with accumulated instability.
-                              const wobble = 0.05 + (this.bucketInstability / 100) * 0.15;
-                              game.physics.applyImpulse(facing.id, {
-                                 x: (Math.random() - 0.5) * wobble,
-                                 y: 0.01,
-                                 z: wobble * (0.6 + Math.random() * 0.4),
-                              });
-
-                              // The mop dirties the water proportional to how dirty it already is.
-                              if (this.mopDirtiness > 0) {
-                                 const transfer = (this.mopDirtiness / 100) * (10 + Math.random() * 10);
-                                 this.bucketDirtiness = Math.min(100, this.bucketDirtiness + transfer);
-                                 this._updateBucketWaterColor(game);
-                              }
-
-                              if (this.bucketDirtiness >= 100) {
-                                 // Fully dirty water instantly maxes the mop.
-                                 this.mopDirtiness = 100;
-                                 this.changeMopTexture(game, MopTextures.VERY_DIRTY);
-                                 console.log('Bucket water fully dirty — mop contaminated!');
-                              } else {
-                                 this.resetMop(game);
-                                 console.log(
-                                    `Mop cleaned (instability: ${this.bucketInstability.toFixed(1)}%, dirtiness: ${this.bucketDirtiness.toFixed(1)}%).`,
-                                 );
-                              }
-                              // Notify multiplayer-sync so remote clients can mirror the new state.
-                              game.emitEvent('bucket:stateChange', {
-                                 name: facing.name,
-                                 dirtiness: this.bucketDirtiness,
-                                 isFull: this.bucketIsFull,
-                              });
-                           }
-                        }
+                        if (bucket) this._useMopOnBucket(game, bucket);
                         return;
                      }
                      console.log('dirty!');
@@ -394,6 +385,7 @@ class Weapons implements GameScript {
                   });
             }
             break;
+         }
       }
    }
 

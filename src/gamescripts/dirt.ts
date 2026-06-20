@@ -97,7 +97,10 @@ class Dirt implements GameScript {
 
    onLoad(game: GameScriptAPI): void {
       game.register('clean', () => this.clean(game));
-      game.register('smear', () => this.smear(game));
+      game.register('smear', (...args: unknown[]) => {
+         const pos = args[0] as { x: number; z: number } | undefined;
+         this.smear(game, pos);
+      });
 
       for (const url of DIRT_PATTERNS) {
          const img = new Image();
@@ -184,30 +187,40 @@ class Dirt implements GameScript {
       console.log(`[dirt] total dirt left: ${percentage.toFixed(2)}%`);
    }
 
-   private smear(game: GameScriptAPI): void {
+   private smear(game: GameScriptAPI, position?: { x: number; z: number }): void {
       const ready = this._dirtImages.filter(
          (img) => img.complete && img.naturalWidth > 0,
       );
       if (ready.length === 0) return;
 
       const img = ready[Math.floor(Math.random() * ready.length)];
-      const controller = game.get('fps.controller');
 
-      const [, hitPosition] = game.decalMap.apply(
-         'Layer 2',
-         {
-            position: controller.get('position'),
-            quaternion: controller.get('quaternion'),
-         },
-         { strength: 0, size: CLEAN_SIZE, distanceLimit: CLEAN_DISTANCE_LIMIT },
-      );
-      if (!hitPosition) return;
+      let paintX: number;
+      let paintZ: number;
+
+      if (position) {
+         paintX = position.x;
+         paintZ = position.z;
+      } else {
+         const controller = game.get('fps.controller');
+         const [, hitPosition] = game.decalMap.apply(
+            'Layer 2',
+            {
+               position: controller.get('position'),
+               quaternion: controller.get('quaternion'),
+            },
+            { strength: 0, size: CLEAN_SIZE, distanceLimit: CLEAN_DISTANCE_LIMIT },
+         );
+         if (!hitPosition) return;
+         paintX = hitPosition.x;
+         paintZ = hitPosition.z;
+      }
 
       const radius = 0.5 + Math.random() * 0.5;
       const rotation = Math.random() * Math.PI * 2;
 
       const results = game.decalMap.paint('Layer 2', img, {
-         position: { x: hitPosition.x, z: hitPosition.z },
+         position: { x: paintX, z: paintZ },
          radius,
          rotation,
       });
