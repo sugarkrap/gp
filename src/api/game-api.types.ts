@@ -1303,6 +1303,11 @@ export interface GameScript {
     */
    priority?: boolean;
    /**
+    * When true, this script is skipped entirely — `preload()`, `onLoad()`, and
+    * `update()` are never called.
+    */
+   disabled?: boolean;
+   /**
     * Declare resources needed before the game starts. Called once synchronously
     * as a dry-run — calls to `game.loadModel()` here are recorded, not executed.
     * The engine loads everything in parallel and tracks progress before `onLoad()` fires.
