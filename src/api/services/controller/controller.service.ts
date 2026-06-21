@@ -61,6 +61,18 @@ export class ControllerService {
       case "fps.controller.weight":
         this.three.setControllerWeight(this._asNonNeg(key, value));
         break;
+      case "fps.controller.followYaw":
+        if (typeof value !== "boolean") {
+          throw new Error(`[set] '${key}' expects a boolean, got: ${value}`);
+        }
+        this.three.setFollowModelYaw(value);
+        break;
+      case "fps.controller.followPitch":
+        if (typeof value !== "boolean") {
+          throw new Error(`[set] '${key}' expects a boolean, got: ${value}`);
+        }
+        this.three.setFollowModelPitch(value);
+        break;
       default:
         throw new Error(`[ControllerService] Unknown controller key: '${key}'`);
     }

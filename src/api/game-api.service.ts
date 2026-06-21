@@ -549,6 +549,8 @@ export class GameApiService {
          case 'fps.controller.speed':
          case 'fps.controller.crouch.speedMultiplier':
          case 'fps.controller.weight':
+         case 'fps.controller.followYaw':
+         case 'fps.controller.followPitch':
             this.controllerSvc.apply(key, value);
             break;
          case 'camera':
@@ -572,7 +574,7 @@ export class GameApiService {
          default:
             throw new Error(
                `[set] Unknown setting '${key}'. Known: 'fps.controller.model', 'fps.controller.spawnAt', ` +
-                  `'fps.controller.speed', 'fps.controller.weight', 'fps.controller.crouch.cooldown', 'fps.controller.crouch.speedMultiplier', ` +
+                  `'fps.controller.speed', 'fps.controller.weight', 'fps.controller.crouch.cooldown', 'fps.controller.crouch.speedMultiplier', 'fps.controller.followYaw', 'fps.controller.followPitch', ` +
                   `'camera', 'camera.fov', 'model'.`,
             );
       }

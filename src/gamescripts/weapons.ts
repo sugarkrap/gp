@@ -31,6 +31,8 @@ enum MopTextures {
 }
 
 class Weapons implements GameScript {
+   public disabled = true;
+
    private weaponModelRegistry = new Map<WEAPON, SpawnedProp>();
    // we may process the picking up action here too, unsure, we'll see
    // picking up is only available when current is null
@@ -331,9 +333,12 @@ class Weapons implements GameScript {
             console.log('Performing empty hand action');
             break;
          case WEAPON.MOP: {
-            const facing = game.get('fps.controller').getFacingObject(BUCKET_RANGE);
+            const facing = game
+               .get('fps.controller')
+               .getFacingObject(BUCKET_RANGE);
             const bucket =
-               this.bucketIsFull && facing?.name?.toLowerCase().includes('bucket')
+               this.bucketIsFull &&
+               facing?.name?.toLowerCase().includes('bucket')
                   ? facing
                   : null;
             if (this.mopDirtiness >= 100) {

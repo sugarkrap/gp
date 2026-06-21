@@ -40,6 +40,8 @@ const WHEEL_ROTATE_STEP_DEG = 15;
  *     again later.
  */
 export class PickupScript implements GameScript {
+   public disabled = true;
+
    private _prevFacingName: string | null = null;
    private _interacting = false;
    private currentlyFacingInteractive: INTERACTIBLE | null = null;
@@ -90,7 +92,8 @@ export class PickupScript implements GameScript {
             game.prop.setMountRotation(this._heldId, [0, 0, 0]);
          }
 
-         if (!buttons.includes(0) || this._currentWeapon !== WEAPON.EMPTY_HAND) return;
+         if (!buttons.includes(0) || this._currentWeapon !== WEAPON.EMPTY_HAND)
+            return;
          if (!this._heldId) this.grab(game);
       }
 

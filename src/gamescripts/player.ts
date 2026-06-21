@@ -152,6 +152,8 @@ export class PlayerScript implements GameScript {
                speedMultiplier: 0.6,
             },
             weight: 9,
+            followYaw: true,
+            followPitch: true,
          },
          model: {
             'Rose FBX': {

@@ -1,5 +1,5 @@
 import { GameScript, GameScriptAPI, PreloadAPI } from '../api/game-api.types';
-import { DIRT_PATTERNS } from './dirt-registry';
+import { DIRT_PATTERNS } from './definitions/dirt-registry';
 
 const DIRT_THRESHOLD = 24;
 const DIRT_MIN_PERCENTAGE = 0.02;
@@ -20,6 +20,8 @@ type ShadowContext = {
 };
 
 class Dirt implements GameScript {
+   public disabled = true;
+
    private readonly shadowByLiveContext = new WeakMap<
       CanvasRenderingContext2D,
       ShadowContext
@@ -138,11 +140,16 @@ class Dirt implements GameScript {
       }
 
       game.onEvent('dirt:displayOverlay', () => {
-         if (this._overlayRafId !== null) cancelAnimationFrame(this._overlayRafId);
+         if (this._overlayRafId !== null)
+            cancelAnimationFrame(this._overlayRafId);
          const start = performance.now();
          const tick = (now: number): void => {
             const t = Math.min((now - start) / OVERLAY_DURATION_MS, 1);
-            game.decalMap.set(OVERLAY_DECAL_NAME, 'opacity', Math.sin(Math.PI * t));
+            game.decalMap.set(
+               OVERLAY_DECAL_NAME,
+               'opacity',
+               Math.sin(Math.PI * t),
+            );
             if (t < 1) {
                this._overlayRafId = requestAnimationFrame(tick);
             } else {
@@ -152,7 +159,12 @@ class Dirt implements GameScript {
          this._overlayRafId = requestAnimationFrame(tick);
       });
 
-      game.onEvent<{ transform: { position: { x: number; y: number; z: number }; rotation: { x: number; y: number; z: number; w: number } } }>('server:playerClean', ({ transform }) => {
+      game.onEvent<{
+         transform: {
+            position: { x: number; y: number; z: number };
+            rotation: { x: number; y: number; z: number; w: number };
+         };
+      }>('server:playerClean', ({ transform }) => {
          this.clean(game, transform.position, transform.rotation);
       });
    }
@@ -187,7 +199,10 @@ class Dirt implements GameScript {
       console.log(`[dirt] total dirt left: ${percentage.toFixed(2)}%`);
    }
 
-   private smear(game: GameScriptAPI, position?: { x: number; z: number }): void {
+   private smear(
+      game: GameScriptAPI,
+      position?: { x: number; z: number },
+   ): void {
       const ready = this._dirtImages.filter(
          (img) => img.complete && img.naturalWidth > 0,
       );
@@ -209,7 +224,11 @@ class Dirt implements GameScript {
                position: controller.get('position'),
                quaternion: controller.get('quaternion'),
             },
-            { strength: 0, size: CLEAN_SIZE, distanceLimit: CLEAN_DISTANCE_LIMIT },
+            {
+               strength: 0,
+               size: CLEAN_SIZE,
+               distanceLimit: CLEAN_DISTANCE_LIMIT,
+            },
          );
          if (!hitPosition) return;
          paintX = hitPosition.x;

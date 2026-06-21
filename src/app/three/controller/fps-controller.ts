@@ -122,6 +122,8 @@ export class FpsController {
    /** When false, the automatic eye-height camera offset during crouch is suppressed.
     *  Use this when a gamescript wants to control the camera position manually. */
    crouchCameraEnabled = true;
+   /** When true, applies `rotation.x = pitch` to modelRoot after yaw, before the camera bone is sampled. */
+   followPitch = false;
 
    /** Callback invoked for every controller event. Set by ThreeService. */
    onEvent: ((event: ControllerEvent) => void) | null = null;
@@ -145,6 +147,11 @@ export class FpsController {
    /** Current horizontal look angle in radians. Equal to `camera.rotation.y` (YXZ order). */
    get heading(): number {
       return this.yaw;
+   }
+
+   /** Current vertical look angle in radians. Positive = looking down. Clamped to ±1.35 rad. */
+   get inclination(): number {
+      return this.pitch;
    }
 
    private readonly keys = new Set<string>();
@@ -581,6 +588,7 @@ export class FpsController {
          effectiveMountLocalYaw += boneYaw;
       }
       m.modelRoot.rotation.y = this.yaw - effectiveMountLocalYaw;
+      if (this.followPitch) m.modelRoot.rotation.x = this.pitch;
 
       // ── WASD movement: move the modelRoot so the camera follows the bone ──
       let inputX = 0,

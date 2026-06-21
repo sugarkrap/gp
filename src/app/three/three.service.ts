@@ -81,6 +81,8 @@ export class ThreeService {
     * Set via `game.set('fps.controller.model', name)`.
     */
    private _followModel: THREE.Group | null = null;
+   private _followModelYaw = true;
+   private _followModelPitch = false;
 
    /** Active FOV tween (null when inactive). */
    private _fovTween: {
@@ -158,6 +160,7 @@ export class ThreeService {
       await this.sceneSvc.init(canvas);
 
       this.fpsController = new FpsController(this.sceneSvc.camera, canvas);
+      this.fpsController.followPitch = this._followModelPitch;
       this.fpsController.onEvent = (event) => {
          if (!this.scriptSvc.hasApi) return;
          for (const s of this.scriptSvc.scripts)
@@ -1589,6 +1592,18 @@ export class ThreeService {
       this._followModel = name
          ? (this.entitiesSvc.findGroupByName(name) ?? null)
          : null;
+      if (this._followModel)
+         this._followModel.rotation.reorder('ZXY');
+   }
+
+   setFollowModelYaw(enabled: boolean): void {
+      this._followModelYaw = enabled;
+   }
+
+   setFollowModelPitch(enabled: boolean): void {
+      this._followModelPitch = enabled;
+      if (this.fpsController) this.fpsController.followPitch = enabled;
+      if (!enabled && this._followModel) this._followModel.rotation.x = 0;
    }
 
    /**
@@ -1653,7 +1668,7 @@ export class ThreeService {
          });
       }
 
-      // Follow-model: keep the assigned model's heading in sync with the player.
+      // Follow-model: position + yaw only in free mode (controller handles both when mounted).
       if (
          this._followModel &&
          this.fpsController &&
@@ -1665,8 +1680,12 @@ export class ThreeService {
             pos.y - this.fpsController.eyeHeight,
             pos.z,
          );
-         this._followModel.rotation.y = this.fpsController.heading;
+         if (this._followModelYaw)
+            this._followModel.rotation.y = this.fpsController.heading;
       }
+      // Pitch follow in free mode (mounted mode is handled inside fpsController.update()).
+      if (this._followModel && this.fpsController && this._followModelPitch && !this.fpsController.isMounted)
+         this._followModel.rotation.x = this.fpsController.inclination;
 
       if (this.fpsController && this.entitiesSvc.entities.length > 0) {
          // Use bodyPosition so entity push logic operates on the model feet,
