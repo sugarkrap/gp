@@ -310,10 +310,7 @@ export class EditorToolbarComponent {
 
   onDecalTextureClick(tex: GameTexture): void {
     this.decalTextureSelect.emit(tex.id);
-    // Auto-switch to decal mode if currently in paint mode.
-    if (this.paintBrushType() === "paint") {
-      this.paintBrushTypeChange.emit("decal");
-    }
+    // Decal textures are now painted via the splatmap brush — stay in "paint" mode.
   }
 
   getPreviewUrl(obj: GameObject): string {

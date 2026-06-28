@@ -160,6 +160,7 @@ export class ThreeService {
       await this.sceneSvc.init(canvas);
 
       this.fpsController = new FpsController(this.sceneSvc.camera, canvas);
+      this.fpsController.followYaw = this._followModelYaw;
       this.fpsController.followPitch = this._followModelPitch;
       this.fpsController.onEvent = (event) => {
          if (!this.scriptSvc.hasApi) return;
@@ -1592,12 +1593,12 @@ export class ThreeService {
       this._followModel = name
          ? (this.entitiesSvc.findGroupByName(name) ?? null)
          : null;
-      if (this._followModel)
-         this._followModel.rotation.reorder('ZXY');
    }
 
    setFollowModelYaw(enabled: boolean): void {
       this._followModelYaw = enabled;
+      if (this.fpsController) this.fpsController.followYaw = enabled;
+      if (!enabled && this._followModel) this._followModel.rotation.y = 0;
    }
 
    setFollowModelPitch(enabled: boolean): void {
@@ -1795,7 +1796,7 @@ export class ThreeService {
       if (this.fpsController && this.sceneSvc.sunLight) {
          const sl = this.sceneSvc.sunLight;
          const pos = this.fpsController.position;
-         const frustumSize = 80; // matches camera.top/right = 40
+         const frustumSize = 40; // matches camera.top/right = 20
          const texel = frustumSize / sl.shadow.mapSize.width;
          const tx = Math.round(pos.x / texel) * texel;
          const tz = Math.round(pos.z / texel) * texel;
@@ -1809,6 +1810,21 @@ export class ThreeService {
       }
 
       this.sceneSvc.render(now);
+
+      // ── Moon shadow camera follows player ────────────────────────────────────
+      // Must run after render() so syncMoonLight has (re)created the light first.
+      const ml = this.sceneSvc.currentMoonLight;
+      if (this.fpsController && ml?.castShadow) {
+         const pos = this.fpsController.position;
+         const frustumSize = 40; // matches cam.top/right = 20
+         const texel = frustumSize / ml.shadow.mapSize.width;
+         const tx = Math.round(pos.x / texel) * texel;
+         const tz = Math.round(pos.z / texel) * texel;
+         ml.position.x += tx;
+         ml.position.z += tz;
+         ml.target.position.set(tx, 0, tz);
+         ml.target.updateMatrixWorld();
+      }
    }
 
    private disposeAll(): void {

@@ -398,7 +398,6 @@ export class EditorComponent implements HasUnsavedChanges {
 
   onTextureSelect(texId: string): void {
     this.selectedTextureId.set(texId);
-    this.terrain?.paintSvc.preloadTextureImages(texId);
   }
 
   onToolChange(tool: EditorTool): void {

@@ -1,6 +1,3 @@
-@if (showHeader()) {
-  <app-header (onSettingMenuOpen)="openSettingsMenu()" />
-}
 @if (settingsDialogOpen()) {
   <app-game-settings-dialog (cancel)="settingsDialogOpen.set(false)" />
 }

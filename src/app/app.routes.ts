@@ -7,6 +7,7 @@ export const routes: Routes = [
   { path: "", component: GameComponent },
   {
     path: "editor",
+    title: "editor",
     component: EditorComponent,
     canDeactivate: [unsavedChangesGuard],
   },

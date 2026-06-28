@@ -38,6 +38,7 @@ export class GameSceneService {
   private moon: MoonMesh | null = null;
   /** Directional moonlight, created on demand from the Moon settings. */
   private moonLight: THREE.DirectionalLight | null = null;
+  get currentMoonLight(): THREE.DirectionalLight | null { return this.moonLight; }
 
   private readonly _onResize = this.onResize.bind(this);
   private _gfxSubs: Subscription[] = [];
@@ -87,12 +88,12 @@ export class GameSceneService {
 
     const dirLight = new THREE.DirectionalLight(0x9999cc, 0.35);
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.width = 2048;
-    dirLight.shadow.mapSize.height = 2048;
-    dirLight.shadow.camera.top = 40;
-    dirLight.shadow.camera.right = 40;
-    dirLight.shadow.camera.bottom = -40;
-    dirLight.shadow.camera.left = -40;
+    dirLight.shadow.mapSize.width = 4096;
+    dirLight.shadow.mapSize.height = 4096;
+    dirLight.shadow.camera.top = 20;
+    dirLight.shadow.camera.right = 20;
+    dirLight.shadow.camera.bottom = -20;
+    dirLight.shadow.camera.left = -20;
     dirLight.shadow.camera.near = 0.5;
     dirLight.shadow.camera.far = 200;
     dirLight.shadow.bias = 0.001;

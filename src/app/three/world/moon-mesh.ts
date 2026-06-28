@@ -52,12 +52,12 @@ export function syncMoonLight(
   if (!light) {
     light = new THREE.DirectionalLight(0x9bb0ff, 1.0);
     // Shadow frustum mirrors the scene's main directional light.
-    light.shadow.mapSize.set(2048, 2048);
+    light.shadow.mapSize.set(4096, 4096);
     const cam = light.shadow.camera;
-    cam.top = 40;
-    cam.right = 40;
-    cam.bottom = -40;
-    cam.left = -40;
+    cam.top = 20;
+    cam.right = 20;
+    cam.bottom = -20;
+    cam.left = -20;
     cam.near = 1;
     cam.far = 300;
     scene.add(light);

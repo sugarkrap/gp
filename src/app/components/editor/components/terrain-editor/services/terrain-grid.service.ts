@@ -151,6 +151,13 @@ export class TerrainGridService {
     this.updateEdgeArrows();
   }
 
+  /**
+   * Shared splatmap material injected by TerrainEditorComponent after the splatmap service
+   * initialises. All tiles use the same material instance; splatmap uniforms drive blending.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sharedSplatMaterial: any | null = null;
+
   buildTile(col: number, row: number): TerrainTile {
     const { scene } = this.scene;
     const offsetX = col * this.SIZE;
@@ -159,33 +166,18 @@ export class TerrainGridService {
 
     const geo = new THREE.PlaneGeometry(this.SIZE, this.SIZE, segs, segs);
     geo.rotateX(-Math.PI / 2);
-    const count = geo.attributes["position"].count;
-    const colours = new Float32Array(count * 3).fill(1);
-    geo.setAttribute("color", new THREE.BufferAttribute(colours, 3));
 
-    const mat = new THREE.MeshStandardMaterial({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const mat: any = this.sharedSplatMaterial ?? new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.85,
       metalness: 0,
-      vertexColors: true,
     });
+
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(offsetX, 0, offsetZ);
     mesh.receiveShadow = true;
     mesh.castShadow = true;
-
-    const defTex = this.defaultGroundTexture();
-    if (defTex?.url) {
-      mat.map = this.getTexture(defTex.url);
-      if (defTex.normalUrl) {
-        mat.normalMap = this.getTexture(defTex.normalUrl, true);
-        mat.normalScale.set(0.5, 0.5);
-      }
-      if (defTex.roughnessUrl)
-        mat.roughnessMap = this.getTexture(defTex.roughnessUrl, true);
-      mat.needsUpdate = true;
-      mesh.userData["textureId"] = defTex.id;
-    }
 
     scene.add(mesh);
 
@@ -201,7 +193,10 @@ export class TerrainGridService {
     const { scene } = this.scene;
     scene.remove(tile.mesh);
     tile.mesh.geometry.dispose();
-    tile.mesh.material.dispose();
+    // Don't dispose the shared splatmap material — it's managed by TerrainSplatmapService.
+    if (tile.mesh.material !== this.sharedSplatMaterial) {
+      tile.mesh.material.dispose?.();
+    }
     scene.remove(tile.grid);
     tile.grid.geometry.dispose();
     (tile.grid.material as THREE.Material).dispose();
@@ -343,7 +338,10 @@ export class TerrainGridService {
     for (const m of this.previewMeshes) {
       this.scene.scene.remove(m);
       m.geometry.dispose();
-      (m.material as THREE.Material).dispose();
+      // Don't dispose shared splatmap material — only dispose clone materials
+      if (m.material !== this.sharedSplatMaterial) {
+        (m.material as THREE.Material).dispose?.();
+      }
     }
     this.previewMeshes = [];
 
@@ -370,21 +368,8 @@ export class TerrainGridService {
       ppos.needsUpdate = true;
       geo.computeVertexNormals();
 
-      const srcColors = tile.mesh.geometry.attributes["color"] as THREE.BufferAttribute;
-      const hasColors = !!srcColors;
-      if (srcColors) {
-        const colors = seg === this.currentSegments ? new Float32Array(srcColors.array) : this.downsampleColors(srcColors, this.currentSegments, seg);
-        geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-      }
-
-      const srcMat = tile.mesh.material;
-      const mat = new THREE.MeshStandardMaterial({
-        color: srcMat.color.clone(), roughness: srcMat.roughness, metalness: srcMat.metalness,
-        map: srcMat.map, normalMap: srcMat.normalMap, roughnessMap: srcMat.roughnessMap,
-        vertexColors: hasColors, wireframe: srcMat.wireframe,
-      });
-      if (srcMat.normalMap) mat.normalScale.copy(srcMat.normalScale);
-      const preview = new THREE.Mesh(geo, mat);
+      // Reuse the shared splatmap material for the preview (it's world-space so no UV correction needed)
+      const preview = new THREE.Mesh(geo, tile.mesh.material);
       preview.position.copy(tile.mesh.position);
       preview.receiveShadow = true;
       this.scene.scene.add(preview);
@@ -452,22 +437,13 @@ export class TerrainGridService {
     return tex;
   }
 
-  applyTileTexture(tile: TerrainTile, tex: { id: string; url?: string; normalUrl?: string; roughnessUrl?: string }): void {
-    if (!tex.url) return;
-    tile.mesh.material.map = this.getTexture(tex.url);
-    tile.mesh.material.normalMap = tex.normalUrl ? this.getTexture(tex.normalUrl, true) : null;
-    if (tex.normalUrl) tile.mesh.material.normalScale.set(0.5, 0.5);
-    tile.mesh.material.roughnessMap = tex.roughnessUrl ? this.getTexture(tex.roughnessUrl, true) : null;
-    tile.mesh.material.needsUpdate = true;
-    tile.mesh.userData["textureId"] = tex.id;
+  applyTileTexture(_tile: TerrainTile, _tex: { id: string; url?: string; normalUrl?: string; roughnessUrl?: string }): void {
+    // No-op: texture blending is now handled by the splatmap material. Use
+    // TerrainSplatmapService.assignTextureToSlot() instead.
   }
 
-  clearTileTexture(tile: TerrainTile): void {
-    tile.mesh.material.map = null;
-    tile.mesh.material.normalMap = null;
-    tile.mesh.material.roughnessMap = null;
-    tile.mesh.material.needsUpdate = true;
-    delete tile.mesh.userData["textureId"];
+  clearTileTexture(_tile: TerrainTile): void {
+    // No-op: use TerrainSplatmapService.resetToSlot0() to clear splatmap painting.
   }
 
   // ─── Normal sync ─────────────────────────────────────────────────────────────

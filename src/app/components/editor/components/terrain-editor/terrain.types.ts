@@ -7,13 +7,15 @@ import {
 
 export type BrushMode = "raise" | "lower" | "smooth" | "flatten";
 export type BrushShape = "round" | "square";
-export type PaintBrushType = "paint" | "decal" | "erase";
+// "paint" = splatmap brush, "erase" = erase back to slot 0
+export type PaintBrushType = "paint" | "erase";
 export type GizmoMode = "translate" | "rotate" | "scale";
 
 export interface TerrainTile {
   col: number;
   row: number;
-  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  mesh: THREE.Mesh<THREE.BufferGeometry, any>;
   grid: THREE.GridHelper;
 }
 

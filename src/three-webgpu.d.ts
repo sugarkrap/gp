@@ -24,11 +24,27 @@ declare module "three/webgpu" {
     dispose(): void;
   }
 
-  // Node-based material for WebGPU (TSL)
+  // Node-based materials for WebGPU (TSL)
   export class MeshBasicNodeMaterial {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [key: string]: any;
     constructor(params?: Record<string, unknown>);
+  }
+
+  export class MeshStandardNodeMaterial {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    [key: string]: any;
+    constructor(params?: Record<string, unknown>);
+    roughness: number;
+    metalness: number;
+    wireframe: boolean;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    colorNode: any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    normalNode: any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    roughnessNode: any;
+    dispose(): void;
   }
 
   /** WebGPU-native post-processing pipeline (renamed from PostProcessing in r183). */

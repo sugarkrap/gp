@@ -122,6 +122,7 @@ export class FpsController {
    /** When false, the automatic eye-height camera offset during crouch is suppressed.
     *  Use this when a gamescript wants to control the camera position manually. */
    crouchCameraEnabled = true;
+   followYaw = true;
    /** When true, applies `rotation.x = pitch` to modelRoot after yaw, before the camera bone is sampled. */
    followPitch = false;
 
@@ -587,8 +588,16 @@ export class FpsController {
          const boneYaw = 2 * Math.atan2(bq.y, bq.w);
          effectiveMountLocalYaw += boneYaw;
       }
-      m.modelRoot.rotation.y = this.yaw - effectiveMountLocalYaw;
-      if (this.followPitch) m.modelRoot.rotation.x = this.pitch;
+      // The armature's internal yaw offset must come AFTER pitch, not before.
+      // Ry(yaw) * Rx(pitch) * Ry(-offset) keeps arms stationary in camera-space
+      // as pitch changes, whereas folding the offset into the yaw term first
+      // (old approach) caused pitch to appear as a barrel roll from FP view.
+      const { _tmpQY: qY, _tmpQX: qX, _tmpQOff: qOff, _axisY, _axisX } = FpsController;
+      const modelYaw = this.followYaw ? this.yaw : 0;
+      qY.setFromAxisAngle(_axisY, modelYaw);
+      qX.setFromAxisAngle(_axisX, this.followPitch ? this.pitch : 0);
+      qOff.setFromAxisAngle(_axisY, -effectiveMountLocalYaw);
+      m.modelRoot.quaternion.multiplyQuaternions(qY, qX).multiply(qOff);
 
       // ── WASD movement: move the modelRoot so the camera follows the bone ──
       let inputX = 0,
@@ -694,6 +703,11 @@ export class FpsController {
    private static readonly _tmpLocal = new THREE.Vector3();
    private static readonly _tmpMountPos = new THREE.Vector3();
    private static readonly _tmpUp = new THREE.Vector3();
+   private static readonly _tmpQY = new THREE.Quaternion();
+   private static readonly _tmpQX = new THREE.Quaternion();
+   private static readonly _tmpQOff = new THREE.Quaternion();
+   private static readonly _axisY = new THREE.Vector3(0, 1, 0);
+   private static readonly _axisX = new THREE.Vector3(1, 0, 0);
    private static readonly _tmpFeet = new THREE.Vector3();
    private static readonly _tmpHead = new THREE.Vector3();
    private static readonly _tmpPush = new THREE.Vector3();

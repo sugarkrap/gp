@@ -28,6 +28,7 @@ import { TerrainHistoryService } from "./services/terrain-history.service";
 import { TerrainSculptService } from "./services/terrain-sculpt.service";
 import { TerrainPaintService } from "./services/terrain-paint.service";
 import { TerrainDecalService } from "./services/terrain-decal.service";
+import { TerrainSplatmapService } from "./services/terrain-splatmap.service";
 import { TerrainObjectsService } from "./services/terrain-objects.service";
 import { TerrainSpawnersService } from "./services/terrain-spawners.service";
 import { TerrainSaveService } from "./services/terrain-save.service";
@@ -91,6 +92,7 @@ import type { Prefab } from "../../../../common/models/prefab.model";
     TerrainDecalService,
     TerrainSculptService,
     TerrainPaintService,
+    TerrainSplatmapService,
     TerrainObjectsService,
     TerrainSpawnersService,
     TerrainSaveService,
@@ -107,6 +109,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   readonly sculpt = inject(TerrainSculptService);
   readonly paintSvc = inject(TerrainPaintService);
   readonly decalSvc = inject(TerrainDecalService);
+  readonly splatSvc = inject(TerrainSplatmapService);
   readonly objectsSvc = inject(TerrainObjectsService);
   readonly spawnersSvc = inject(TerrainSpawnersService);
   readonly saveSvc = inject(TerrainSaveService);
@@ -188,7 +191,6 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   contextMenuTargetId = signal<string | null>(null);
 
   private readonly toastSvc = inject(ToastService);
-  private _decalPaintInterval: ReturnType<typeof setInterval> | null = null;
   private _lastMousePos = { x: 0, y: 0 };
   readonly availableLods = computed(() => {
     const seg = this.gridSvc.currentSegments;
@@ -1517,6 +1519,11 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     setTimeout(() => {
       void this.sceneSvc.init(this.canvasRef.nativeElement).then(() => {
+        // Initialise splatmap material before building the tile grid so every tile
+        // gets the shared node material from the start.
+        this.splatSvc.initGrid();
+        this.splatSvc.seedDefaultSlots();
+        this.gridSvc.sharedSplatMaterial = this.splatSvc.getMaterial();
         this.gridSvc.buildTileGrid(0, 0, 0, 0);
 
         // Wire history extras so snapshots include object/spawner state.
@@ -1681,6 +1688,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
 
   expandGrid(dir: "left" | "right" | "top" | "bottom"): void {
     this.gridSvc.expandGrid(dir);
+    this.splatSvc.initGrid(); // resize splatmap canvas to cover new extent
     this.historySvc.pushSnapshot();
   }
 
@@ -1693,6 +1701,8 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     }
     this.objectsSvc.disposeAllPlaced();
     this.spawnersSvc.disposeAllSpawners();
+    this.splatSvc.initGrid();
+    this.splatSvc.resetToSlot0();
     this.gridSvc.buildTileGrid(0, 0, 0, 0);
     this.historySvc.resetHistory();
     this.historySvc.pushSnapshot();
@@ -1705,6 +1715,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
     this.objectsSvc.disposeAllPlaced();
     this.historySvc.resetHistory();
     this.gridSvc.currentSegments = segments;
+    this.splatSvc.initGrid();
     this.gridSvc.buildTileGrid(
       this.gridSvc.gridMinCol(),
       this.gridSvc.gridMaxCol(),
@@ -2256,24 +2267,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         } else {
           const texId = this.selectedTextureId();
           if (!texId) return;
-          const isImage = !!this.gridSvc.registry.textures().find(t => t.id === texId)?.url;
-          this.paintSvc.resetDecalStroke();
-          if (brushType === "decal") {
-            this.paintSvc.paintDecal(e, texId);
-            const isDecalGroupTex = this.gridSvc.registry.decalTextures().some(t => t.id === texId);
-            if (!isDecalGroupTex) {
-              // Non-decal-group canvas paint: throttle to 10 FPS while dragging.
-              this._lastMousePos.x = e.clientX;
-              this._lastMousePos.y = e.clientY;
-              this._decalPaintInterval = setInterval(() => {
-                this.paintSvc.paintDecalAt(this._lastMousePos.x, this._lastMousePos.y, texId);
-              }, 100);
-            }
-          } else if (isImage) {
-            this.paintSvc.paintTexture(e, texId);
-          } else {
-            this.paintSvc.paintColors(e, texId);
-          }
+          this.paintSvc.paintSplat(e, texId);
         }
       }
     }
@@ -2333,13 +2327,10 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       const brushType = this.paintSvc.paintBrushType();
       if (brushType === "erase") {
         this.paintSvc.eraseAt(e);
-      } else if (brushType !== "decal") {
-        // Decal stamps are applied only on click (mousedown); skip on drag.
+      } else {
         const texId = this.selectedTextureId();
         if (!texId) return;
-        const isImage = !!this.gridSvc.registry.textures().find(t => t.id === texId)?.url;
-        if (isImage) this.paintSvc.paintTexture(e, texId);
-        else this.paintSvc.paintColors(e, texId);
+        this.paintSvc.paintSplat(e, texId);
       }
     }
   }
@@ -2413,10 +2404,6 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
       }
       if (tool === "sculpt") this.roadSvc.rebuildSegments();
       this.sceneSvc.hasChanges.set(true);
-    }
-    if (this._decalPaintInterval) {
-      clearInterval(this._decalPaintInterval);
-      this._decalPaintInterval = null;
     }
     this.isPainting = false;
   }
@@ -2612,9 +2599,6 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
         this.deleteSelected();
       } else if (this.spawnersSvc.selectedSpawnerId()) {
         this.deleteSelectedSpawner();
-      } else if (this.decalSvc.activeLayerId() && this.paintSvc.paintBrushType() === 'decal') {
-        const layerId = this.decalSvc.activeLayerId();
-        if (layerId) this.decalSvc.deleteDecalLayerById(layerId);
       }
     }
     this.keys.add(e.code);
@@ -2853,6 +2837,7 @@ export class TerrainEditorComponent implements AfterViewInit, OnDestroy {
   private _disposeAllTerrain(): void {
     this.sculpt.dispose();
     this.decalSvc.dispose();
+    this.splatSvc.dispose();
     this.gridSvc.dispose();
   }
 
